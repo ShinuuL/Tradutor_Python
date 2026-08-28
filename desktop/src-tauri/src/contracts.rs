@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +23,10 @@ pub enum JobOutcome {
     Failed,
     Cancelled,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogLevel { Info, Warning, Error }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,9 +54,9 @@ pub enum JobEvent {
     Started { operation: Operation },
     Progress { completed: u64, total: u64 },
     Artifact { kind: String, path: PathBuf },
-    Summary { outcome: JobOutcome },
+    Summary { outcome: JobOutcome, counts: BTreeMap<String, u64> },
     Error { message: String, exit_code: i32 },
-    Log { message: String },
+    Log { message: String, level: LogLevel },
     Finished { outcome: JobOutcome },
 }
 
@@ -71,6 +76,8 @@ pub enum ContractError {
     InvalidScanRoot,
     #[error("scan JSONL does not exist or is not a file")]
     InvalidScanJsonl,
+    #[error("path is outside the managed project directory")]
+    OutsideProject,
 }
 
 impl ScanRequest {
@@ -113,14 +120,22 @@ impl TranslationRequest {
 
     pub fn validate_in_project(&self, project_dir: &Path) -> Result<(), ContractError> {
         self.validate()?;
-        let project_dir = project_dir.canonicalize().map_err(|_| ContractError::InvalidScanRoot)?;
-        let output_parent = self.output_dir.parent().ok_or(ContractError::EmptyPath)?;
-        let output_parent = output_parent.canonicalize().map_err(|_| ContractError::InvalidScanRoot)?;
-        if !output_parent.starts_with(project_dir) {
-            return Err(ContractError::InvalidTranslationMode);
+        let project_dir = project_dir.canonicalize().map_err(|_| ContractError::OutsideProject)?;
+        let scan_jsonl = self.scan_jsonl.canonicalize().map_err(|_| ContractError::InvalidScanJsonl)?;
+        if !scan_jsonl.starts_with(&project_dir) {
+            return Err(ContractError::OutsideProject);
+        }
+        let output_target = nearest_existing_ancestor(&self.output_dir).ok_or(ContractError::OutsideProject)?;
+        let output_target = output_target.canonicalize().map_err(|_| ContractError::OutsideProject)?;
+        if !output_target.is_dir() || !output_target.starts_with(&project_dir) {
+            return Err(ContractError::OutsideProject);
         }
         Ok(())
     }
+}
+
+fn nearest_existing_ancestor(path: &Path) -> Option<&Path> {
+    std::iter::successors(Some(path), |candidate| candidate.parent()).find(|candidate| candidate.exists())
 }
 
 #[cfg(test)]

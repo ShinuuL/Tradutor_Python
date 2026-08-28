@@ -1,4 +1,4 @@
-use crate::contracts::JobOutcome;
+use crate::contracts::{JobOutcome, LogLevel};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -9,7 +9,7 @@ pub enum ParsedWorkerLine {
     Summary { outcome: JobOutcome, counts: BTreeMap<String, u64> },
     Error { message: String, exit_code: i32 },
     Warning(String),
-    Log(String),
+    Log { message: String, level: LogLevel },
 }
 
 pub fn parse_worker_line(line: &str) -> ParsedWorkerLine {
@@ -19,11 +19,11 @@ pub fn parse_worker_line(line: &str) -> ParsedWorkerLine {
     }
     let value: Value = match serde_json::from_str(trimmed) {
         Ok(value) => value,
-        Err(_) => return ParsedWorkerLine::Log(line.to_owned()),
+        Err(_) => return ParsedWorkerLine::Log { message: line.to_owned(), level: LogLevel::Info },
     };
     let object = match value.as_object() {
         Some(object) => object,
-        None => return ParsedWorkerLine::Log(line.to_owned()),
+        None => return ParsedWorkerLine::Log { message: line.to_owned(), level: LogLevel::Info },
     };
     if object.get("schemaVersion").and_then(Value::as_u64) != Some(1) {
         return ParsedWorkerLine::Warning("unsupported worker event schema".into());
@@ -46,7 +46,7 @@ pub fn parse_worker_line(line: &str) -> ParsedWorkerLine {
             _ => ParsedWorkerLine::Warning("invalid error event".into()),
         },
         Some("log") => match text(object, "message") {
-            Some(message) => ParsedWorkerLine::Log(message),
+            Some(message) => ParsedWorkerLine::Log { message, level: text(object, "level").and_then(parse_log_level).unwrap_or(LogLevel::Info) },
             None => ParsedWorkerLine::Warning("invalid log event".into()),
         },
         Some(_) | None => ParsedWorkerLine::Warning("unknown worker event".into()),
@@ -57,6 +57,7 @@ fn number(object: &serde_json::Map<String, Value>, name: &str) -> Option<u64> { 
 fn signed_number(object: &serde_json::Map<String, Value>, name: &str) -> Option<i64> { object.get(name).and_then(Value::as_i64) }
 fn text(object: &serde_json::Map<String, Value>, name: &str) -> Option<String> { object.get(name).and_then(Value::as_str).map(str::to_owned) }
 fn parse_outcome(value: String) -> Option<JobOutcome> { match value.as_str() { "succeeded" => Some(JobOutcome::Succeeded), "needs_review" => Some(JobOutcome::NeedsReview), "failed" => Some(JobOutcome::Failed), "cancelled" => Some(JobOutcome::Cancelled), _ => None } }
+fn parse_log_level(value: String) -> Option<LogLevel> { match value.as_str() { "info" => Some(LogLevel::Info), "warning" => Some(LogLevel::Warning), "error" => Some(LogLevel::Error), _ => None } }
 fn counts(value: Option<&Value>) -> BTreeMap<String, u64> { value.and_then(Value::as_object).map(|map| map.iter().filter_map(|(key, value)| value.as_u64().map(|number| (key.clone(), number))).collect()).unwrap_or_default() }
 fn parse_legacy_progress(line: &str) -> Option<ParsedWorkerLine> { let remaining = line.strip_prefix("PROGRESS ")?; let (completed, total) = remaining.split_once('/')?; Some(ParsedWorkerLine::Progress { completed: completed.parse().ok()?, total: total.parse().ok()? }) }
 
@@ -66,7 +67,7 @@ mod tests {
     #[test]
     fn parses_versioned_progress_event() { assert_eq!(parse_worker_line(r#"{"schemaVersion":1,"event":"progress","completed":4,"total":10}"#), ParsedWorkerLine::Progress { completed: 4, total: 10 }); }
     #[test]
-    fn keeps_invalid_json_as_log() { assert_eq!(parse_worker_line("worker output"), ParsedWorkerLine::Log("worker output".into())); }
+    fn keeps_invalid_json_as_log() { assert_eq!(parse_worker_line("worker output"), ParsedWorkerLine::Log { message: "worker output".into(), level: LogLevel::Info }); }
     #[test]
     fn warns_for_unknown_schema() { assert!(matches!(parse_worker_line(r#"{"schemaVersion":2,"event":"progress"}"#), ParsedWorkerLine::Warning(_))); }
     #[test]
@@ -76,5 +77,5 @@ mod tests {
     #[test]
     fn rejects_out_of_range_exit_codes() { assert!(matches!(parse_worker_line(r#"{"schemaVersion":1,"event":"error","message":"x","exitCode":4294967296}"#), ParsedWorkerLine::Warning(_))); }
     #[test]
-    fn parses_json_log_event() { assert_eq!(parse_worker_line(r#"{"schemaVersion":1,"event":"log","message":"olá"}"#), ParsedWorkerLine::Log("olá".into())); }
+    fn parses_json_log_event() { assert_eq!(parse_worker_line(r#"{"schemaVersion":1,"event":"log","message":"olá","level":"warning"}"#), ParsedWorkerLine::Log { message: "olá".into(), level: LogLevel::Warning }); }
 }
