@@ -15,7 +15,7 @@ pub enum Operation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "snake_case")]
 pub enum JobOutcome {
     Succeeded,
     NeedsReview,
@@ -25,6 +25,7 @@ pub enum JobOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct ScanRequest {
     pub roots: Vec<PathBuf>,
     pub output_base: PathBuf,
@@ -33,6 +34,7 @@ pub struct ScanRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct TranslationRequest {
     pub scan_jsonl: PathBuf,
     pub output_dir: PathBuf,
@@ -41,12 +43,15 @@ pub struct TranslationRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(tag = "event", rename_all = "camelCase")]
 pub enum JobEvent {
+    Started { operation: Operation },
     Progress { completed: u64, total: u64 },
     Artifact { kind: String, path: PathBuf },
     Summary { outcome: JobOutcome },
     Error { message: String, exit_code: i32 },
+    Log { message: String },
+    Finished { outcome: JobOutcome },
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -59,12 +64,27 @@ pub enum ContractError {
     InvalidChunkSize,
     #[error("translation mode is not supported by this request")]
     InvalidTranslationMode,
+    #[error("a required path is empty")]
+    EmptyPath,
+    #[error("scan root does not exist or is not a directory")]
+    InvalidScanRoot,
+    #[error("scan JSONL does not exist or is not a file")]
+    InvalidScanJsonl,
 }
 
 impl ScanRequest {
     pub fn validate(&self) -> Result<(), ContractError> {
         if self.roots.is_empty() {
             return Err(ContractError::MissingRoots);
+        }
+        if self.output_base.as_os_str().is_empty() {
+            return Err(ContractError::EmptyPath);
+        }
+        if self.roots.iter().any(|root| root.as_os_str().is_empty()) {
+            return Err(ContractError::EmptyPath);
+        }
+        if self.roots.iter().any(|root| !root.is_dir()) {
+            return Err(ContractError::InvalidScanRoot);
         }
         if !(1..=4096).contains(&self.max_file_mb) {
             return Err(ContractError::InvalidMaxFileMb);
@@ -78,7 +98,13 @@ impl TranslationRequest {
         if !(1..=50).contains(&self.chunk_size) {
             return Err(ContractError::InvalidChunkSize);
         }
-        if matches!(self.mode, Operation::Scan | Operation::Apply | Operation::Restore) {
+        if self.scan_jsonl.as_os_str().is_empty() || self.output_dir.as_os_str().is_empty() {
+            return Err(ContractError::EmptyPath);
+        }
+        if !self.scan_jsonl.is_file() || self.scan_jsonl.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("jsonl")) != Some(true) {
+            return Err(ContractError::InvalidScanJsonl);
+        }
+        if matches!(self.mode, Operation::Scan | Operation::Retry | Operation::Apply | Operation::Restore) {
             return Err(ContractError::InvalidTranslationMode);
         }
         Ok(())
@@ -92,7 +118,7 @@ mod tests {
     #[test]
     fn serializes_requests_in_camel_case_without_free_arguments() {
         let request = ScanRequest {
-            roots: vec![PathBuf::from("C:/Jogos/日本語")],
+            roots: vec![std::env::current_dir().expect("current directory")],
             output_base: PathBuf::from("C:/Reports/scan"),
             max_file_mb: 32,
         };
@@ -105,7 +131,7 @@ mod tests {
     #[test]
     fn rejects_out_of_range_request_values() {
         let request = TranslationRequest {
-            scan_jsonl: PathBuf::from("scan.jsonl"),
+            scan_jsonl: std::env::current_dir().expect("current directory").join("missing.jsonl"),
             output_dir: PathBuf::from("output"),
             mode: Operation::Translate,
             chunk_size: 51,

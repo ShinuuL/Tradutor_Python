@@ -30,7 +30,7 @@ pub fn parse_worker_line(line: &str) -> ParsedWorkerLine {
     }
     match object.get("event").and_then(Value::as_str) {
         Some("progress") => match (number(object, "completed"), number(object, "total")) {
-            (Some(completed), Some(total)) => ParsedWorkerLine::Progress { completed, total },
+            (Some(completed), Some(total)) if total > 0 && completed <= total => ParsedWorkerLine::Progress { completed, total },
             _ => ParsedWorkerLine::Warning("invalid progress event".into()),
         },
         Some("artifact") => match (text(object, "kind"), text(object, "path")) {
@@ -41,15 +41,16 @@ pub fn parse_worker_line(line: &str) -> ParsedWorkerLine {
             Some(outcome) => ParsedWorkerLine::Summary { outcome, counts: counts(object.get("counts")) },
             None => ParsedWorkerLine::Warning("invalid summary event".into()),
         },
-        Some("error") => match text(object, "message") {
-            Some(message) => ParsedWorkerLine::Error { message, exit_code: number(object, "exitCode").unwrap_or(1) as i32 },
-            None => ParsedWorkerLine::Warning("invalid error event".into()),
+        Some("error") => match (text(object, "message"), signed_number(object, "exitCode")) {
+            (Some(message), Some(exit_code)) => match i32::try_from(exit_code) { Ok(exit_code) => ParsedWorkerLine::Error { message, exit_code }, Err(_) => ParsedWorkerLine::Warning("invalid error event".into()) },
+            _ => ParsedWorkerLine::Warning("invalid error event".into()),
         },
         Some(_) | None => ParsedWorkerLine::Warning("unknown worker event".into()),
     }
 }
 
 fn number(object: &serde_json::Map<String, Value>, name: &str) -> Option<u64> { object.get(name).and_then(Value::as_u64) }
+fn signed_number(object: &serde_json::Map<String, Value>, name: &str) -> Option<i64> { object.get(name).and_then(Value::as_i64) }
 fn text(object: &serde_json::Map<String, Value>, name: &str) -> Option<String> { object.get(name).and_then(Value::as_str).map(str::to_owned) }
 fn parse_outcome(value: String) -> Option<JobOutcome> { match value.as_str() { "succeeded" => Some(JobOutcome::Succeeded), "needs_review" => Some(JobOutcome::NeedsReview), "failed" => Some(JobOutcome::Failed), "cancelled" => Some(JobOutcome::Cancelled), _ => None } }
 fn counts(value: Option<&Value>) -> BTreeMap<String, u64> { value.and_then(Value::as_object).map(|map| map.iter().filter_map(|(key, value)| value.as_u64().map(|number| (key.clone(), number))).collect()).unwrap_or_default() }
@@ -66,4 +67,8 @@ mod tests {
     fn warns_for_unknown_schema() { assert!(matches!(parse_worker_line(r#"{"schemaVersion":2,"event":"progress"}"#), ParsedWorkerLine::Warning(_))); }
     #[test]
     fn parses_legacy_progress() { assert_eq!(parse_worker_line("PROGRESS 4/10"), ParsedWorkerLine::Progress { completed: 4, total: 10 }); }
+    #[test]
+    fn parses_needs_review_and_rejects_impossible_progress() { assert!(matches!(parse_worker_line(r#"{"schemaVersion":1,"event":"summary","outcome":"needs_review","counts":{}}"#), ParsedWorkerLine::Summary { outcome: JobOutcome::NeedsReview, .. })); assert!(matches!(parse_worker_line(r#"{"schemaVersion":1,"event":"progress","completed":2,"total":1}"#), ParsedWorkerLine::Warning(_))); }
+    #[test]
+    fn rejects_out_of_range_exit_codes() { assert!(matches!(parse_worker_line(r#"{"schemaVersion":1,"event":"error","message":"x","exitCode":4294967296}"#), ParsedWorkerLine::Warning(_))); }
 }
