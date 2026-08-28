@@ -10,6 +10,23 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-28-tauri-react-python-sidecars-design.md`
 
+## Acompanhamento de execução — atualizado em 2026-08-28
+
+| Task | Estado | Evidência / próximo passo |
+|---|---|---|
+| 1. JSONL Python | Concluída e revisada | `1bfc54a`; protocolo versionado, todos os modos e contratos de teste. |
+| 2. Sidecars PyInstaller | Concluída e revisada | `b2be98e`; Windows x64/PE validado, UTF-8 e smoke dos executáveis. |
+| 3. Scaffold Tauri/React | Implementada; revisão pendente | `ec40f31`; teste, lint, build e Cargo test aprovados. |
+| 4. Contratos Rust/paths/parser | Concluída e revisada | `19c7bf9`; 14 testes e Clippy estrito aprovados. |
+| 5. Builders e supervisor | Em andamento | Próximo: comandos sem shell, streaming e cancelamento. |
+| 6–12 | Pendentes | Executar sequencialmente com revisão por tarefa. |
+
+### Critérios obrigatórios de entrega do roadmap
+
+- **Fase 2:** manter os seis adapters atuais e não alegar suporte Unity antes da Fase 6 aprovada.
+- **Fase 7:** expor todos os adapters, TM por jogo/global, `no-tokens` e `low-cost` na UI e nos comandos Tauri.
+- **Fase 8:** concluir cache global, persistência/histórico, filtros, prévia/retry, progresso/ETA e acessibilidade antes do build NSIS final.
+
 ## Global Constraints
 
 - Suporte oficial inicial restrito a Windows 11 x64.

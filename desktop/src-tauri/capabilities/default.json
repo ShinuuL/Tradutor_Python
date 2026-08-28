@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permissões mínimas do fluxo local TradutorDGames.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default", "opener:default", "shell:allow-spawn"]
+  "permissions": ["core:default", "dialog:default", "opener:default"]
 }
