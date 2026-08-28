@@ -36,15 +36,19 @@ impl AppPaths {
     pub fn from_roots(app_data_dir: PathBuf, documents_dir: PathBuf) -> Self {
         Self { config_dir: app_data_dir.join("config"), logs_dir: app_data_dir.join("logs"), tm_dir: app_data_dir.join("translation-memory"), projects_dir: documents_dir.join("TradutorDGames"), app_data_dir }
     }
-    pub fn validate_report_path(&self, path: &Path) -> Result<(), AppError> {
+    pub fn validate_known_artifact(&self, path: &Path) -> Result<(), AppError> {
         let root = self.projects_dir.canonicalize().map_err(|_| AppError::UnknownArtifact)?;
         let target = path.canonicalize().map_err(|_| AppError::ReportNotFile)?;
-        if !target.is_file() { return Err(AppError::ReportNotFile); }
-        if target.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("jsonl")) != Some(true) { return Err(AppError::InvalidReportExtension); }
         if !target.starts_with(root) { return Err(AppError::UnknownArtifact); }
         Ok(())
     }
-    pub fn is_known_artifact(&self, path: &Path) -> bool { self.validate_report_path(path).is_ok() }
+    pub fn validate_report_path(&self, path: &Path) -> Result<(), AppError> {
+        self.validate_known_artifact(path)?;
+        if !path.is_file() { return Err(AppError::ReportNotFile); }
+        if path.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("jsonl")) != Some(true) { return Err(AppError::InvalidReportExtension); }
+        Ok(())
+    }
+    pub fn is_known_artifact(&self, path: &Path) -> bool { self.validate_known_artifact(path).is_ok() }
 }
 
 #[cfg(test)]
@@ -53,5 +57,5 @@ mod tests {
     #[test]
     fn resolves_unicode_paths_without_install_directory() { let paths = AppPaths::from_roots(PathBuf::from("C:/Users/Ana/AppData/Local/TradutorDGames"), PathBuf::from("C:/Users/Ana/Documents/日本語")); assert_eq!(paths.projects_dir, PathBuf::from("C:/Users/Ana/Documents/日本語/TradutorDGames")); assert!(paths.tm_dir.ends_with("translation-memory")); }
     #[test]
-    fn validates_jsonl_reports_and_rejects_unknown_artifacts() { let root = std::env::temp_dir().join(format!("tdg-paths-{}", std::process::id())); let projects = root.join("documents").join("TradutorDGames"); std::fs::create_dir_all(&projects).expect("create projects"); let paths = AppPaths::from_roots(root.join("appdata"), root.join("documents")); let report = projects.join("SCAN.JSONL"); std::fs::write(&report, "{}").expect("write report"); assert!(paths.validate_report_path(&report).is_ok()); assert!(matches!(paths.validate_report_path(&projects), Err(AppError::ReportNotFile))); assert!(!paths.is_known_artifact(&root.join("outside.jsonl"))); std::fs::remove_dir_all(root).expect("cleanup"); }
+    fn validates_jsonl_reports_and_rejects_unknown_artifacts() { let root = std::env::temp_dir().join(format!("tdg-paths-{}", std::process::id())); let projects = root.join("documents").join("TradutorDGames"); std::fs::create_dir_all(&projects).expect("create projects"); let paths = AppPaths::from_roots(root.join("appdata"), root.join("documents")); let report = projects.join("SCAN.JSONL"); let csv = projects.join("result.csv"); std::fs::write(&report, "{}").expect("write report"); std::fs::write(&csv, "x").expect("write csv"); assert!(paths.validate_report_path(&report).is_ok()); assert!(matches!(paths.validate_report_path(&projects), Err(AppError::ReportNotFile))); assert!(paths.is_known_artifact(&csv)); assert!(!paths.is_known_artifact(&projects.join("..\\outside.jsonl"))); std::fs::remove_dir_all(root).expect("cleanup"); }
 }

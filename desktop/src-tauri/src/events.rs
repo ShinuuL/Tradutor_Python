@@ -45,6 +45,10 @@ pub fn parse_worker_line(line: &str) -> ParsedWorkerLine {
             (Some(message), Some(exit_code)) => match i32::try_from(exit_code) { Ok(exit_code) => ParsedWorkerLine::Error { message, exit_code }, Err(_) => ParsedWorkerLine::Warning("invalid error event".into()) },
             _ => ParsedWorkerLine::Warning("invalid error event".into()),
         },
+        Some("log") => match text(object, "message") {
+            Some(message) => ParsedWorkerLine::Log(message),
+            None => ParsedWorkerLine::Warning("invalid log event".into()),
+        },
         Some(_) | None => ParsedWorkerLine::Warning("unknown worker event".into()),
     }
 }
@@ -71,4 +75,6 @@ mod tests {
     fn parses_needs_review_and_rejects_impossible_progress() { assert!(matches!(parse_worker_line(r#"{"schemaVersion":1,"event":"summary","outcome":"needs_review","counts":{}}"#), ParsedWorkerLine::Summary { outcome: JobOutcome::NeedsReview, .. })); assert!(matches!(parse_worker_line(r#"{"schemaVersion":1,"event":"progress","completed":2,"total":1}"#), ParsedWorkerLine::Warning(_))); }
     #[test]
     fn rejects_out_of_range_exit_codes() { assert!(matches!(parse_worker_line(r#"{"schemaVersion":1,"event":"error","message":"x","exitCode":4294967296}"#), ParsedWorkerLine::Warning(_))); }
+    #[test]
+    fn parses_json_log_event() { assert_eq!(parse_worker_line(r#"{"schemaVersion":1,"event":"log","message":"olá"}"#), ParsedWorkerLine::Log("olá".into())); }
 }

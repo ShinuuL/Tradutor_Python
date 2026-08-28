@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +44,7 @@ pub struct TranslationRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub enum JobEvent {
     Started { operation: Operation },
     Progress { completed: u64, total: u64 },
@@ -83,7 +84,7 @@ impl ScanRequest {
         if self.roots.iter().any(|root| root.as_os_str().is_empty()) {
             return Err(ContractError::EmptyPath);
         }
-        if self.roots.iter().any(|root| !root.is_dir()) {
+        if self.roots.iter().any(|root| root.canonicalize().map(|path| !path.is_dir()).unwrap_or(true)) {
             return Err(ContractError::InvalidScanRoot);
         }
         if !(1..=4096).contains(&self.max_file_mb) {
@@ -105,6 +106,17 @@ impl TranslationRequest {
             return Err(ContractError::InvalidScanJsonl);
         }
         if matches!(self.mode, Operation::Scan | Operation::Retry | Operation::Apply | Operation::Restore) {
+            return Err(ContractError::InvalidTranslationMode);
+        }
+        Ok(())
+    }
+
+    pub fn validate_in_project(&self, project_dir: &Path) -> Result<(), ContractError> {
+        self.validate()?;
+        let project_dir = project_dir.canonicalize().map_err(|_| ContractError::InvalidScanRoot)?;
+        let output_parent = self.output_dir.parent().ok_or(ContractError::EmptyPath)?;
+        let output_parent = output_parent.canonicalize().map_err(|_| ContractError::InvalidScanRoot)?;
+        if !output_parent.starts_with(project_dir) {
             return Err(ContractError::InvalidTranslationMode);
         }
         Ok(())
@@ -137,5 +149,19 @@ mod tests {
             chunk_size: 51,
         };
         assert_eq!(request.validate(), Err(ContractError::InvalidChunkSize));
+    }
+
+    #[test]
+    fn rejects_unknown_request_fields_and_paths_outside_project() {
+        let unknown = serde_json::from_str::<ScanRequest>(r#"{"roots":[],"outputBase":"x","maxFileMb":1,"args":["bad"]}"#);
+        assert!(unknown.is_err());
+        let root = std::env::temp_dir().join(format!("tdg-contracts-{}", std::process::id()));
+        let project = root.join("project");
+        std::fs::create_dir_all(&project).expect("create project");
+        let scan = project.join("scan.jsonl");
+        std::fs::write(&scan, "{}").expect("write scan");
+        let request = TranslationRequest { scan_jsonl: scan, output_dir: root.join("outside/output"), mode: Operation::Translate, chunk_size: 1 };
+        assert!(request.validate_in_project(&project).is_err());
+        std::fs::remove_dir_all(root).expect("cleanup");
     }
 }
