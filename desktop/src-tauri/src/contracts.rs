@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,7 +26,11 @@ pub enum JobOutcome {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum LogLevel { Info, Warning, Error }
+pub enum LogLevel {
+    Info,
+    Warning,
+    Error,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,16 +52,40 @@ pub struct TranslationRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "event", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 #[serde(deny_unknown_fields)]
 pub enum JobEvent {
-    Started { operation: Operation },
-    Progress { completed: u64, total: u64 },
-    Artifact { kind: String, path: PathBuf },
-    Summary { outcome: JobOutcome, counts: BTreeMap<String, u64> },
-    Error { message: String, exit_code: i32 },
-    Log { message: String, level: LogLevel },
-    Finished { outcome: JobOutcome, exit_code: i32 },
+    Started {
+        operation: Operation,
+    },
+    Progress {
+        completed: u64,
+        total: u64,
+    },
+    Artifact {
+        kind: String,
+        path: PathBuf,
+    },
+    Summary {
+        outcome: JobOutcome,
+        counts: BTreeMap<String, u64>,
+    },
+    Error {
+        message: String,
+        exit_code: i32,
+    },
+    Log {
+        message: String,
+        level: LogLevel,
+    },
+    Finished {
+        outcome: JobOutcome,
+        exit_code: i32,
+    },
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -91,7 +119,11 @@ impl ScanRequest {
         if self.roots.iter().any(|root| root.as_os_str().is_empty()) {
             return Err(ContractError::EmptyPath);
         }
-        if self.roots.iter().any(|root| root.canonicalize().map(|path| !path.is_dir()).unwrap_or(true)) {
+        if self.roots.iter().any(|root| {
+            root.canonicalize()
+                .map(|path| !path.is_dir())
+                .unwrap_or(true)
+        }) {
             return Err(ContractError::InvalidScanRoot);
         }
         if !(1..=4096).contains(&self.max_file_mb) {
@@ -109,10 +141,20 @@ impl TranslationRequest {
         if self.scan_jsonl.as_os_str().is_empty() || self.output_dir.as_os_str().is_empty() {
             return Err(ContractError::EmptyPath);
         }
-        if !self.scan_jsonl.is_file() || self.scan_jsonl.extension().and_then(|value| value.to_str()).map(|value| value.eq_ignore_ascii_case("jsonl")) != Some(true) {
+        if !self.scan_jsonl.is_file()
+            || self
+                .scan_jsonl
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case("jsonl"))
+                != Some(true)
+        {
             return Err(ContractError::InvalidScanJsonl);
         }
-        if matches!(self.mode, Operation::Scan | Operation::Retry | Operation::Apply | Operation::Restore) {
+        if matches!(
+            self.mode,
+            Operation::Scan | Operation::Retry | Operation::Apply | Operation::Restore
+        ) {
             return Err(ContractError::InvalidTranslationMode);
         }
         Ok(())
@@ -120,13 +162,21 @@ impl TranslationRequest {
 
     pub fn validate_in_project(&self, project_dir: &Path) -> Result<(), ContractError> {
         self.validate()?;
-        let project_dir = project_dir.canonicalize().map_err(|_| ContractError::OutsideProject)?;
-        let scan_jsonl = self.scan_jsonl.canonicalize().map_err(|_| ContractError::InvalidScanJsonl)?;
+        let project_dir = project_dir
+            .canonicalize()
+            .map_err(|_| ContractError::OutsideProject)?;
+        let scan_jsonl = self
+            .scan_jsonl
+            .canonicalize()
+            .map_err(|_| ContractError::InvalidScanJsonl)?;
         if !scan_jsonl.starts_with(&project_dir) {
             return Err(ContractError::OutsideProject);
         }
-        let output_target = nearest_existing_ancestor(&self.output_dir).ok_or(ContractError::OutsideProject)?;
-        let output_target = output_target.canonicalize().map_err(|_| ContractError::OutsideProject)?;
+        let output_target =
+            nearest_existing_ancestor(&self.output_dir).ok_or(ContractError::OutsideProject)?;
+        let output_target = output_target
+            .canonicalize()
+            .map_err(|_| ContractError::OutsideProject)?;
         if !output_target.is_dir() || !output_target.starts_with(&project_dir) {
             return Err(ContractError::OutsideProject);
         }
@@ -135,7 +185,8 @@ impl TranslationRequest {
 }
 
 fn nearest_existing_ancestor(path: &Path) -> Option<&Path> {
-    std::iter::successors(Some(path), |candidate| candidate.parent()).find(|candidate| candidate.exists())
+    std::iter::successors(Some(path), |candidate| candidate.parent())
+        .find(|candidate| candidate.exists())
 }
 
 #[cfg(test)]
@@ -158,7 +209,9 @@ mod tests {
     #[test]
     fn rejects_out_of_range_request_values() {
         let request = TranslationRequest {
-            scan_jsonl: std::env::current_dir().expect("current directory").join("missing.jsonl"),
+            scan_jsonl: std::env::current_dir()
+                .expect("current directory")
+                .join("missing.jsonl"),
             output_dir: PathBuf::from("output"),
             mode: Operation::Translate,
             chunk_size: 51,
@@ -168,27 +221,49 @@ mod tests {
 
     #[test]
     fn rejects_unknown_request_fields_and_paths_outside_project() {
-        let unknown = serde_json::from_str::<ScanRequest>(r#"{"roots":[],"outputBase":"x","maxFileMb":1,"args":["bad"]}"#);
+        let unknown = serde_json::from_str::<ScanRequest>(
+            r#"{"roots":[],"outputBase":"x","maxFileMb":1,"args":["bad"]}"#,
+        );
         assert!(unknown.is_err());
         let root = std::env::temp_dir().join(format!("tdg-contracts-{}", std::process::id()));
         let project = root.join("project");
         std::fs::create_dir_all(&project).expect("create project");
         let scan = project.join("scan.jsonl");
         std::fs::write(&scan, "{}").expect("write scan");
-        let request = TranslationRequest { scan_jsonl: scan, output_dir: root.join("outside/output"), mode: Operation::Translate, chunk_size: 1 };
+        let request = TranslationRequest {
+            scan_jsonl: scan,
+            output_dir: root.join("outside/output"),
+            mode: Operation::Translate,
+            chunk_size: 1,
+        };
         assert!(request.validate_in_project(&project).is_err());
         std::fs::remove_dir_all(root).expect("cleanup");
     }
 
     #[test]
     fn serializes_finished_events_with_counts_level_and_exit_code() {
-        let event = JobEvent::Finished { outcome: JobOutcome::Succeeded, exit_code: 0 };
+        let event = JobEvent::Finished {
+            outcome: JobOutcome::Succeeded,
+            exit_code: 0,
+        };
         let value = serde_json::to_value(event).expect("serialize event");
         assert_eq!(value["event"], "finished");
         assert_eq!(value["exitCode"], 0);
-        let log = JobEvent::Log { message: "warn".into(), level: LogLevel::Warning };
-        assert_eq!(serde_json::to_value(log).expect("serialize log")["level"], "warning");
-        let summary = JobEvent::Summary { outcome: JobOutcome::Succeeded, counts: BTreeMap::from([("tm_hit".into(), 2)]) };
-        assert_eq!(serde_json::to_value(summary).expect("serialize summary")["counts"]["tm_hit"], 2);
+        let log = JobEvent::Log {
+            message: "warn".into(),
+            level: LogLevel::Warning,
+        };
+        assert_eq!(
+            serde_json::to_value(log).expect("serialize log")["level"],
+            "warning"
+        );
+        let summary = JobEvent::Summary {
+            outcome: JobOutcome::Succeeded,
+            counts: BTreeMap::from([("tm_hit".into(), 2)]),
+        };
+        assert_eq!(
+            serde_json::to_value(summary).expect("serialize summary")["counts"]["tm_hit"],
+            2
+        );
     }
 }
