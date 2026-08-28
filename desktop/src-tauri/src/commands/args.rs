@@ -10,11 +10,15 @@ pub enum SidecarProgram {
 }
 
 impl SidecarProgram {
-    pub const fn bundled_path(self) -> &'static str {
+    pub const fn runtime_name(self) -> &'static str {
         match self {
-            Self::Extractor => "binaries/extract_non_english_text",
-            Self::Translator => "binaries/translate_game_text",
+            Self::Extractor => "extract_non_english_text",
+            Self::Translator => "translate_game_text",
         }
+    }
+
+    pub fn development_binary_path(self, target_triple: &str) -> PathBuf {
+        PathBuf::from("binaries").join(format!("{}-{target_triple}.exe", self.runtime_name()))
     }
 }
 
@@ -152,7 +156,11 @@ pub fn build_translation_args(
     push_number(&mut args, "--chunk-size", request.chunk_size);
     append_translation_options(&mut args, options);
     events_jsonl(&mut args);
-    command(SidecarProgram::Translator, args, &["translationCsv"])
+    command(
+        SidecarProgram::Translator,
+        args,
+        &["translationCsv", "translationReport"],
+    )
 }
 
 pub fn build_retry_args(request: &RetryRequest) -> SidecarCommand {
@@ -178,7 +186,11 @@ pub fn build_retry_args(request: &RetryRequest) -> SidecarCommand {
         },
     );
     events_jsonl(&mut args);
-    command(SidecarProgram::Translator, args, &["translationCsv"])
+    command(
+        SidecarProgram::Translator,
+        args,
+        &["translationCsv", "translationReport"],
+    )
 }
 
 pub fn build_no_tokens_args(request: &NoTokensRequest) -> SidecarCommand {
@@ -219,7 +231,11 @@ pub fn build_low_cost_args(request: &LowCostRequest) -> SidecarCommand {
         },
     );
     events_jsonl(&mut args);
-    command(SidecarProgram::Translator, args, &["lowCostCsv"])
+    command(
+        SidecarProgram::Translator,
+        args,
+        &["lowCostCsv", "lowCostReport"],
+    )
 }
 
 pub fn build_apply_args(confirmed: &ConfirmedApply) -> SidecarCommand {
@@ -332,6 +348,13 @@ mod tests {
         );
 
         assert_eq!(command.program, SidecarProgram::Extractor);
+        assert_eq!(command.program.runtime_name(), "extract_non_english_text");
+        assert_eq!(
+            command
+                .program
+                .development_binary_path("x86_64-pc-windows-msvc"),
+            PathBuf::from("binaries/extract_non_english_text-x86_64-pc-windows-msvc.exe")
+        );
         assert_eq!(
             command.args,
             os(&[
@@ -369,6 +392,17 @@ mod tests {
         );
 
         assert_eq!(command.program, SidecarProgram::Translator);
+        assert_eq!(command.program.runtime_name(), "translate_game_text");
+        assert_eq!(
+            command
+                .program
+                .development_binary_path("x86_64-pc-windows-msvc"),
+            PathBuf::from("binaries/translate_game_text-x86_64-pc-windows-msvc.exe")
+        );
+        assert_eq!(
+            command.required_artifact_kinds,
+            vec!["translationCsv", "translationReport"]
+        );
         assert_eq!(
             command.args,
             os(&[
@@ -427,6 +461,10 @@ mod tests {
                 "--events-jsonl",
             ])
         );
+        assert_eq!(
+            command.required_artifact_kinds,
+            vec!["translationCsv", "translationReport"]
+        );
     }
 
     #[test]
@@ -455,7 +493,6 @@ mod tests {
                 "--events-jsonl",
             ])
         );
-
         let low_cost = build_low_cost_args(&LowCostRequest {
             scan_jsonl: PathBuf::from("C:/Projetos/scan.jsonl"),
             output_dir: PathBuf::from("C:/Projetos/low-cost"),
@@ -484,6 +521,10 @@ mod tests {
                 "cheap",
                 "--events-jsonl",
             ])
+        );
+        assert_eq!(
+            low_cost.required_artifact_kinds,
+            vec!["lowCostCsv", "lowCostReport"]
         );
     }
 

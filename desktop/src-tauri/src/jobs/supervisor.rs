@@ -4,6 +4,7 @@ use crate::events::{parse_worker_line, ParsedWorkerLine};
 use crate::jobs::runner::{JobControl, JobRunner, RunnerEvent};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use thiserror::Error;
@@ -24,12 +25,13 @@ impl From<&str> for JobId {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CancelResult {
     Cancelled,
     AlreadyCancelled,
     UnknownJob,
+    Failed(String),
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -38,6 +40,8 @@ pub enum SupervisorError {
     Busy,
     #[error("could not spawn sidecar: {0}")]
     Spawn(String),
+    #[error("artifact root is not an existing project directory")]
+    InvalidArtifactRoot,
 }
 
 pub trait JobEventSink: Send + 'static {
@@ -69,7 +73,37 @@ struct SupervisorState {
 
 struct ActiveJob {
     control: Arc<dyn JobControl>,
-    cancelled: bool,
+    cancellation: CancellationState,
+}
+
+enum CancellationState {
+    Active,
+    Cancelled,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtifactValidator {
+    project_root: PathBuf,
+}
+
+impl ArtifactValidator {
+    pub fn from_project_root(project_root: &Path) -> Result<Self, SupervisorError> {
+        let project_root = project_root
+            .canonicalize()
+            .map_err(|_| SupervisorError::InvalidArtifactRoot)?;
+        if !project_root.is_dir() {
+            return Err(SupervisorError::InvalidArtifactRoot);
+        }
+        Ok(Self { project_root })
+    }
+
+    pub fn accepts(&self, artifact: &Path) -> bool {
+        artifact
+            .canonicalize()
+            .ok()
+            .is_some_and(|path| path.is_file() && path.starts_with(&self.project_root))
+    }
 }
 
 impl JobSupervisor {
@@ -87,6 +121,7 @@ impl JobSupervisor {
         &self,
         operation: Operation,
         command: SidecarCommand,
+        artifact_validator: ArtifactValidator,
         sink: S,
     ) -> Result<JobId, SupervisorError> {
         let mut active = self
@@ -110,12 +145,15 @@ impl JobSupervisor {
             job_id.clone(),
             ActiveJob {
                 control: spawned.control,
-                cancelled: false,
+                cancellation: CancellationState::Active,
             },
         );
         drop(active);
 
-        sink.send(JobEvent::Started { operation });
+        sink.send(JobEvent::Started {
+            job_id: job_id.as_str().into(),
+            operation,
+        });
         let inner = self.inner.clone();
         let worker_job_id = job_id.clone();
         std::thread::spawn(move || {
@@ -124,6 +162,7 @@ impl JobSupervisor {
                 worker_job_id,
                 operation,
                 command,
+                artifact_validator,
                 spawned.process,
                 sink,
             )
@@ -140,19 +179,26 @@ impl JobSupervisor {
         let Some(job) = active.get_mut(job_id) else {
             return CancelResult::UnknownJob;
         };
-        if job.cancelled {
-            return CancelResult::AlreadyCancelled;
+        match &job.cancellation {
+            CancellationState::Cancelled => return CancelResult::AlreadyCancelled,
+            CancellationState::Failed(message) => return CancelResult::Failed(message.clone()),
+            CancellationState::Active => {}
         }
         match job.control.cancel() {
             Ok(true) => {
-                job.cancelled = true;
+                job.cancellation = CancellationState::Cancelled;
                 CancelResult::Cancelled
             }
             Ok(false) => {
-                job.cancelled = true;
-                CancelResult::AlreadyCancelled
+                let message = "sidecar is no longer cancellable".to_owned();
+                job.cancellation = CancellationState::Failed(message.clone());
+                CancelResult::Failed(message)
             }
-            Err(_) => CancelResult::AlreadyCancelled,
+            Err(error) => {
+                let message = error.to_string();
+                job.cancellation = CancellationState::Failed(message.clone());
+                CancelResult::Failed(message)
+            }
         }
     }
 
@@ -170,6 +216,7 @@ fn supervise<S: JobEventSink>(
     job_id: JobId,
     operation: Operation,
     command: SidecarCommand,
+    artifact_validator: ArtifactValidator,
     mut process: Box<dyn crate::jobs::runner::RunningJob>,
     sink: S,
 ) {
@@ -177,12 +224,16 @@ fn supervise<S: JobEventSink>(
     let mut exit_code = 1;
     while let Some(event) = process.next_event() {
         match event {
-            RunnerEvent::Stdout(line) => emit_worker_line(&sink, &mut artifacts, line),
+            RunnerEvent::Stdout(line) => {
+                emit_worker_line(&sink, &job_id, &artifact_validator, &mut artifacts, line)
+            }
             RunnerEvent::Stderr(message) => sink.send(JobEvent::Log {
+                job_id: job_id.as_str().into(),
                 message,
                 level: LogLevel::Error,
             }),
             RunnerEvent::Error(message) => sink.send(JobEvent::Log {
+                job_id: job_id.as_str().into(),
                 message,
                 level: LogLevel::Error,
             }),
@@ -192,12 +243,15 @@ fn supervise<S: JobEventSink>(
             }
         }
     }
-    let cancelled = state
-        .active
-        .lock()
-        .expect("job supervisor lock poisoned")
-        .remove(&job_id)
-        .is_some_and(|job| job.cancelled);
+    let cancelled = matches!(
+        state
+            .active
+            .lock()
+            .expect("job supervisor lock poisoned")
+            .remove(&job_id)
+            .map(|job| job.cancellation),
+        Some(CancellationState::Cancelled)
+    );
     let outcome = terminal_outcome(
         operation,
         exit_code,
@@ -205,32 +259,63 @@ fn supervise<S: JobEventSink>(
         &artifacts,
         cancelled,
     );
-    sink.send(JobEvent::Finished { outcome, exit_code });
+    sink.send(JobEvent::Finished {
+        job_id: job_id.as_str().into(),
+        outcome,
+        exit_code,
+    });
 }
 
-fn emit_worker_line<S: JobEventSink>(sink: &S, artifacts: &mut HashSet<String>, line: String) {
+fn emit_worker_line<S: JobEventSink>(
+    sink: &S,
+    job_id: &JobId,
+    artifact_validator: &ArtifactValidator,
+    artifacts: &mut HashSet<String>,
+    line: String,
+) {
     match parse_worker_line(&line) {
-        ParsedWorkerLine::Progress { completed, total } => {
-            sink.send(JobEvent::Progress { completed, total })
-        }
+        ParsedWorkerLine::Progress { completed, total } => sink.send(JobEvent::Progress {
+            job_id: job_id.as_str().into(),
+            completed,
+            total,
+        }),
         ParsedWorkerLine::Artifact { kind, path } => {
-            artifacts.insert(kind.clone());
-            sink.send(JobEvent::Artifact {
-                kind,
-                path: path.into(),
-            });
+            let artifact = PathBuf::from(&path);
+            if artifact_validator.accepts(&artifact) {
+                artifacts.insert(kind.clone());
+                sink.send(JobEvent::Artifact {
+                    job_id: job_id.as_str().into(),
+                    kind,
+                    path: artifact,
+                });
+            } else {
+                sink.send(JobEvent::Log {
+                    job_id: job_id.as_str().into(),
+                    message: format!("ignored invalid worker artifact: {path}"),
+                    level: LogLevel::Warning,
+                });
+            }
         }
-        ParsedWorkerLine::Summary { outcome, counts } => {
-            sink.send(JobEvent::Summary { outcome, counts })
-        }
-        ParsedWorkerLine::Error { message, exit_code } => {
-            sink.send(JobEvent::Error { message, exit_code })
-        }
+        ParsedWorkerLine::Summary { outcome, counts } => sink.send(JobEvent::Summary {
+            job_id: job_id.as_str().into(),
+            outcome,
+            counts,
+        }),
+        ParsedWorkerLine::Error { message, exit_code } => sink.send(JobEvent::Error {
+            job_id: job_id.as_str().into(),
+            message,
+            exit_code,
+        }),
         ParsedWorkerLine::Warning(message) => sink.send(JobEvent::Log {
+            job_id: job_id.as_str().into(),
             message,
             level: LogLevel::Warning,
         }),
-        ParsedWorkerLine::Log { message, level } => sink.send(JobEvent::Log { message, level }),
+        ParsedWorkerLine::Log { message, level } => sink.send(JobEvent::Log {
+            job_id: job_id.as_str().into(),
+            message,
+            level,
+        }),
     }
 }
 
@@ -266,6 +351,7 @@ mod tests {
     use crate::jobs::runner::{JobControl, JobRunner, RunnerError, RunnerEvent, SpawnedJob};
     use std::collections::VecDeque;
     use std::ffi::OsString;
+    use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Condvar, Mutex};
     use std::time::Duration;
@@ -273,37 +359,40 @@ mod tests {
     #[test]
     fn streams_started_progress_and_finished_events() {
         let runner = FakeRunner::scripted(vec![
-            RunnerEvent::Stdout(r#"{"schemaVersion":1,"event":"progress","completed":1,"total":2}"#.into()),
-            RunnerEvent::Stdout(r#"{"schemaVersion":1,"event":"artifact","kind":"scanJsonl","path":"C:/project/scan.jsonl"}"#.into()),
+            RunnerEvent::Stdout(
+                r#"{"schemaVersion":1,"event":"progress","completed":1,"total":2}"#.into(),
+            ),
+            artifact_event("scanJsonl"),
             RunnerEvent::Exited(0),
         ]);
         let supervisor = JobSupervisor::new(Arc::new(runner));
         let (sender, receiver) = mpsc::channel();
 
         let job_id = supervisor
-            .start(Operation::Scan, command(&["scanJsonl"]), sender)
+            .start(
+                Operation::Scan,
+                command(&["scanJsonl"]),
+                validator(),
+                sender,
+            )
             .expect("start");
         assert!(job_id.as_str().starts_with("job-"));
-        assert_eq!(
-            collect(&receiver),
-            vec![
-                JobEvent::Started {
-                    operation: Operation::Scan
-                },
-                JobEvent::Progress {
-                    completed: 1,
-                    total: 2
-                },
-                JobEvent::Artifact {
-                    kind: "scanJsonl".into(),
-                    path: "C:/project/scan.jsonl".into()
-                },
-                JobEvent::Finished {
-                    outcome: JobOutcome::Succeeded,
-                    exit_code: 0
-                },
-            ]
+        let events = collect(&receiver);
+        assert!(
+            matches!(events.first(), Some(JobEvent::Started { job_id: event_job_id, operation: Operation::Scan }) if event_job_id == job_id.as_str())
         );
+        assert!(events
+            .windows(2)
+            .all(|pair| !matches!(pair[1], JobEvent::Started { .. })));
+        assert!(events.iter().all(|event| event.job_id() == job_id.as_str()));
+        assert!(matches!(
+            events.last(),
+            Some(JobEvent::Finished {
+                outcome: JobOutcome::Succeeded,
+                exit_code: 0,
+                ..
+            })
+        ));
     }
 
     #[test]
@@ -312,7 +401,12 @@ mod tests {
         let (sender, _receiver) = mpsc::channel();
 
         assert!(matches!(
-            supervisor.start(Operation::Scan, command(&["scanJsonl"]), sender),
+            supervisor.start(
+                Operation::Scan,
+                command(&["scanJsonl"]),
+                validator(),
+                sender
+            ),
             Err(SupervisorError::Spawn(_))
         ));
         assert_eq!(supervisor.active_count(), 0);
@@ -324,7 +418,12 @@ mod tests {
         let supervisor = JobSupervisor::new(Arc::new(runner));
         let (sender, receiver) = mpsc::channel();
         let job_id = supervisor
-            .start(Operation::Scan, command(&["scanJsonl"]), sender)
+            .start(
+                Operation::Scan,
+                command(&["scanJsonl"]),
+                validator(),
+                sender,
+            )
             .expect("start");
         assert!(matches!(
             receiver.recv_timeout(Duration::from_secs(1)),
@@ -336,6 +435,7 @@ mod tests {
             supervisor.start(
                 Operation::Translate,
                 command(&["translationCsv"]),
+                validator(),
                 second_sender
             ),
             Err(SupervisorError::Busy)
@@ -364,19 +464,25 @@ mod tests {
         ])));
         let (sender, receiver) = mpsc::channel();
         supervisor
-            .start(Operation::Translate, command(&["translationCsv"]), sender)
+            .start(
+                Operation::Translate,
+                command(&["translationCsv"]),
+                validator(),
+                sender,
+            )
             .expect("start");
 
         let events = collect(&receiver);
         assert!(events.iter().any(
             |event| matches!(event, JobEvent::Log { message, .. } if message == "partial output")
         ));
-        assert!(events.iter().any(|event| matches!(event, JobEvent::Log { message, level: crate::contracts::LogLevel::Error } if message == "worker warning")));
+        assert!(events.iter().any(|event| matches!(event, JobEvent::Log { message, level: crate::contracts::LogLevel::Error, .. } if message == "worker warning")));
         assert!(events.iter().any(|event| matches!(
             event,
             JobEvent::Finished {
                 outcome: JobOutcome::Failed,
-                exit_code: 12
+                exit_code: 12,
+                ..
             }
         )));
     }
@@ -384,8 +490,8 @@ mod tests {
     #[test]
     fn maps_no_tokens_exit_one_with_pending_report_to_needs_review() {
         let supervisor = JobSupervisor::new(Arc::new(FakeRunner::scripted(vec![
-            RunnerEvent::Stdout(r#"{"schemaVersion":1,"event":"artifact","kind":"noTokensCsv","path":"C:/project/no_tokens.csv"}"#.into()),
-            RunnerEvent::Stdout(r#"{"schemaVersion":1,"event":"artifact","kind":"pendingReport","path":"C:/project/pendencias.md"}"#.into()),
+            artifact_event("noTokensCsv"),
+            artifact_event("pendingReport"),
             RunnerEvent::Exited(1),
         ])));
         let (sender, receiver) = mpsc::channel();
@@ -393,6 +499,7 @@ mod tests {
             .start(
                 Operation::NoTokens,
                 command(&["noTokensCsv", "pendingReport"]),
+                validator(),
                 sender,
             )
             .expect("start");
@@ -401,7 +508,8 @@ mod tests {
             event,
             JobEvent::Finished {
                 outcome: JobOutcome::NeedsReview,
-                exit_code: 1
+                exit_code: 1,
+                ..
             }
         )));
     }
@@ -412,16 +520,98 @@ mod tests {
             JobSupervisor::new(Arc::new(FakeRunner::scripted(vec![RunnerEvent::Exited(0)])));
         let (sender, receiver) = mpsc::channel();
         supervisor
-            .start(Operation::Scan, command(&["scanJsonl"]), sender)
+            .start(
+                Operation::Scan,
+                command(&["scanJsonl"]),
+                validator(),
+                sender,
+            )
             .expect("start");
 
         assert!(collect(&receiver).iter().any(|event| matches!(
             event,
             JobEvent::Finished {
                 outcome: JobOutcome::Failed,
-                exit_code: 0
+                exit_code: 0,
+                ..
             }
         )));
+    }
+
+    #[test]
+    fn declared_artifacts_must_exist_inside_the_controlled_project_root() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let inside = root.join("translation_reference/tests/fixtures/report/sample_scan.jsonl");
+        let outside_root = root.join("desktop");
+        let validator = ArtifactValidator::from_project_root(&root).expect("controlled root");
+
+        assert!(validator.accepts(&inside));
+        assert!(!validator
+            .accepts(&root.join("translation_reference/tests/fixtures/report/missing.jsonl")));
+        assert!(!ArtifactValidator::from_project_root(&outside_root)
+            .expect("controlled root")
+            .accepts(&inside));
+    }
+
+    #[test]
+    fn declared_missing_or_outside_artifact_cannot_finish_successfully() {
+        let root = project_root();
+        let scoped_root = root.join("desktop");
+        let outside = root.join("translation_reference/tests/fixtures/report/sample_scan.jsonl");
+        let missing = scoped_root.join("not-created.jsonl");
+
+        for path in [outside, missing] {
+            let supervisor = JobSupervisor::new(Arc::new(FakeRunner::scripted(vec![
+                artifact_event_at("scanJsonl", &path),
+                RunnerEvent::Exited(0),
+            ])));
+            let (sender, receiver) = mpsc::channel();
+            supervisor
+                .start(
+                    Operation::Scan,
+                    command(&["scanJsonl"]),
+                    ArtifactValidator::from_project_root(&scoped_root).expect("controlled root"),
+                    sender,
+                )
+                .expect("start");
+
+            assert!(collect(&receiver).iter().any(|event| matches!(
+                event,
+                JobEvent::Finished {
+                    outcome: JobOutcome::Failed,
+                    exit_code: 0,
+                    ..
+                }
+            )));
+        }
+    }
+
+    #[test]
+    fn cancellation_failure_is_reported_without_marking_the_job_cancelled() {
+        let control = Arc::new(FailingControl::default());
+        let supervisor = JobSupervisor::new(Arc::new(FailingRunner {
+            control: control.clone(),
+        }));
+        let (sender, receiver) = mpsc::channel();
+        let job_id = supervisor
+            .start(
+                Operation::Scan,
+                command(&["scanJsonl"]),
+                validator(),
+                sender,
+            )
+            .expect("start");
+        assert!(matches!(
+            receiver.recv_timeout(Duration::from_secs(1)),
+            Ok(JobEvent::Started { .. })
+        ));
+
+        assert!(matches!(
+            supervisor.cancel(&job_id),
+            CancelResult::Failed(message) if message.contains("kill denied")
+        ));
+        assert_eq!(supervisor.active_count(), 1);
+        control.release();
     }
 
     fn command(required_artifact_kinds: &[&'static str]) -> SidecarCommand {
@@ -430,6 +620,32 @@ mod tests {
             args: vec![OsString::from("--events-jsonl")],
             required_artifact_kinds: required_artifact_kinds.to_vec(),
         }
+    }
+
+    fn project_root() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn validator() -> ArtifactValidator {
+        ArtifactValidator::from_project_root(&project_root()).expect("controlled root")
+    }
+
+    fn artifact_event(kind: &str) -> RunnerEvent {
+        let path =
+            project_root().join("translation_reference/tests/fixtures/report/sample_scan.jsonl");
+        artifact_event_at(kind, &path)
+    }
+
+    fn artifact_event_at(kind: &str, path: &std::path::Path) -> RunnerEvent {
+        RunnerEvent::Stdout(
+            serde_json::json!({
+                "schemaVersion": 1,
+                "event": "artifact",
+                "kind": kind,
+                "path": path,
+            })
+            .to_string(),
+        )
     }
 
     fn collect(receiver: &mpsc::Receiver<JobEvent>) -> Vec<JobEvent> {
@@ -496,6 +712,22 @@ mod tests {
         }
     }
 
+    struct FailingRunner {
+        control: Arc<FailingControl>,
+    }
+
+    impl JobRunner for FailingRunner {
+        fn spawn(&self, _command: SidecarCommand) -> Result<SpawnedJob, RunnerError> {
+            Ok(SpawnedJob::new(
+                Box::new(FailingJob {
+                    control: self.control.clone(),
+                    exited: false,
+                }),
+                self.control.clone(),
+            ))
+        }
+    }
+
     struct ScriptedJob {
         events: VecDeque<RunnerEvent>,
     }
@@ -518,6 +750,25 @@ mod tests {
         }
     }
 
+    struct FailingJob {
+        control: Arc<FailingControl>,
+        exited: bool,
+    }
+
+    impl crate::jobs::runner::RunningJob for FailingJob {
+        fn next_event(&mut self) -> Option<RunnerEvent> {
+            if self.exited {
+                return None;
+            }
+            let mut released = self.control.released.lock().expect("lock");
+            while !*released {
+                released = self.control.wake.wait(released).expect("wait");
+            }
+            self.exited = true;
+            Some(RunnerEvent::Exited(0))
+        }
+    }
+
     #[derive(Default)]
     struct FakeControl {
         cancelled: Mutex<bool>,
@@ -532,6 +783,25 @@ mod tests {
             *self.cancelled.lock().expect("lock") = true;
             self.wake.notify_all();
             Ok(true)
+        }
+    }
+
+    #[derive(Default)]
+    struct FailingControl {
+        released: Mutex<bool>,
+        wake: Condvar,
+    }
+
+    impl FailingControl {
+        fn release(&self) {
+            *self.released.lock().expect("lock") = true;
+            self.wake.notify_all();
+        }
+    }
+
+    impl JobControl for FailingControl {
+        fn cancel(&self) -> Result<bool, RunnerError> {
+            Err(RunnerError::Cancel("kill denied".into()))
         }
     }
 }

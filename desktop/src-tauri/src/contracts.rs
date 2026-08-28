@@ -60,32 +60,53 @@ pub struct TranslationRequest {
 #[serde(deny_unknown_fields)]
 pub enum JobEvent {
     Started {
+        job_id: String,
         operation: Operation,
     },
     Progress {
+        job_id: String,
         completed: u64,
         total: u64,
     },
     Artifact {
+        job_id: String,
         kind: String,
         path: PathBuf,
     },
     Summary {
+        job_id: String,
         outcome: JobOutcome,
         counts: BTreeMap<String, u64>,
     },
     Error {
+        job_id: String,
         message: String,
         exit_code: i32,
     },
     Log {
+        job_id: String,
         message: String,
         level: LogLevel,
     },
     Finished {
+        job_id: String,
         outcome: JobOutcome,
         exit_code: i32,
     },
+}
+
+impl JobEvent {
+    pub fn job_id(&self) -> &str {
+        match self {
+            Self::Started { job_id, .. }
+            | Self::Progress { job_id, .. }
+            | Self::Artifact { job_id, .. }
+            | Self::Summary { job_id, .. }
+            | Self::Error { job_id, .. }
+            | Self::Log { job_id, .. }
+            | Self::Finished { job_id, .. } => job_id,
+        }
+    }
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -243,13 +264,16 @@ mod tests {
     #[test]
     fn serializes_finished_events_with_counts_level_and_exit_code() {
         let event = JobEvent::Finished {
+            job_id: "job-12".into(),
             outcome: JobOutcome::Succeeded,
             exit_code: 0,
         };
         let value = serde_json::to_value(event).expect("serialize event");
         assert_eq!(value["event"], "finished");
+        assert_eq!(value["jobId"], "job-12");
         assert_eq!(value["exitCode"], 0);
         let log = JobEvent::Log {
+            job_id: "job-12".into(),
             message: "warn".into(),
             level: LogLevel::Warning,
         };
@@ -258,6 +282,7 @@ mod tests {
             "warning"
         );
         let summary = JobEvent::Summary {
+            job_id: "job-12".into(),
             outcome: JobOutcome::Succeeded,
             counts: BTreeMap::from([("tm_hit".into(), 2)]),
         };

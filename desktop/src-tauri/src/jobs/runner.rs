@@ -62,7 +62,7 @@ impl JobRunner for ShellRunner {
         let sidecar = self
             .app_handle
             .shell()
-            .sidecar(command.program.bundled_path())
+            .sidecar(command.program.runtime_name())
             .map_err(|error| RunnerError::Spawn(error.to_string()))
             .map(|command_builder| command_builder.args(command.args))?;
         let (receiver, child) = sidecar

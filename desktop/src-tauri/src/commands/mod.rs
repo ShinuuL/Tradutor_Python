@@ -6,7 +6,9 @@ use crate::commands::args::{
     TranslationBuildOptions,
 };
 use crate::contracts::{ContractError, JobEvent, Operation, ScanRequest, TranslationRequest};
-use crate::jobs::supervisor::{JobEventSink, JobId, JobSupervisor, SupervisorError};
+use crate::jobs::supervisor::{
+    ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
+};
 use crate::paths::AppPaths;
 use std::path::Path;
 use thiserror::Error;
@@ -19,17 +21,24 @@ pub enum CommandError {
     Job(#[from] SupervisorError),
     #[error("a required command path is empty")]
     EmptyPath,
+    #[error("low-cost threshold must be at least 1")]
+    InvalidLowCostThreshold,
+    #[error("engine name is required")]
+    EmptyEngineName,
 }
 
 pub fn start_scan_job<S: JobEventSink>(
     supervisor: &JobSupervisor,
+    project_dir: &Path,
     request: ScanRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
     request.validate()?;
+    let artifacts = ArtifactValidator::from_project_root(project_dir)?;
     Ok(supervisor.start(
         Operation::Scan,
         build_scan_args(&request, &ScanBuildOptions::default()),
+        artifacts,
         sink,
     )?)
 }
@@ -46,47 +55,89 @@ pub fn start_translation_for_project<S: JobEventSink>(
         return Err(CommandError::Request(ContractError::InvalidTranslationMode));
     }
     request.validate_in_project(project_dir)?;
+    let artifacts = ArtifactValidator::from_project_root(project_dir)?;
     Ok(supervisor.start(
         Operation::Translate,
         build_translation_args(&request, &TranslationBuildOptions::default()),
+        artifacts,
         sink,
     )?)
 }
 
-pub fn start_retry_job<S: JobEventSink>(
+pub fn start_retry_in_project<S: JobEventSink>(
     supervisor: &JobSupervisor,
+    project_dir: &Path,
     request: RetryRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
-    validate_non_empty_paths(&[&request.scan_jsonl, &request.output_dir])?;
-    Ok(supervisor.start(Operation::Retry, build_retry_args(&request), sink)?)
+    validate_translation_inputs(
+        project_dir,
+        &request.scan_jsonl,
+        &request.output_dir,
+        request.chunk_size,
+    )?;
+    let artifacts = ArtifactValidator::from_project_root(project_dir)?;
+    Ok(supervisor.start(
+        Operation::Retry,
+        build_retry_args(&request),
+        artifacts,
+        sink,
+    )?)
 }
 
-pub fn start_no_tokens_job<S: JobEventSink>(
+pub fn start_no_tokens_in_project<S: JobEventSink>(
     supervisor: &JobSupervisor,
+    project_dir: &Path,
     request: NoTokensRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
-    validate_non_empty_paths(&[&request.scan_jsonl, &request.output_dir])?;
-    Ok(supervisor.start(Operation::NoTokens, build_no_tokens_args(&request), sink)?)
+    validate_translation_inputs(project_dir, &request.scan_jsonl, &request.output_dir, 1)?;
+    if request.engine_name.trim().is_empty() {
+        return Err(CommandError::EmptyEngineName);
+    }
+    let artifacts = ArtifactValidator::from_project_root(project_dir)?;
+    Ok(supervisor.start(
+        Operation::NoTokens,
+        build_no_tokens_args(&request),
+        artifacts,
+        sink,
+    )?)
 }
 
-pub fn start_low_cost_job<S: JobEventSink>(
+pub fn start_low_cost_in_project<S: JobEventSink>(
     supervisor: &JobSupervisor,
+    project_dir: &Path,
     request: LowCostRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
-    validate_non_empty_paths(&[&request.scan_jsonl, &request.output_dir])?;
-    Ok(supervisor.start(Operation::LowCost, build_low_cost_args(&request), sink)?)
+    validate_translation_inputs(
+        project_dir,
+        &request.scan_jsonl,
+        &request.output_dir,
+        request.chunk_size,
+    )?;
+    if request.threshold == 0 {
+        return Err(CommandError::InvalidLowCostThreshold);
+    }
+    let artifacts = ArtifactValidator::from_project_root(project_dir)?;
+    Ok(supervisor.start(
+        Operation::LowCost,
+        build_low_cost_args(&request),
+        artifacts,
+        sink,
+    )?)
 }
 
 #[tauri::command]
 pub fn start_scan(
+    app_handle: tauri::AppHandle,
     supervisor: tauri::State<'_, JobSupervisor>,
     request: ScanRequest,
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
-    start_scan_job(supervisor.inner(), request, channel).map_err(|error| error.to_string())
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    start_scan_job(supervisor.inner(), &paths.projects_dir, request, channel)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -103,29 +154,38 @@ pub fn start_translation(
 
 #[tauri::command]
 pub fn start_retry(
+    app_handle: tauri::AppHandle,
     supervisor: tauri::State<'_, JobSupervisor>,
     request: RetryRequest,
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
-    start_retry_job(supervisor.inner(), request, channel).map_err(|error| error.to_string())
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    start_retry_in_project(supervisor.inner(), &paths.projects_dir, request, channel)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub fn start_no_tokens(
+    app_handle: tauri::AppHandle,
     supervisor: tauri::State<'_, JobSupervisor>,
     request: NoTokensRequest,
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
-    start_no_tokens_job(supervisor.inner(), request, channel).map_err(|error| error.to_string())
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    start_no_tokens_in_project(supervisor.inner(), &paths.projects_dir, request, channel)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub fn start_low_cost(
+    app_handle: tauri::AppHandle,
     supervisor: tauri::State<'_, JobSupervisor>,
     request: LowCostRequest,
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
-    start_low_cost_job(supervisor.inner(), request, channel).map_err(|error| error.to_string())
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    start_low_cost_in_project(supervisor.inner(), &paths.projects_dir, request, channel)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -136,18 +196,29 @@ pub fn cancel_job(
     supervisor.cancel(&JobId::from(job_id.as_str()))
 }
 
-fn validate_non_empty_paths(paths: &[&Path]) -> Result<(), CommandError> {
-    if paths.iter().any(|path| path.as_os_str().is_empty()) {
-        Err(CommandError::EmptyPath)
-    } else {
-        Ok(())
+fn validate_translation_inputs(
+    project_dir: &Path,
+    scan_jsonl: &Path,
+    output_dir: &Path,
+    chunk_size: u8,
+) -> Result<(), CommandError> {
+    TranslationRequest {
+        scan_jsonl: scan_jsonl.to_owned(),
+        output_dir: output_dir.to_owned(),
+        mode: Operation::Translate,
+        chunk_size,
     }
+    .validate_in_project(project_dir)
+    .map_err(CommandError::from)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{start_translation_for_project, CommandError};
-    use crate::commands::args::SidecarCommand;
+    use super::{
+        start_low_cost_in_project, start_no_tokens_in_project, start_retry_in_project,
+        start_translation_for_project, CommandError,
+    };
+    use crate::commands::args::{LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand};
     use crate::contracts::{ContractError, Operation, TranslationRequest};
     use crate::jobs::runner::{JobRunner, RunnerError, SpawnedJob};
     use crate::jobs::supervisor::JobSupervisor;
@@ -180,6 +251,67 @@ mod tests {
             result,
             Err(CommandError::Request(ContractError::OutsideProject))
         );
+        assert_eq!(starts.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn retry_no_tokens_and_low_cost_reject_invalid_project_inputs_without_spawning() {
+        let runner = CountingRunner::default();
+        let starts = runner.starts.clone();
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let scan = root.join("translation_reference/tests/fixtures/report/sample_scan.jsonl");
+        let output = root.join("desktop");
+
+        let (retry_sender, _retry_receiver) = mpsc::channel();
+        assert!(start_retry_in_project(
+            &supervisor,
+            &root,
+            RetryRequest {
+                scan_jsonl: scan.clone(),
+                output_dir: output.clone(),
+                chunk_size: 0,
+                force_engine: false,
+                game_tm: None,
+                global_tm: None,
+                engine_url: None,
+                engine_model: None
+            },
+            retry_sender
+        )
+        .is_err());
+        let (tokens_sender, _tokens_receiver) = mpsc::channel();
+        assert!(start_no_tokens_in_project(
+            &supervisor,
+            &root.join("desktop"),
+            NoTokensRequest {
+                scan_jsonl: scan.clone(),
+                output_dir: output.clone(),
+                engine_name: "game".into(),
+                game_tm: None,
+                global_tm: None
+            },
+            tokens_sender
+        )
+        .is_err());
+        let (low_cost_sender, _low_cost_receiver) = mpsc::channel();
+        assert!(start_low_cost_in_project(
+            &supervisor,
+            &root,
+            LowCostRequest {
+                scan_jsonl: scan,
+                output_dir: output,
+                chunk_size: 1,
+                threshold: 0,
+                game_tm: None,
+                global_tm: None,
+                engine_url: None,
+                engine_model: None
+            },
+            low_cost_sender
+        )
+        .is_err());
+
         assert_eq!(starts.load(Ordering::SeqCst), 0);
     }
 
