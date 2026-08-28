@@ -16,7 +16,7 @@
 |---|---|---|
 | 1. JSONL Python | Concluída e revisada | `1bfc54a`; protocolo versionado, todos os modos e contratos de teste. |
 | 2. Sidecars PyInstaller | Concluída e revisada | `b2be98e`; Windows x64/PE validado, UTF-8 e smoke dos executáveis. |
-| 3. Scaffold Tauri/React | Implementada; revisão pendente | `ec40f31`; teste, lint, build e Cargo test aprovados. |
+| 3. Scaffold Tauri/React | Concluída e revisada | `93f0140`; CSP/IPC restrita, sem shell na WebView; teste, lint, build e Cargo test aprovados. |
 | 4. Contratos Rust/paths/parser | Concluída e revisada | `19c7bf9`; 14 testes e Clippy estrito aprovados. |
 | 5. Builders e supervisor | Em andamento | Próximo: comandos sem shell, streaming e cancelamento. |
 | 6–12 | Pendentes | Executar sequencialmente com revisão por tarefa. |
