@@ -1294,9 +1294,7 @@ class TextScannerApp(tk.Tk):
             messagebox.showwarning("Worker indisponivel", str(exc), parent=self)
             return
         if self.use_tm.get():
-            command.extend(
-                ["--tm", str(TM_DIR / ("%s.jsonl" % game_workspace_name(game)))]
-            )
+            command.extend(["--tm", str(TM_DIR / ("%s.jsonl" % self._game_name()))])
         self.recommended_stage = None
         self.workflow.mark_retry_started()
         self.append_log("--- Retraduzir falhas ---")

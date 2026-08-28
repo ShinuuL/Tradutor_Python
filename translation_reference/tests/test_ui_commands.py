@@ -417,7 +417,10 @@ class UiCommandCharacterizationTests(unittest.TestCase):
 
         self.assertEqual(command[:2], [sys.executable, str(TRANSLATE_SCRIPT_PATH)])
         self.assertEqual(command[2], str(self.scan_jsonl))
-        self.assertEqual(command[command.index("--out-dir") + 1], str(TRANSLATED_BASE / "game"))
+        self.assertEqual(
+            command[command.index("--out-dir") + 1],
+            str(TRANSLATED_BASE / game_workspace_name(self.game_dir)),
+        )
         self.assertEqual(command[command.index("--engine-url") + 1], DEFAULT_ENGINE_URL)
         self.assertEqual(command[command.index("--engine-model") + 1], DEFAULT_ENGINE_MODEL)
         self.assertIn("--tm", command)
@@ -657,10 +660,14 @@ class WorkflowCallbackTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.app.translate_jsonl.set(str(SCRIPT_PATH))
+        self.app.game_path.set(str(HERE / "fixtures" / "game"))
         self.app.translated_dir = review_dir
         self.app._start_panel_command = mock.Mock()
 
         self.app._run_retry()
+
+        command = self.app._start_panel_command.call_args.args[0]
+        self.assertEqual(command[command.index("--tm") + 1], str(TM_DIR / "game.jsonl"))
 
         self.app._finish_retry(1, [])
 
