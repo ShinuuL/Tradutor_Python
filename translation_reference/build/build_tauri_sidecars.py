@@ -45,6 +45,28 @@ def resolve_target_triple(target_triple):
     return target_triple
 
 
+def validate_windows_x64_host():
+    """Reject hosts that PyInstaller cannot use for this Windows x64 release."""
+    if sys.platform != "win32":
+        raise RuntimeError("Os sidecars Tauri exigem um host Windows x64.")
+    if sys.maxsize <= 2**32:
+        raise RuntimeError("Os sidecars Tauri exigem um Python Windows 64-bit.")
+
+
+def verify_windows_x64_executable(executable_path):
+    """Ensure a generated executable is a PE for AMD64 before publishing it."""
+    executable_path = Path(executable_path)
+    with executable_path.open("rb") as executable:
+        header = executable.read(64)
+        if header[:2] != b"MZ" or len(header) < 64:
+            raise RuntimeError("Executavel gerado nao e um PE Windows valido.")
+        pe_offset = int.from_bytes(header[60:64], "little")
+        executable.seek(pe_offset)
+        pe_header = executable.read(6)
+    if pe_header[:4] != b"PE\x00\x00" or pe_header[4:6] != b"\x64\x86":
+        raise RuntimeError("Executavel gerado nao e Windows x64 (PE AMD64).")
+
+
 def sidecar_filename(sidecar_name, target_triple):
     """Return the filename Tauri expects for an external Windows binary."""
     if sidecar_name not in SIDECAR_SPECS:
@@ -85,6 +107,7 @@ def copy_sidecar(generated_executable, sidecar_name, target_triple, binaries_dir
 def build_sidecar(sidecar_name, target_triple):
     """Build, verify, and install one worker binary for Tauri."""
     target_triple = resolve_target_triple(target_triple)
+    validate_windows_x64_host()
     try:
         spec_path = SIDECAR_SPECS[sidecar_name]
     except KeyError as error:
@@ -105,6 +128,7 @@ def build_sidecar(sidecar_name, target_triple):
         )
 
     generated_executable = TAURI_DIST_DIR / (sidecar_name + ".exe")
+    verify_windows_x64_executable(generated_executable)
     destination = copy_sidecar(
         generated_executable,
         sidecar_name,

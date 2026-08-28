@@ -52,6 +52,7 @@ Thumbs.db
 !translation_reference/build/
 !translation_reference/build/tauri/
 !translation_reference/build/tauri/*.spec
+!translation_reference/build/tauri/utf8_stdio_hook.py
 
 # === Logs ===
 *.log

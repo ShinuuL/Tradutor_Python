@@ -21,7 +21,7 @@ a = Analysis(
     ],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[str(SPECDIR / "utf8_stdio_hook.py")],
     excludes=[],
     noarchive=False,
 )
