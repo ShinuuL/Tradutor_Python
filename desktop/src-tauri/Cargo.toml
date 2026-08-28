@@ -1,0 +1,19 @@
+[package]
+name = "tradutordgames-desktop"
+version = "0.1.0"
+description = "Interface Windows do TradutorDGames"
+authors = ["TradutorDGames"]
+edition = "2021"
+
+[lib]
+name = "tradutordgames_desktop_lib"
+crate-type = ["cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-shell = "2"
