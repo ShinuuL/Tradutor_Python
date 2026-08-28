@@ -14,7 +14,7 @@ class CliEventWriter:
         self.enabled = enabled
         self.stream = stream
 
-    def emit(self, event: str, **payload) -> None:
+    def emit(self, event_name: str, **payload) -> None:
         """Serialize exactly one versioned event and flush the stream."""
         reserved = self._RESERVED_FIELDS.intersection(payload)
         if reserved:
@@ -25,7 +25,7 @@ class CliEventWriter:
         if not self.enabled:
             return
 
-        document = {"schemaVersion": 1, "event": event, **payload}
+        document = {"schemaVersion": 1, "event": event_name, **payload}
         self.stream.write(
             json.dumps(document, ensure_ascii=False, separators=(",", ":")) + "\n"
         )

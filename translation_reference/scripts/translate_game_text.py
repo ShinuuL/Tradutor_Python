@@ -91,6 +91,7 @@ import os
 import sys
 import time
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -149,6 +150,33 @@ class CliError(Exception):
     def __init__(self, message, exit_code=2):
         super().__init__(message)
         self.exit_code = exit_code
+
+
+@dataclass
+class CommandResult:
+    """Structured CLI result while preserving legacy integer return values."""
+
+    exit_code: int
+    counts: dict
+    artifacts: list
+    message: str | None = None
+
+
+def _legacy_or_result(result, return_result):
+    return result if return_result else result.exit_code
+
+
+def _emit_command_result(events, result):
+    if result.exit_code == 0:
+        for kind, path in result.artifacts:
+            events.emit("artifact", kind=kind, path=str(path))
+        events.emit("summary", outcome="succeeded", counts=result.counts)
+        return
+    events.emit(
+        "error",
+        exitCode=result.exit_code,
+        message=result.message or "Comando terminou sem sucesso.",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -994,7 +1022,7 @@ def normalize_manifest_entries(doc):
     return result, changed
 
 
-def cmd_apply(translated_dir, game_root, approve):
+def cmd_apply(translated_dir, game_root, approve, return_result=False):
     """Copia traduzidos sobre o jogo com backup .bak e manifesto.
 
     Sem aprovacao: nenhuma escrita, exit 3.
@@ -1013,16 +1041,26 @@ def cmd_apply(translated_dir, game_root, approve):
     if not approve:
         print("ERRO: escrita nos arquivos do jogo exige --i-approve-write-game-files.")
         print("Nada foi gravado.")
-        return 3
+        return _legacy_or_result(
+            CommandResult(
+                3, {}, [], "A aprovacao para escrita no jogo e obrigatoria."
+            ),
+            return_result,
+        )
 
     translated_dir = Path(translated_dir)
     game_root = Path(game_root)
     if not translated_dir.is_dir():
         print("ERRO: pasta traduzida nao encontrada: %s" % translated_dir)
-        return 2
+        return _legacy_or_result(
+            CommandResult(2, {}, [], "Pasta traduzida nao encontrada."),
+            return_result,
+        )
     if not game_root.is_dir():
         print("ERRO: raiz do jogo nao encontrada: %s" % game_root)
-        return 2
+        return _legacy_or_result(
+            CommandResult(2, {}, [], "Raiz do jogo nao encontrada."), return_result
+        )
 
     candidates = []
     for path in sorted(translated_dir.rglob("*")):
@@ -1046,7 +1084,10 @@ def cmd_apply(translated_dir, game_root, approve):
                 % manifest_root
             )
             print("Nada foi gravado.")
-            return 2
+            return _legacy_or_result(
+                CommandResult(2, {}, [], "Manifesto pertence a outra raiz de jogo."),
+                return_result,
+            )
         # Migrador leve: manifesto antigo com entradas relativas/absolutas
         # duplicadas e normalizado+dedupado na carga; ``created`` e o bloco
         # ``restored`` permanecem intactos (o regravamento acontece junto da
@@ -1187,23 +1228,44 @@ def cmd_apply(translated_dir, game_root, approve):
     for rel, detail in failures:
         print("  falha ao gravar: %s (%s)" % (rel, detail))
 
+    counts = {
+        "applied": written,
+        "reusedBackups": reused,
+        "protected": len(protected),
+        "missingOriginal": len(missing),
+        "failures": len(failures),
+    }
     if failures:
-        return 2
+        return _legacy_or_result(
+            CommandResult(2, counts, [], "Falha ao aplicar um ou mais arquivos."),
+            return_result,
+        )
     if written == 0 and protected:
-        return 4
-    return 0
+        return _legacy_or_result(
+            CommandResult(
+                4, counts, [], "Nenhum arquivo foi aplicado por protecao do jogo."
+            ),
+            return_result,
+        )
+    return _legacy_or_result(
+        CommandResult(0, counts, [("appliedManifest", manifest_path)]), return_result
+    )
 
 
-def cmd_restore(manifest_path):
+def cmd_restore(manifest_path, return_result=False):
     """Copia cada .bak de volta e valida o sha256; registra ``restored``."""
     manifest_path = Path(manifest_path)
     if not manifest_path.is_file():
         print("ERRO: manifesto nao encontrado: %s" % manifest_path)
-        return 2
+        return _legacy_or_result(
+            CommandResult(2, {}, [], "Manifesto nao encontrado."), return_result
+        )
     doc = load_manifest(manifest_path)
     if doc is None:
         print("ERRO: manifesto invalido (JSON): %s" % manifest_path)
-        return 2
+        return _legacy_or_result(
+            CommandResult(2, {}, [], "Manifesto invalido."), return_result
+        )
 
     entries = doc.get("entries") or []
     restored = []
@@ -1251,7 +1313,13 @@ def cmd_restore(manifest_path):
         manifest_path, json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
     )
     print("Restaurados: %d | falhas: %d" % (ok_count, failures))
-    return 0 if failures == 0 else 2
+    result = CommandResult(
+        0 if failures == 0 else 2,
+        {"restored": ok_count, "failures": failures},
+        [("restoreManifest", manifest_path)] if failures == 0 else [],
+        None if failures == 0 else "Falha ao restaurar um ou mais arquivos.",
+    )
+    return _legacy_or_result(result, return_result)
 
 
 # ---------------------------------------------------------------------------
@@ -1380,12 +1448,14 @@ def cmd_apply_cli(argv):
     add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
     events = writer_from_args(args)
-    code = cmd_apply(args.translated_dir, args.game_root, args.i_approve_write_game_files)
-    if code == 0:
-        events.emit("summary", outcome="succeeded", counts={})
-    else:
-        events.emit("error", exitCode=code)
-    return code
+    result = cmd_apply(
+        args.translated_dir,
+        args.game_root,
+        args.i_approve_write_game_files,
+        return_result=True,
+    )
+    _emit_command_result(events, result)
+    return result.exit_code
 
 
 def cmd_restore_cli(argv):
@@ -1399,15 +1469,12 @@ def cmd_restore_cli(argv):
     add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
     events = writer_from_args(args)
-    code = cmd_restore(args.manifest)
-    if code == 0:
-        events.emit("summary", outcome="succeeded", counts={})
-    else:
-        events.emit("error", exitCode=code)
-    return code
+    result = cmd_restore(args.manifest, return_result=True)
+    _emit_command_result(events, result)
+    return result.exit_code
 
 
-def cmd_retry(args, engine, statuses=None, events=None):
+def cmd_retry(args, engine, statuses=None, events=None, return_result=False):
     """Re-traduz apenas os itens selecionados do relatorio existente.
 
     Le o ``translation_report.csv`` da pasta de saida, filtra as linhas
@@ -1430,7 +1497,17 @@ def cmd_retry(args, engine, statuses=None, events=None):
     selected_ids = select_ids_from_report(csv_path, statuses)
     if not selected_ids:
         print("Nenhum item com status %s no relatorio; nada a re-traduzir." % label)
-        return 0
+        _, existing_rows, _ = read_csv_ordered(csv_path)
+        counts = Counter(
+            str(row.get("status") or "failed") for row in existing_rows.values()
+        )
+        artifacts = [("translationCsv", csv_path)]
+        md_path = out_dir / REPORT_MD
+        if md_path.is_file():
+            artifacts.append(("translationReport", md_path))
+        return _legacy_or_result(
+            CommandResult(0, dict(counts), artifacts), return_result
+        )
 
     scan_path = Path(args.scan)
     if not scan_path.is_file():
@@ -1443,7 +1520,15 @@ def cmd_retry(args, engine, statuses=None, events=None):
     )
     if not chosen_rows:
         print("ERRO: nenhum item selecionado foi encontrado no scan informado.")
-        return 2
+        return _legacy_or_result(
+            CommandResult(
+                2,
+                {},
+                [],
+                "Nenhum item selecionado foi encontrado no scan informado.",
+            ),
+            return_result,
+        )
 
     tm_path = None
     tm_global_path = None
@@ -1473,6 +1558,8 @@ def cmd_retry(args, engine, statuses=None, events=None):
 
     # --- merge: preservar linhas originais nao re-traduzidas ---
     retried_csv = result["csv_path"]
+    final_counts = Counter()
+    artifacts = []
     if retried_csv is not None and retried_csv.is_file():
         merge_csv_after_retry(orig_by_id, orig_order, retried_csv, retried_csv)
         # Regenerar MD a partir do CSV mergesado (contagens completas)
@@ -1505,8 +1592,15 @@ def cmd_retry(args, engine, statuses=None, events=None):
             )
         write_md_report(out_dir, md_records, statuses, scan_path,
                         derive_root(chosen_rows) or out_dir, _now_iso())
+        final_counts = statuses
+        artifacts = [
+            ("translationCsv", retried_csv),
+            ("translationReport", out_dir / REPORT_MD),
+        ]
 
-    return 0
+    return _legacy_or_result(
+        CommandResult(0, dict(final_counts), artifacts), return_result
+    )
 
 
 def cmd_retry_cli(argv):
@@ -1569,16 +1663,15 @@ def cmd_retry_cli(argv):
         # (mesma filosofia do --chunk-size fora de faixa).
         statuses = _parse_statuses(args.statuses)
         engine = _build_engine(args.chunk_size, args.engine_url, args.engine_model)
-        code = cmd_retry(args, engine, statuses, events=events)
+        result = cmd_retry(
+            args, engine, statuses, events=events, return_result=True
+        )
     except CliError as exc:
         print("ERRO: %s" % exc)
         events.emit("error", message=str(exc), exitCode=exc.exit_code)
         return exc.exit_code
-    if code == 0:
-        events.emit("summary", outcome="succeeded", counts={})
-    else:
-        events.emit("error", exitCode=code)
-    return code
+    _emit_command_result(events, result)
+    return result.exit_code
 
 
 # ---------------------------------------------------------------------------
