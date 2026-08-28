@@ -11,7 +11,8 @@ Este roadmap guia o agente que vai construir o varredor de textos para traduçã
 | Protocolo Python → desktop | Concluído | Eventos JSONL versionados e opcionais no scanner e nos seis modos do tradutor; stdout e códigos legados preservados. |
 | Sidecars Windows x64 | Concluído | Pipeline PyInstaller valida host/PE AMD64, força UTF-8 nos pipes e gera os dois executáveis consumidos pelo Tauri. |
 | Scaffold desktop | Concluído, aguardando evolução dos fluxos | Tauri 2 + React + TypeScript, NSIS `currentUser`, capacidades restritas, lockfiles e ícones Windows. |
-| Contratos Rust e supervisor | Próximo | DTOs, paths AppData/Documents, parser JSONL e execução/cancelamento dos sidecars. |
+| Contratos Rust e paths seguros | Concluído | DTOs IPC em camelCase, parser JSONL/legado, validação canônica de artefatos e armazenamento AppData/Documents. |
+| Supervisor dos sidecars | Próximo | Builders seguros, exclusividade de job, execução, streaming, cancelamento e ligação da validação ao IPC. |
 | UI de quatro etapas | Pendente | Preparar, Traduzir, Revisar e Aplicar, mantendo a identidade atual e o fallback Tkinter. |
 
 Commits de referência: `624eb32`, `2b9279d`, `1bfc54a`, `fcaf8de`, `8acd375`, `b2be98e`, `dbbd944` e `ec40f31`.
