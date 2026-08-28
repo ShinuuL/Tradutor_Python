@@ -2,7 +2,21 @@
 
 Este roadmap guia o agente que vai construir o varredor de textos para tradução de jogos.
 
-## Estado atual (2026-08-26)
+## Estado atual (2026-08-28)
+
+### Migração Rust + Tauri + React (em andamento)
+
+| Marco | Status | Evidência |
+|---|---|---|
+| Protocolo Python → desktop | Concluído | Eventos JSONL versionados e opcionais no scanner e nos seis modos do tradutor; stdout e códigos legados preservados. |
+| Sidecars Windows x64 | Concluído | Pipeline PyInstaller valida host/PE AMD64, força UTF-8 nos pipes e gera os dois executáveis consumidos pelo Tauri. |
+| Scaffold desktop | Concluído, aguardando evolução dos fluxos | Tauri 2 + React + TypeScript, NSIS `currentUser`, capacidades restritas, lockfiles e ícones Windows. |
+| Contratos Rust e supervisor | Próximo | DTOs, paths AppData/Documents, parser JSONL e execução/cancelamento dos sidecars. |
+| UI de quatro etapas | Pendente | Preparar, Traduzir, Revisar e Aplicar, mantendo a identidade atual e o fallback Tkinter. |
+
+Commits de referência: `624eb32`, `2b9279d`, `1bfc54a`, `fcaf8de`, `8acd375`, `b2be98e`, `dbbd944` e `ec40f31`.
+
+Validação mais recente: Python `542 passed, 1 skipped, 6 subtests passed`; sidecars `13 passed` com smoke dos dois `.exe`; React (teste, lint e build); Rust/Tauri (`cargo test`). O Tkinter permanece como fallback e `run_scanner_app.bat` não foi removido.
 
 ### Fases concluidas
 
