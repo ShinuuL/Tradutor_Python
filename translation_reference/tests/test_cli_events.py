@@ -149,9 +149,30 @@ class CliEventsIntegrationTests(unittest.TestCase):
                 }
             )
 
-    def _assert_success_contract(self, events, counts, artifacts):
+    def _assert_success_contract(self, events, counts, artifacts, progress_total=None):
         self.assertTrue(events)
         self.assertTrue(all(event["schemaVersion"] == 1 for event in events))
+        expected_events = ["artifact"] * len(artifacts) + ["summary"]
+        if progress_total is not None:
+            expected_events = ["progress", "progress"] + expected_events
+            self.assertEqual(
+                events[:2],
+                [
+                    {
+                        "schemaVersion": 1,
+                        "event": "progress",
+                        "completed": 0,
+                        "total": progress_total,
+                    },
+                    {
+                        "schemaVersion": 1,
+                        "event": "progress",
+                        "completed": progress_total,
+                        "total": progress_total,
+                    },
+                ],
+            )
+        self.assertEqual([event["event"] for event in events], expected_events)
         self.assertEqual(
             events[-1],
             {
@@ -174,7 +195,15 @@ class CliEventsIntegrationTests(unittest.TestCase):
             ],
         )
 
-    def test_events_flag_is_opt_in_for_scanner_and_all_translator_modes(self):
+    def _assert_error_contract(self, events, exit_code, message_fragment):
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual(event["schemaVersion"], 1)
+        self.assertEqual(event["event"], "error")
+        self.assertEqual(event["exitCode"], exit_code)
+        self.assertIn(message_fragment, event["message"].lower())
+
+    def test_events_flag_is_opt_in_for_scanner_and_legacy_translator_modes(self):
         with tempfile.TemporaryDirectory() as raw_work:
             work = Path(raw_work)
             game_root, scan_path, tm_path = self._write_scan(work)
@@ -213,6 +242,23 @@ class CliEventsIntegrationTests(unittest.TestCase):
                     "outcome": "succeeded",
                     "counts": {"entries": 1, "rawEntries": 1},
                 },
+            )
+            self.assertEqual(
+                scanner_events[:2],
+                [
+                    {
+                        "schemaVersion": 1,
+                        "event": "progress",
+                        "completed": 0,
+                        "total": 1,
+                    },
+                    {
+                        "schemaVersion": 1,
+                        "event": "progress",
+                        "completed": 1,
+                        "total": 1,
+                    },
+                ],
             )
 
             modes = [
@@ -287,16 +333,67 @@ class CliEventsIntegrationTests(unittest.TestCase):
                         self.assertEqual(translator.main(argv), expected_code)
                     self.assertEqual(self._event_lines(legacy_output.getvalue()), [])
 
-                with self.subTest(mode=mode, events_jsonl=True):
-                    event_output = io.StringIO()
-                    with redirect_stdout(event_output):
-                        self.assertEqual(
-                            translator.main(argv + ["--events-jsonl"]), expected_code
-                        )
-                    events = self._event_lines(event_output.getvalue())
-                    self.assertTrue(
-                        any(event["event"] in {"summary", "error"} for event in events)
-                    )
+    def test_successful_translation_emits_complete_jsonl_contract(self):
+        with tempfile.TemporaryDirectory() as raw_work:
+            work = Path(raw_work)
+            _game_root, scan_path, tm_path = self._write_scan(work)
+            out_dir = work / "translated-output"
+
+            code, events = self._run_translator(
+                [
+                    str(scan_path),
+                    "--out-dir",
+                    str(out_dir),
+                    "--tm",
+                    str(tm_path),
+                    "--events-jsonl",
+                ]
+            )
+
+            self.assertEqual(code, 0)
+            self._assert_success_contract(
+                events,
+                {"tm_hit": 1},
+                [
+                    ("translationCsv", out_dir / translator.REPORT_CSV),
+                    ("translationReport", out_dir / translator.REPORT_MD),
+                ],
+                progress_total=1,
+            )
+            self.assertTrue((out_dir / translator.REPORT_CSV).is_file())
+            self.assertTrue((out_dir / translator.REPORT_MD).is_file())
+
+    def test_successful_low_cost_emits_complete_jsonl_contract(self):
+        with tempfile.TemporaryDirectory() as raw_work:
+            work = Path(raw_work)
+            _game_root, scan_path, tm_path = self._write_scan(work)
+            out_dir = work / "low-cost-output"
+
+            code, events = self._run_translator(
+                [
+                    "low-cost",
+                    "--scan",
+                    str(scan_path),
+                    "--out-dir",
+                    str(out_dir),
+                    "--tm",
+                    str(tm_path),
+                    "--events-jsonl",
+                ]
+            )
+
+            self.assertEqual(code, 0)
+            self._assert_success_contract(
+                events,
+                {"tm_hit": 1},
+                [
+                    ("lowCostCsv", out_dir / translator.LOW_COST_CSV),
+                    ("lowCostReport", out_dir / translator.LOW_COST_MD),
+                ],
+                progress_total=1,
+            )
+            self.assertTrue((out_dir / translator.LOW_COST_CSV).is_file())
+            self.assertTrue((out_dir / translator.LOW_COST_MD).is_file())
 
     def test_successful_retry_emits_final_artifacts_and_merged_counts(self):
         with tempfile.TemporaryDirectory() as raw_work:
@@ -326,6 +423,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
                     ("translationCsv", out_dir / translator.REPORT_CSV),
                     ("translationReport", out_dir / translator.REPORT_MD),
                 ],
+                progress_total=1,
             )
             self.assertTrue((out_dir / translator.REPORT_CSV).is_file())
             self.assertTrue((out_dir / translator.REPORT_MD).is_file())
@@ -350,7 +448,28 @@ class CliEventsIntegrationTests(unittest.TestCase):
             )
 
             self.assertEqual(code, 1)
+            self.assertEqual(
+                [event["event"] for event in events],
+                ["progress", "progress", "artifact", "artifact", "summary"],
+            )
             self.assertTrue(all(event["schemaVersion"] == 1 for event in events))
+            self.assertEqual(
+                events[:2],
+                [
+                    {
+                        "schemaVersion": 1,
+                        "event": "progress",
+                        "completed": 0,
+                        "total": 1,
+                    },
+                    {
+                        "schemaVersion": 1,
+                        "event": "progress",
+                        "completed": 1,
+                        "total": 1,
+                    },
+                ],
+            )
             self.assertEqual(
                 events[-1],
                 {
@@ -361,12 +480,18 @@ class CliEventsIntegrationTests(unittest.TestCase):
                 },
             )
             self.assertEqual(
-                [event["path"] for event in events if event["event"] == "artifact"],
                 [
-                    str(out_dir / translator.NO_TOKENS_CSV),
-                    str(out_dir / translator.NO_TOKENS_MD),
+                    (event["kind"], event["path"])
+                    for event in events
+                    if event["event"] == "artifact"
+                ],
+                [
+                    ("noTokensCsv", str(out_dir / translator.NO_TOKENS_CSV)),
+                    ("pendingReport", str(out_dir / translator.NO_TOKENS_MD)),
                 ],
             )
+            self.assertTrue((out_dir / translator.NO_TOKENS_CSV).is_file())
+            self.assertTrue((out_dir / translator.NO_TOKENS_MD).is_file())
 
     def test_successful_apply_and_restore_emit_manifest_artifacts_and_counts(self):
         with tempfile.TemporaryDirectory() as raw_work:
@@ -461,14 +586,11 @@ class CliEventsIntegrationTests(unittest.TestCase):
             )
 
             self.assertEqual(apply_code, 3)
-            self.assertEqual(apply_events[-1]["exitCode"], 3)
-            self.assertIn("aprovacao", apply_events[-1]["message"])
+            self._assert_error_contract(apply_events, 3, "aprovacao")
             self.assertEqual(restore_code, 2)
-            self.assertEqual(restore_events[-1]["exitCode"], 2)
-            self.assertIn("manifesto", restore_events[-1]["message"].lower())
+            self._assert_error_contract(restore_events, 2, "manifesto")
             self.assertEqual(retry_code, 2)
-            self.assertEqual(retry_events[-1]["exitCode"], 2)
-            self.assertIn("nenhum item", retry_events[-1]["message"].lower())
+            self._assert_error_contract(retry_events, 2, "nenhum item")
 
 
 if __name__ == "__main__":
