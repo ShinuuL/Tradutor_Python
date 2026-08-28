@@ -2,6 +2,7 @@
 """Contratos do pipeline PyInstaller exclusivo dos sidecars Tauri."""
 
 import sys
+import subprocess
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -126,12 +127,46 @@ def test_copy_sidecar_requires_generated_executable_and_adds_target_suffix(tmp_p
 
 
 def test_specs_use_onefile_console_utf8_runtime_hook_and_worker_paths():
-    for spec_name in ("extract_sidecar.spec", "translate_sidecar.spec"):
+    expected_imports = {
+        "extract_sidecar.spec": ("cli_events", "adapters.scanner_integration"),
+        "translate_sidecar.spec": (
+            "cli_events",
+            "translation_engine",
+            "adapters.rpgmaker_vxace",
+            "validators.renpy_val",
+        ),
+    }
+    for spec_name, imports in expected_imports.items():
         source = (BUILD_DIR / "tauri" / spec_name).read_text(encoding="utf-8")
         assert "console=True" in source
         assert "COLLECT(" not in source
         assert "utf8_stdio_hook.py" in source
         assert "pathex=[str(SCRIPTS_DIR), str(LIB_DIR)]" in source
+        for module_name in imports:
+            assert '"%s"' % module_name in source
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32"
+    or not (PROJECT_ROOT / "desktop" / "src-tauri" / "binaries").is_dir(),
+    reason="Smoke requer sidecars Windows x64 ja gerados.",
+)
+def test_built_sidecars_show_help_on_windows_x64():
+    binaries_dir = PROJECT_ROOT / "desktop" / "src-tauri" / "binaries"
+    for executable_name in (
+        "extract_non_english_text-x86_64-pc-windows-msvc.exe",
+        "translate_game_text-x86_64-pc-windows-msvc.exe",
+    ):
+        executable = binaries_dir / executable_name
+        assert executable.is_file(), "Sidecar ausente: %s" % executable
+        result = subprocess.run(
+            [str(executable), "--help"],
+            capture_output=True,
+            check=False,
+            encoding="utf-8",
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
 
 
 def test_build_sidecar_invokes_pyinstaller_without_shell(monkeypatch, tmp_path):
