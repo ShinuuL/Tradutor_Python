@@ -48,7 +48,7 @@ pub struct TranslationRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "event", rename_all = "camelCase")]
+#[serde(tag = "event", rename_all = "camelCase", rename_all_fields = "camelCase")]
 #[serde(deny_unknown_fields)]
 pub enum JobEvent {
     Started { operation: Operation },
@@ -185,8 +185,10 @@ mod tests {
         let event = JobEvent::Finished { outcome: JobOutcome::Succeeded, exit_code: 0 };
         let value = serde_json::to_value(event).expect("serialize event");
         assert_eq!(value["event"], "finished");
-        assert_eq!(value["exit_code"], 0);
+        assert_eq!(value["exitCode"], 0);
         let log = JobEvent::Log { message: "warn".into(), level: LogLevel::Warning };
         assert_eq!(serde_json::to_value(log).expect("serialize log")["level"], "warning");
+        let summary = JobEvent::Summary { outcome: JobOutcome::Succeeded, counts: BTreeMap::from([("tm_hit".into(), 2)]) };
+        assert_eq!(serde_json::to_value(summary).expect("serialize summary")["counts"]["tm_hit"], 2);
     }
 }
