@@ -57,7 +57,7 @@ pub enum JobEvent {
     Summary { outcome: JobOutcome, counts: BTreeMap<String, u64> },
     Error { message: String, exit_code: i32 },
     Log { message: String, level: LogLevel },
-    Finished { outcome: JobOutcome },
+    Finished { outcome: JobOutcome, exit_code: i32 },
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -178,5 +178,15 @@ mod tests {
         let request = TranslationRequest { scan_jsonl: scan, output_dir: root.join("outside/output"), mode: Operation::Translate, chunk_size: 1 };
         assert!(request.validate_in_project(&project).is_err());
         std::fs::remove_dir_all(root).expect("cleanup");
+    }
+
+    #[test]
+    fn serializes_finished_events_with_counts_level_and_exit_code() {
+        let event = JobEvent::Finished { outcome: JobOutcome::Succeeded, exit_code: 0 };
+        let value = serde_json::to_value(event).expect("serialize event");
+        assert_eq!(value["event"], "finished");
+        assert_eq!(value["exit_code"], 0);
+        let log = JobEvent::Log { message: "warn".into(), level: LogLevel::Warning };
+        assert_eq!(serde_json::to_value(log).expect("serialize log")["level"], "warning");
     }
 }
