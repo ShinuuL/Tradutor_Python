@@ -3,7 +3,10 @@ import csv
 import json
 import os
 import re
+import sys
 from pathlib import Path
+
+from cli_events import add_events_jsonl_argument, writer_from_args
 
 TEXT_EXTENSIONS = {
     ".asset",
@@ -112,6 +115,7 @@ def parse_args():
         default=500,
         help="Number of emitted rows per agent batch.",
     )
+    add_events_jsonl_argument(parser)
     return parser.parse_args()
 
 
@@ -416,6 +420,7 @@ def write_summary(path, rows, original_count, plugin_js_ignored=0):
 
 def main():
     args = parse_args()
+    events = writer_from_args(args, sys.stdout)
     extensions = TEXT_EXTENSIONS | {ext.lower() for ext in args.include_ext}
     csv_path, jsonl_path, summary_path = output_paths(args.out)
     rows = []
@@ -480,6 +485,15 @@ def main():
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     write_summary(summary_path, rows, original_count, plugin_js_ignored)
+
+    events.emit("progress", completed=0, total=len(rows))
+    events.emit("progress", completed=len(rows), total=len(rows))
+    events.emit("artifact", kind="scanJsonl", path=str(jsonl_path))
+    events.emit(
+        "summary",
+        outcome="succeeded",
+        counts={"entries": len(rows), "rawEntries": original_count},
+    )
 
     print(f"Found {len(rows)} candidate text entries.")
     print(f"Raw entries before dedupe: {original_count}")

@@ -94,6 +94,8 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+from cli_events import add_events_jsonl_argument, writer_from_args
+
 LIB_DIR = Path(__file__).resolve().parent / "lib"
 if str(LIB_DIR) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
@@ -162,7 +164,7 @@ def _now_iso():
     return datetime.now().isoformat(timespec="seconds")
 
 
-def _make_progress_printer():
+def _make_progress_printer(events=None):
     """Cria emissor ``PROGRESS i/N`` incremental, sem repeticoes seguidas.
 
     O emissor ignora pares ``(done, total)`` identicos ao ultimo emitido
@@ -178,6 +180,8 @@ def _make_progress_printer():
             return
         state["last"] = marker
         print("PROGRESS %d/%d" % (done, total), flush=True)
+        if events is not None:
+            events.emit("progress", completed=done, total=total)
 
     return emit
 
@@ -765,6 +769,7 @@ def run_translate(
     limit=None,
     tm_global_path=None,
     rows_override=None,
+    events=None,
 ):
     """Executa o fluxo completo de traducao. Engine e injetavel.
 
@@ -830,7 +835,7 @@ def run_translate(
 
     # Progresso incremental para consumidores do stdout (painel Tk):
     # 0/N logo apos a carga/dedup, depois i/N a cada chunk resolvido.
-    progress = _make_progress_printer()
+    progress = _make_progress_printer(events)
     progress(0, len(keys))
 
     repairs = {}
@@ -1320,15 +1325,18 @@ def cmd_translate_cli(argv):
         default=None,
         help="Processa apenas os N primeiros itens validos.",
     )
+    add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
+    events = writer_from_args(args)
 
     try:
         engine = _build_engine(args.chunk_size, args.engine_url, args.engine_model)
     except CliError as exc:
         print("ERRO: %s" % exc)
+        events.emit("error", message=str(exc), exitCode=exc.exit_code)
         return exc.exit_code
     try:
-        run_translate(
+        result = run_translate(
             scan_path=args.scan,
             out_dir=args.out_dir,
             tm_path=args.tm,
@@ -1336,10 +1344,17 @@ def cmd_translate_cli(argv):
             dry_run=args.dry_run,
             limit=args.limit,
             tm_global_path=args.tm_global,
+            events=events,
         )
     except CliError as exc:
         print("ERRO: %s" % exc)
+        events.emit("error", message=str(exc), exitCode=exc.exit_code)
         return exc.exit_code
+    if result["csv_path"] is not None:
+        events.emit("artifact", kind="translationCsv", path=str(result["csv_path"]))
+    if result["md_path"] is not None:
+        events.emit("artifact", kind="translationReport", path=str(result["md_path"]))
+    events.emit("summary", outcome="succeeded", counts=dict(result["statuses"]))
     return 0
 
 
@@ -1362,8 +1377,15 @@ def cmd_apply_cli(argv):
         action="store_true",
         help="Aprovacao obrigatoria para escrever nos arquivos do jogo.",
     )
+    add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
-    return cmd_apply(args.translated_dir, args.game_root, args.i_approve_write_game_files)
+    events = writer_from_args(args)
+    code = cmd_apply(args.translated_dir, args.game_root, args.i_approve_write_game_files)
+    if code == 0:
+        events.emit("summary", outcome="succeeded", counts={})
+    else:
+        events.emit("error", exitCode=code)
+    return code
 
 
 def cmd_restore_cli(argv):
@@ -1374,11 +1396,18 @@ def cmd_restore_cli(argv):
     parser.add_argument(
         "--manifest", required=True, help="Caminho do applied_manifest.json."
     )
+    add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
-    return cmd_restore(args.manifest)
+    events = writer_from_args(args)
+    code = cmd_restore(args.manifest)
+    if code == 0:
+        events.emit("summary", outcome="succeeded", counts={})
+    else:
+        events.emit("error", exitCode=code)
+    return code
 
 
-def cmd_retry(args, engine, statuses=None):
+def cmd_retry(args, engine, statuses=None, events=None):
     """Re-traduz apenas os itens selecionados do relatorio existente.
 
     Le o ``translation_report.csv`` da pasta de saida, filtra as linhas
@@ -1439,6 +1468,7 @@ def cmd_retry(args, engine, statuses=None):
         limit=None,
         tm_global_path=tm_global_path,
         rows_override=chosen_rows,
+        events=events,
     )
 
     # --- merge: preservar linhas originais nao re-traduzidas ---
@@ -1531,16 +1561,24 @@ def cmd_retry_cli(argv):
             % (MIN_CHUNK_SIZE, MAX_CHUNK_SIZE, DEFAULT_CHUNK_SIZE)
         ),
     )
+    add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
+    events = writer_from_args(args)
     try:
         # Status invalido precisa falhar ANTES de construir o motor
         # (mesma filosofia do --chunk-size fora de faixa).
         statuses = _parse_statuses(args.statuses)
         engine = _build_engine(args.chunk_size, args.engine_url, args.engine_model)
-        return cmd_retry(args, engine, statuses)
+        code = cmd_retry(args, engine, statuses, events=events)
     except CliError as exc:
         print("ERRO: %s" % exc)
+        events.emit("error", message=str(exc), exitCode=exc.exit_code)
         return exc.exit_code
+    if code == 0:
+        events.emit("summary", outcome="succeeded", counts={})
+    else:
+        events.emit("error", exitCode=code)
+    return code
 
 
 # ---------------------------------------------------------------------------
@@ -1552,7 +1590,9 @@ NO_TOKENS_MD = "pendencias.md"
 NO_TOKENS_STATUS_ORDER = ("tm_hit", "pending")
 
 
-def cmd_no_tokens(scan_path, out_dir, engine_name, tm_path=None, tm_global_path=None):
+def cmd_no_tokens(
+    scan_path, out_dir, engine_name, tm_path=None, tm_global_path=None, events=None
+):
     """Gera pacote usando apenas memoria/glossario existente, sem chamar LLM.
 
     Le o scan JSONL e, para cada row, consulta o TranslationDB (por hash) e
@@ -1691,6 +1731,17 @@ def cmd_no_tokens(scan_path, out_dir, engine_name, tm_path=None, tm_global_path=
 
     md_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
+    if events is not None:
+        events.emit("progress", completed=0, total=total)
+        events.emit("progress", completed=total, total=total)
+        events.emit("artifact", kind="noTokensCsv", path=str(csv_path))
+        events.emit("artifact", kind="pendingReport", path=str(md_path))
+        events.emit(
+            "summary",
+            outcome="needs_review" if pending_count else "succeeded",
+            counts={"tm_hit": translated_count, "pending": pending_count},
+        )
+
     print("Resumo: tm_hit=%d pending=%d" % (translated_count, pending_count))
     print("CSV: %s" % csv_path)
     print("Relatorio: %s" % md_path)
@@ -1726,7 +1777,9 @@ def cmd_no_tokens_cli(argv):
         "--tm-global", default=None,
         help="Arquivo JSONL do cache global entre jogos (opcional).",
     )
+    add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
+    events = writer_from_args(args)
     try:
         return cmd_no_tokens(
             scan_path=args.scan,
@@ -1734,9 +1787,11 @@ def cmd_no_tokens_cli(argv):
             engine_name=args.engine_name,
             tm_path=args.tm,
             tm_global_path=args.tm_global,
+            events=events,
         )
     except CliError as exc:
         print("ERRO: %s" % exc)
+        events.emit("error", message=str(exc), exitCode=exc.exit_code)
         return exc.exit_code
 
 
@@ -1758,6 +1813,7 @@ def cmd_low_cost(
     engine=None,
     tm_path=None,
     tm_global_path=None,
+    events=None,
 ):
     """Traduz apenas textos novos, repetidos de alto impacto ou ambiguo.
 
@@ -1964,6 +2020,14 @@ def cmd_low_cost(
     if global_tm is not None:
         print("Memoria global: %s | novos pares: %d" % (tm_global_path, len(new_pairs)))
 
+    if events is not None:
+        total = len(records)
+        events.emit("progress", completed=0, total=total)
+        events.emit("progress", completed=total, total=total)
+        events.emit("artifact", kind="lowCostCsv", path=str(csv_path))
+        events.emit("artifact", kind="lowCostReport", path=str(md_path))
+        events.emit("summary", outcome="succeeded", counts=dict(status_counts))
+
     return 0
 
 
@@ -2006,7 +2070,9 @@ def cmd_low_cost_cli(argv):
         "--tm-global", default=None,
         help="Arquivo JSONL do cache global entre jogos (opcional).",
     )
+    add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
+    events = writer_from_args(args)
     try:
         engine = None
         if args.engine_url or args.engine_model:
@@ -2021,9 +2087,11 @@ def cmd_low_cost_cli(argv):
             engine=engine,
             tm_path=args.tm,
             tm_global_path=args.tm_global,
+            events=events,
         )
     except CliError as exc:
         print("ERRO: %s" % exc)
+        events.emit("error", message=str(exc), exitCode=exc.exit_code)
         return exc.exit_code
 
 
