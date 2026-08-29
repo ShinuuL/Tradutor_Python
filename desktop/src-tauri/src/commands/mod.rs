@@ -1,16 +1,25 @@
 pub mod args;
 
 use crate::commands::args::{
-    build_low_cost_args, build_no_tokens_args, build_retry_args, build_scan_args,
+    build_apply_args, build_low_cost_args, build_no_tokens_args, build_retry_args, build_scan_args,
     build_translation_args, LowCostRequest, NoTokensRequest, RetryRequest, ScanBuildOptions,
     TranslationBuildOptions,
 };
-use crate::contracts::{ContractError, JobEvent, Operation, ScanRequest, TranslationRequest};
+use crate::confirmation::{ApplySummary, ConfirmationError};
+use crate::contracts::{
+    ApplyConfirmationRequest, ContractError, ImportTranslationMemoryRequest, JobEvent, Operation,
+    PrepareRestoreRequest, ScanRequest, TranslationRequest,
+};
 use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
 };
 use crate::paths::AppPaths;
+use crate::reports::{
+    import_translation_memory, ApplyAuthorization, ReportError, ReportState, RestoreSummary,
+    ReviewPage, ReviewRequest,
+};
 use std::path::Path;
+use std::sync::Mutex;
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -25,6 +34,10 @@ pub enum CommandError {
     InvalidLowCostThreshold,
     #[error("engine name is required")]
     EmptyEngineName,
+    #[error("report request could not be completed: {0}")]
+    Report(#[from] ReportError),
+    #[error("apply confirmation is invalid: {0}")]
+    Confirmation(#[from] ConfirmationError),
 }
 
 pub fn start_scan_job<S: JobEventSink>(
@@ -194,6 +207,108 @@ pub fn cancel_job(
     job_id: String,
 ) -> crate::jobs::supervisor::CancelResult {
     supervisor.cancel(&JobId::from(job_id.as_str()))
+}
+
+#[tauri::command]
+pub fn load_review(
+    app_handle: tauri::AppHandle,
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: ReviewRequest,
+) -> Result<ReviewPage, String> {
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .load_review(&paths.projects_dir, request)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn prepare_apply(
+    app_handle: tauri::AppHandle,
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: crate::commands::args::ApplyRequest,
+) -> Result<ApplySummary, String> {
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .prepare_apply(&paths.projects_dir, request)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn confirm_apply(
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: ApplyConfirmationRequest,
+) -> Result<ApplyAuthorization, String> {
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .confirm_apply(&request.confirmation_token, &request.summary_hash)
+        .map_err(|error| error.to_string())
+}
+
+/// The frontend can submit only the opaque authorization emitted by `confirm_apply`.
+/// It cannot provide paths or the game-write approval flag.
+#[tauri::command]
+pub fn apply_translation(
+    app_handle: tauri::AppHandle,
+    supervisor: tauri::State<'_, JobSupervisor>,
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    authorization_token: String,
+    channel: tauri::ipc::Channel<JobEvent>,
+) -> Result<JobId, String> {
+    let confirmed = reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .consume_approved_apply(&authorization_token)
+        .map_err(|error| error.to_string())?;
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
+        .map_err(|error| error.to_string())?;
+    supervisor
+        .start(
+            Operation::Apply,
+            build_apply_args(&confirmed),
+            artifacts,
+            channel,
+        )
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn prepare_restore(
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: PrepareRestoreRequest,
+) -> Result<RestoreSummary, String> {
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .prepare_restore(request)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn open_artifact(
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    artifact_id: String,
+) -> Result<(), String> {
+    let path = reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .open_artifact(&artifact_id)
+        .map_err(|error| error.to_string())?;
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn import_tm(
+    app_handle: tauri::AppHandle,
+    request: ImportTranslationMemoryRequest,
+) -> Result<crate::reports::ImportTranslationMemoryResult, String> {
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    import_translation_memory(&paths.tm_dir, &request.source).map_err(|error| error.to_string())
 }
 
 fn validate_translation_inputs(

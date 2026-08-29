@@ -111,9 +111,13 @@ pub struct ConfirmedApply {
 }
 
 impl ConfirmedApply {
+    pub(crate) fn from_confirmation(request: ApplyRequest) -> Self {
+        Self { request }
+    }
+
     #[cfg(test)]
     fn for_test(request: ApplyRequest) -> Self {
-        Self { request }
+        Self::from_confirmation(request)
     }
 }
 

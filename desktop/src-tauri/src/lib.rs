@@ -1,8 +1,10 @@
 pub mod commands;
+pub mod confirmation;
 pub mod contracts;
 pub mod events;
 pub mod jobs;
 pub mod paths;
+pub mod reports;
 
 use tauri::Manager;
 
@@ -16,6 +18,7 @@ pub fn run() {
             app.manage(jobs::supervisor::JobSupervisor::new(std::sync::Arc::new(
                 jobs::runner::ShellRunner::new(app.handle().clone()),
             )));
+            app.manage(std::sync::Mutex::new(reports::ReportState::default()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -25,6 +28,13 @@ pub fn run() {
             commands::start_no_tokens,
             commands::start_low_cost,
             commands::cancel_job,
+            commands::load_review,
+            commands::prepare_apply,
+            commands::confirm_apply,
+            commands::apply_translation,
+            commands::prepare_restore,
+            commands::open_artifact,
+            commands::import_tm,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar TradutorDGames");
