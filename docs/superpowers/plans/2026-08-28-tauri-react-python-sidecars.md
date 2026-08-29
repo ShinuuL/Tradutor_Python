@@ -18,7 +18,7 @@
 | 2. Sidecars PyInstaller | Concluída e revisada | `b2be98e`; Windows x64/PE validado, UTF-8 e smoke dos executáveis. |
 | 3. Scaffold Tauri/React | Concluída e revisada | `93f0140`; CSP/IPC restrita, sem shell na WebView; teste, lint, build e Cargo test aprovados. |
 | 4. Contratos Rust/paths/parser | Concluída e revisada | `19c7bf9`; 14 testes e Clippy estrito aprovados. |
-| 5. Builders e supervisor | Em andamento | Próximo: comandos sem shell, streaming e cancelamento. |
+| 5. Builders e supervisor | Concluída e revisada | `39e700e`; sidecars sem shell, `jobId`, artefatos validados, streaming e cancelamento seguro. |
 | 6–12 | Pendentes | Executar sequencialmente com revisão por tarefa. |
 
 ### Critérios obrigatórios de entrega do roadmap
