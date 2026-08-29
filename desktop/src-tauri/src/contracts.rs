@@ -62,6 +62,14 @@ pub struct ApplyConfirmationRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
+pub struct RestoreConfirmationRequest {
+    pub confirmation_token: String,
+    pub summary_hash: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct PrepareRestoreRequest {
     pub manifest_artifact_id: String,
 }

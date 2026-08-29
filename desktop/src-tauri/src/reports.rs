@@ -1,20 +1,23 @@
-use crate::commands::args::{ApplyRequest, ConfirmedApply};
-use crate::confirmation::{AffectedArtifact, ApplySummary, ConfirmationError, ConfirmationStore};
+use crate::commands::args::{ApplyRequest, ConfirmedApply, RestoreRequest};
+use crate::confirmation::{
+    secure_id, AffectedArtifact, ApplySummary, ConfirmationError, ConfirmationStore,
+};
 use crate::contracts::PrepareRestoreRequest;
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Digest;
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use thiserror::Error;
 
 pub const MAX_REVIEW_PAGE_SIZE: u16 = 100;
 const REVIEW_REPORT_NAME: &str = "translation_report.csv";
 const ALLOWED_STATUSES: &[&str] = &["tm_hit", "llm", "needs_review", "failed", "pending", "skip"];
-static ARTIFACT_NONCE: AtomicU64 = AtomicU64::new(1);
+static TM_IMPORT_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,6 +76,8 @@ pub struct RestoreSummary {
     pub manifest_artifact_id: String,
     pub manifest_path: PathBuf,
     pub entry_count: usize,
+    pub summary_hash: String,
+    pub confirmation_token: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -129,20 +134,30 @@ pub enum ReportError {
     InvalidGameRoot,
     #[error("manifest is not a valid JSON object")]
     InvalidManifest,
+    #[error("secure confirmation could not be created: {0}")]
+    Confirmation(String),
 }
 
 #[derive(Debug, Default)]
 pub struct ReportState {
     artifacts: ArtifactRegistry,
     confirmations: ConfirmationStore,
-    pending_apply: BTreeMap<String, ApplySummary>,
+    pending_apply: BTreeMap<String, PendingApply>,
     approved_apply: BTreeMap<String, ApprovedApply>,
+    pending_restore: BTreeMap<String, RestoreSummary>,
+    approved_restore: BTreeMap<String, String>,
+    latest_manifest_artifact_id: Option<String>,
+}
+
+#[derive(Debug)]
+struct PendingApply {
+    summary: ApplySummary,
+    projects_dir: PathBuf,
 }
 
 #[derive(Debug)]
 struct ApprovedApply {
     confirmed: ConfirmedApply,
-    affected_files: Vec<AffectedArtifact>,
 }
 
 impl ReportState {
@@ -194,9 +209,18 @@ impl ReportState {
             manifest_path,
             affected_files,
         );
-        let token = self.confirmations.issue(&summary);
+        let token = self
+            .confirmations
+            .issue(&summary)
+            .map_err(|error| ReportError::Confirmation(error.to_string()))?;
         summary.confirmation_token = Some(token.clone());
-        self.pending_apply.insert(token, summary.clone());
+        self.pending_apply.insert(
+            token,
+            PendingApply {
+                summary: summary.clone(),
+                projects_dir,
+            },
+        );
         Ok(summary)
     }
 
@@ -205,10 +229,11 @@ impl ReportState {
         confirmation_token: &str,
         summary_hash: &str,
     ) -> Result<ApplyAuthorization, ConfirmationError> {
-        let summary = self
+        let pending = self
             .pending_apply
             .remove(confirmation_token)
             .ok_or(ConfirmationError::UnknownToken)?;
+        let summary = pending.summary;
         if summary.summary_hash != summary_hash {
             let _ = self.confirmations.consume(confirmation_token, &summary);
             return Err(ConfirmationError::Expired);
@@ -220,13 +245,21 @@ impl ReportState {
             let _ = self.confirmations.consume(confirmation_token, &summary);
             return Err(ConfirmationError::Expired);
         }
-        let confirmed = self.confirmations.consume(confirmation_token, &summary)?;
-        let authorization_token = opaque_id("apply");
+        let _ = self.confirmations.consume(confirmation_token, &summary)?;
+        let authorization_token = secure_id("apply")?;
+        let snapshot_dir = freeze_apply_snapshot(
+            &pending.projects_dir,
+            &authorization_token,
+            &summary,
+            &self.artifacts,
+        )?;
         self.approved_apply.insert(
             authorization_token.clone(),
             ApprovedApply {
-                confirmed,
-                affected_files: summary.affected_files,
+                confirmed: ConfirmedApply::from_confirmation(ApplyRequest {
+                    translated_dir: snapshot_dir,
+                    game_root: summary.game_root,
+                }),
             },
         );
         Ok(ApplyAuthorization {
@@ -242,13 +275,11 @@ impl ReportState {
             .approved_apply
             .remove(authorization_token)
             .ok_or(ConfirmationError::UnknownToken)?;
-        self.validate_affected_files(&approved.affected_files)
-            .map_err(|_| ConfirmationError::Expired)?;
         Ok(approved.confirmed)
     }
 
     pub fn prepare_restore(
-        &self,
+        &mut self,
         request: PrepareRestoreRequest,
     ) -> Result<RestoreSummary, ReportError> {
         let manifest_path = self.artifacts.resolve(&request.manifest_artifact_id)?;
@@ -261,11 +292,85 @@ impl ReportState {
             .and_then(|object| object.get("entries"))
             .and_then(Value::as_array)
             .ok_or(ReportError::InvalidManifest)?;
-        Ok(RestoreSummary {
+        let mut summary = RestoreSummary {
             manifest_artifact_id: request.manifest_artifact_id,
             manifest_path,
             entry_count: entries.len(),
+            summary_hash: String::new(),
+            confirmation_token: None,
+        };
+        summary.summary_hash = restore_summary_hash(&summary);
+        let binding = restore_binding_hash(&summary);
+        let token = self
+            .confirmations
+            .issue_bound(&binding)
+            .map_err(|error| ReportError::Confirmation(error.to_string()))?;
+        summary.confirmation_token = Some(token.clone());
+        self.pending_restore.insert(token, summary.clone());
+        Ok(summary)
+    }
+
+    pub fn confirm_restore(
+        &mut self,
+        confirmation_token: &str,
+        summary_hash: &str,
+    ) -> Result<ApplyAuthorization, ConfirmationError> {
+        let summary = self
+            .pending_restore
+            .remove(confirmation_token)
+            .ok_or(ConfirmationError::UnknownToken)?;
+        if summary.summary_hash != summary_hash
+            || self
+                .artifacts
+                .resolve(&summary.manifest_artifact_id)
+                .is_err()
+        {
+            let _ = self
+                .confirmations
+                .consume_bound(confirmation_token, &restore_binding_hash(&summary));
+            return Err(ConfirmationError::Expired);
+        }
+        self.confirmations
+            .consume_bound(confirmation_token, &restore_binding_hash(&summary))?;
+        let authorization_token = secure_id("restore")?;
+        self.approved_restore
+            .insert(authorization_token.clone(), summary.manifest_artifact_id);
+        Ok(ApplyAuthorization {
+            authorization_token,
         })
+    }
+
+    pub fn consume_approved_restore(
+        &mut self,
+        authorization_token: &str,
+    ) -> Result<RestoreRequest, ConfirmationError> {
+        let artifact_id = self
+            .approved_restore
+            .remove(authorization_token)
+            .ok_or(ConfirmationError::UnknownToken)?;
+        let manifest = self
+            .artifacts
+            .resolve(&artifact_id)
+            .map_err(|_| ConfirmationError::Expired)?;
+        Ok(RestoreRequest { manifest })
+    }
+
+    pub fn register_applied_manifest(
+        &mut self,
+        projects_dir: &Path,
+        manifest: &Path,
+    ) -> Result<String, ReportError> {
+        let artifact_id =
+            self.artifacts
+                .register(projects_dir, manifest, ArtifactKind::Manifest)?;
+        self.latest_manifest_artifact_id = Some(artifact_id.clone());
+        Ok(artifact_id)
+    }
+
+    pub fn latest_manifest_artifact_id(&self) -> Result<String, ReportError> {
+        self.latest_manifest_artifact_id
+            .clone()
+            .ok_or(ReportError::UnknownArtifact)
     }
 
     pub fn open_artifact(&self, artifact_id: &str) -> Result<PathBuf, ReportError> {
@@ -323,7 +428,8 @@ impl ArtifactRegistry {
             return Err(ReportError::ArtifactOutsideProject);
         }
         let sha256 = file_sha256(&canonical_path)?;
-        let id = opaque_id("artifact");
+        let id =
+            secure_id("artifact").map_err(|error| ReportError::Confirmation(error.to_string()))?;
         self.entries.insert(
             id.clone(),
             RegisteredArtifact {
@@ -386,9 +492,7 @@ pub fn load_review(projects_dir: &Path, request: ReviewRequest) -> Result<Review
     if let Some(status) = filter.status {
         rows.retain(|row| row.status.trim().eq_ignore_ascii_case(&status));
     }
-    rows.sort_by(|left, right| {
-        review_sort_key(left, request.sort_by).cmp(&review_sort_key(right, request.sort_by))
-    });
+    rows.sort_by(|left, right| review_sort(left, right, request.sort_by));
     if request.sort_direction == SortDirection::Descending {
         rows.reverse();
     }
@@ -432,6 +536,7 @@ pub struct ImportTranslationMemoryResult {
     pub duplicates: usize,
     pub invalid: usize,
     pub destination: PathBuf,
+    pub provenance_path: PathBuf,
 }
 
 pub fn import_translation_memory(
@@ -441,9 +546,18 @@ pub fn import_translation_memory(
     if !source.is_file() {
         return Err(ReportError::InvalidTranslationMemorySource);
     }
+    fs::create_dir_all(translation_memory_dir)
+        .map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?;
     let source_bytes =
         fs::read(source).map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?;
     let destination = translation_memory_dir.join("global.jsonl");
+    let destination_key = destination
+        .canonicalize()
+        .unwrap_or_else(|_| destination.clone());
+    let destination_lock = tm_import_lock(&destination_key);
+    let _destination_guard = destination_lock
+        .lock()
+        .map_err(|_| ReportError::TranslationMemoryIo("translation memory lock poisoned".into()))?;
     let existing = if destination.exists() {
         fs::read_to_string(&destination)
             .map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?
@@ -484,8 +598,6 @@ pub fn import_translation_memory(
         imported += 1;
     }
     if !additions.is_empty() {
-        fs::create_dir_all(translation_memory_dir)
-            .map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?;
         use std::io::Write;
         let mut target = fs::OpenOptions::new()
             .create(true)
@@ -497,12 +609,62 @@ pub fn import_translation_memory(
                 .map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?;
         }
     }
+    let provenance_path = translation_memory_dir.join("import-sources.jsonl");
+    let canonical_source = source
+        .canonicalize()
+        .map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?;
+    let canonical_destination = destination
+        .canonicalize()
+        .unwrap_or_else(|_| destination.clone());
+    let existing_sources = fs::read_to_string(&provenance_path)
+        .ok()
+        .map(|contents| {
+            contents
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter_map(|record| {
+                    record
+                        .get("source")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .collect::<BTreeSet<_>>()
+        })
+        .unwrap_or_default();
+    if !existing_sources.contains(&canonical_source.to_string_lossy().into_owned()) {
+        use std::io::Write;
+        let record = serde_json::json!({
+            "source": canonical_source,
+            "destination": canonical_destination,
+        });
+        let mut provenance = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&provenance_path)
+            .map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?;
+        writeln!(
+            provenance,
+            "{}",
+            serde_json::to_string(&record).expect("provenance serializes")
+        )
+        .map_err(|error| ReportError::TranslationMemoryIo(error.to_string()))?;
+    }
     Ok(ImportTranslationMemoryResult {
         imported,
         duplicates,
         invalid,
         destination,
+        provenance_path,
     })
+}
+
+fn tm_import_lock(destination: &Path) -> Arc<Mutex<()>> {
+    let locks = TM_IMPORT_LOCKS.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut locks = locks.lock().expect("TM import lock registry poisoned");
+    locks
+        .entry(destination.to_owned())
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
 }
 
 fn register_translation_artifacts(
@@ -595,27 +757,89 @@ fn resolve_project(projects_dir: &Path, project_id: &str) -> Result<PathBuf, Rep
     Ok(project_dir)
 }
 
-fn opaque_id(prefix: &str) -> String {
-    let nonce = ARTIFACT_NONCE.fetch_add(1, Ordering::Relaxed);
-    let digest = sha2::Sha256::digest(
-        format!("{prefix}:{nonce}:{:?}", std::time::SystemTime::now()).as_bytes(),
-    );
-    format!("{prefix}-{:x}", digest)
-}
-
 fn file_sha256(path: &Path) -> Result<String, ReportError> {
     let bytes = fs::read(path).map_err(|_| ReportError::ArtifactChanged)?;
     let digest = sha2::Sha256::digest(bytes);
     Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn review_sort_key(row: &ReviewRow, sort: ReviewSort) -> String {
+fn review_sort(left: &ReviewRow, right: &ReviewRow, sort: ReviewSort) -> Ordering {
     match sort {
-        ReviewSort::ItemId => row.item_id.clone(),
-        ReviewSort::Status => row.status.clone(),
-        ReviewSort::File => row.file.clone(),
-        ReviewSort::Line => row.line.clone(),
+        ReviewSort::ItemId => left.item_id.cmp(&right.item_id),
+        ReviewSort::Status => left.status.cmp(&right.status),
+        ReviewSort::File => left.file.cmp(&right.file),
+        ReviewSort::Line => match (
+            left.line.trim().parse::<u64>(),
+            right.line.trim().parse::<u64>(),
+        ) {
+            (Ok(left), Ok(right)) => left.cmp(&right),
+            (Ok(_), Err(_)) => Ordering::Less,
+            (Err(_), Ok(_)) => Ordering::Greater,
+            (Err(_), Err(_)) => left.line.cmp(&right.line),
+        },
     }
+}
+
+fn restore_summary_hash(summary: &RestoreSummary) -> String {
+    #[derive(Serialize)]
+    struct CanonicalRestore<'a> {
+        manifest_artifact_id: &'a str,
+        manifest_path: &'a PathBuf,
+        entry_count: usize,
+    }
+    let canonical = CanonicalRestore {
+        manifest_artifact_id: &summary.manifest_artifact_id,
+        manifest_path: &summary.manifest_path,
+        entry_count: summary.entry_count,
+    };
+    digest_hex(&serde_json::to_vec(&canonical).expect("canonical restore summary serializes"))
+}
+
+fn restore_binding_hash(summary: &RestoreSummary) -> String {
+    digest_hex(format!("{}:{}", summary.manifest_artifact_id, summary.summary_hash).as_bytes())
+}
+
+fn digest_hex(bytes: &[u8]) -> String {
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn freeze_apply_snapshot(
+    projects_dir: &Path,
+    authorization_token: &str,
+    summary: &ApplySummary,
+    registry: &ArtifactRegistry,
+) -> Result<PathBuf, ConfirmationError> {
+    let snapshot_dir = projects_dir
+        .join(".apply-snapshots")
+        .join(authorization_token);
+    if fs::create_dir_all(&snapshot_dir).is_err() {
+        return Err(ConfirmationError::SnapshotFailed);
+    }
+    for artifact in &summary.affected_files {
+        let source = registry
+            .resolve(&artifact.artifact_id)
+            .map_err(|_| ConfirmationError::Expired)?;
+        let destination = snapshot_dir.join(&artifact.relative_path);
+        let Some(parent) = destination.parent() else {
+            return Err(ConfirmationError::SnapshotFailed);
+        };
+        if fs::create_dir_all(parent).is_err() || fs::copy(&source, &destination).is_err() {
+            return Err(ConfirmationError::SnapshotFailed);
+        }
+        if file_sha256(&destination).ok().as_deref() != Some(&artifact.sha256) {
+            return Err(ConfirmationError::Expired);
+        }
+        let mut permissions = fs::metadata(&destination)
+            .map_err(|_| ConfirmationError::SnapshotFailed)?
+            .permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&destination, permissions)
+            .map_err(|_| ConfirmationError::SnapshotFailed)?;
+    }
+    Ok(snapshot_dir)
 }
 
 #[derive(Debug, Deserialize)]
@@ -663,11 +887,15 @@ mod tests {
 
     impl Drop for Cleanup {
         fn drop(&mut self) {
-            let parent = self.0.parent().map(Path::to_path_buf);
-            let _ = fs::remove_dir_all(&self.0);
-            if let Some(parent) = parent {
-                let _ = fs::remove_dir(parent);
-            }
+            cleanup_workspace(&self.0);
+        }
+    }
+
+    fn cleanup_workspace(root: &Path) {
+        let parent = root.parent().map(Path::to_path_buf);
+        let _ = fs::remove_dir_all(root);
+        if let Some(parent) = parent {
+            let _ = fs::remove_dir(parent);
         }
     }
 
@@ -705,7 +933,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["1", "3"]
         );
-        let _ = fs::remove_dir_all(root);
+        cleanup_workspace(&root);
     }
 
     #[test]
@@ -731,7 +959,7 @@ mod tests {
             ReviewFilter::parse_status(Some("anything".into())),
             Err(ReportError::InvalidStatus)
         ));
-        let _ = fs::remove_dir_all(root);
+        cleanup_workspace(&root);
     }
 
     #[test]
@@ -761,7 +989,63 @@ mod tests {
             registry.register(&project, &outside, ArtifactKind::ReviewCsv),
             Err(ReportError::ArtifactOutsideProject)
         ));
-        let _ = fs::remove_dir_all(root);
+        fs::write(&artifact, "item_id,status\n1,changed\n")
+            .expect("alter artifact after registration");
+        assert!(matches!(
+            registry.resolve(&id),
+            Err(ReportError::ArtifactChanged)
+        ));
+        cleanup_workspace(&root);
+    }
+
+    #[test]
+    fn review_rejects_project_id_traversal_and_sorts_line_numbers_numerically() {
+        let root = workspace("review-traversal");
+        let projects = root.join("projects");
+        let report = projects
+            .join("game-1")
+            .join("reports")
+            .join(REVIEW_REPORT_NAME);
+        fs::create_dir_all(report.parent().expect("report parent")).expect("create report parent");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated\na,llm,a.txt,10,a,a\nb,llm,b.txt,2,b,b\nc,llm,c.txt,not-a-number,c,c\n",
+        )
+        .expect("write report");
+        assert!(matches!(
+            load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "../game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::Line,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 10,
+                },
+            ),
+            Err(ReportError::InvalidProjectId)
+        ));
+        let page = load_review(
+            &projects,
+            ReviewRequest {
+                project_id: "game-1".into(),
+                status: None,
+                sort_by: ReviewSort::Line,
+                sort_direction: SortDirection::Ascending,
+                page: 0,
+                page_size: 10,
+            },
+        )
+        .expect("load numeric order");
+        assert_eq!(
+            page.rows
+                .iter()
+                .map(|row| row.item_id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["b", "a", "c"]
+        );
+        cleanup_workspace(&root);
     }
 
     #[test]
@@ -788,7 +1072,7 @@ mod tests {
             source_before
         );
         assert!(tm_dir.join("global.jsonl").is_file());
-        let _ = fs::remove_dir_all(root);
+        cleanup_workspace(&root);
     }
 
     #[test]
@@ -820,6 +1104,148 @@ mod tests {
                 &summary.summary_hash,
             ),
             Err(ConfirmationError::Expired)
+        );
+    }
+
+    #[test]
+    fn apply_uses_a_frozen_snapshot_when_source_changes_at_the_spawn_boundary() {
+        use crate::commands::args::build_apply_args;
+
+        let root = workspace("apply-snapshot");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let translated = projects.join("game-1").join("translated");
+        let game = root.join("game");
+        fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(&game).expect("create game directory");
+        let source = translated.join("data.txt");
+        fs::write(&source, "approved bytes").expect("write source");
+        let mut state = ReportState::default();
+        let summary = state
+            .prepare_apply(
+                &projects,
+                ApplyRequest {
+                    translated_dir: translated,
+                    game_root: game,
+                },
+            )
+            .expect("prepare");
+        let authorization = state
+            .confirm_apply(
+                summary.confirmation_token.as_deref().expect("token"),
+                &summary.summary_hash,
+            )
+            .expect("confirm");
+        fs::write(&source, "attacker bytes").expect("swap original at spawn boundary");
+
+        let command = build_apply_args(
+            &state
+                .consume_approved_apply(&authorization.authorization_token)
+                .expect("consume authorization"),
+        );
+        let snapshot = PathBuf::from(&command.args[2]);
+        assert_ne!(snapshot, source.parent().expect("source parent"));
+        assert_eq!(
+            fs::read_to_string(snapshot.join("data.txt")).expect("read snapshot"),
+            "approved bytes"
+        );
+        assert!(fs::metadata(snapshot.join("data.txt"))
+            .expect("snapshot metadata")
+            .permissions()
+            .readonly());
+        assert!(matches!(
+            state.consume_approved_apply(&authorization.authorization_token),
+            Err(ConfirmationError::UnknownToken)
+        ));
+    }
+
+    #[test]
+    fn registered_manifest_can_be_confirmed_once_and_consumed_for_restore() {
+        let root = workspace("restore");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let manifest = projects
+            .join("game-1")
+            .join("apply-snapshot")
+            .join("applied_manifest.json");
+        fs::create_dir_all(manifest.parent().expect("manifest parent"))
+            .expect("create manifest parent");
+        fs::write(&manifest, "{\"entries\":[{\"file\":\"data.txt\"}]}").expect("write manifest");
+        let mut state = ReportState::default();
+        let manifest_artifact_id = state
+            .register_applied_manifest(&projects, &manifest)
+            .expect("register manifest");
+        let summary = state
+            .prepare_restore(PrepareRestoreRequest {
+                manifest_artifact_id,
+            })
+            .expect("prepare restore");
+        let authorization = state
+            .confirm_restore(
+                summary
+                    .confirmation_token
+                    .as_deref()
+                    .expect("restore token"),
+                &summary.summary_hash,
+            )
+            .expect("confirm restore");
+        let request = state
+            .consume_approved_restore(&authorization.authorization_token)
+            .expect("consume restore authorization");
+        assert_eq!(
+            request.manifest,
+            manifest.canonicalize().expect("canonical manifest")
+        );
+        assert!(matches!(
+            state.consume_approved_restore(&authorization.authorization_token),
+            Err(ConfirmationError::UnknownToken)
+        ));
+    }
+
+    #[test]
+    fn concurrent_tm_imports_are_deduplicated_and_record_sources() {
+        let root = workspace("tm-concurrent");
+        let _cleanup = Cleanup(root.clone());
+        let source = root.join("legacy.jsonl");
+        let destination = root.join("app-data").join("translation-memory");
+        fs::write(&source, "{\"source\":\"ola\",\"target\":\"hello\"}\n").expect("write source");
+        let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let mut workers = Vec::new();
+        for _ in 0..2 {
+            let start = start.clone();
+            let source = source.clone();
+            let destination = destination.clone();
+            workers.push(std::thread::spawn(move || {
+                start.wait();
+                import_translation_memory(&destination, &source).expect("concurrent import")
+            }));
+        }
+        let results = workers
+            .into_iter()
+            .map(|worker| worker.join().expect("join worker"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            results.iter().map(|result| result.imported).sum::<usize>(),
+            1
+        );
+        assert_eq!(
+            fs::read_to_string(destination.join("global.jsonl"))
+                .expect("read destination")
+                .lines()
+                .count(),
+            1
+        );
+        let provenance =
+            fs::read_to_string(destination.join("import-sources.jsonl")).expect("read provenance");
+        assert_eq!(provenance.lines().count(), 1);
+        let record: Value = serde_json::from_str(provenance.trim()).expect("parse provenance");
+        assert_eq!(
+            record["source"],
+            source
+                .canonicalize()
+                .expect("canonical source")
+                .to_string_lossy()
+                .as_ref()
         );
     }
 }

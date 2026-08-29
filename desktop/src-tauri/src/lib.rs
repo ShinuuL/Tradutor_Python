@@ -33,6 +33,9 @@ pub fn run() {
             commands::confirm_apply,
             commands::apply_translation,
             commands::prepare_restore,
+            commands::confirm_restore,
+            commands::restore_backup,
+            commands::latest_manifest_artifact,
             commands::open_artifact,
             commands::import_tm,
         ])

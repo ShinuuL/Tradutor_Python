@@ -1,14 +1,14 @@
 pub mod args;
 
 use crate::commands::args::{
-    build_apply_args, build_low_cost_args, build_no_tokens_args, build_retry_args, build_scan_args,
-    build_translation_args, LowCostRequest, NoTokensRequest, RetryRequest, ScanBuildOptions,
-    TranslationBuildOptions,
+    build_apply_args, build_low_cost_args, build_no_tokens_args, build_restore_args,
+    build_retry_args, build_scan_args, build_translation_args, LowCostRequest, NoTokensRequest,
+    RetryRequest, ScanBuildOptions, TranslationBuildOptions,
 };
 use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
     ApplyConfirmationRequest, ContractError, ImportTranslationMemoryRequest, JobEvent, Operation,
-    PrepareRestoreRequest, ScanRequest, TranslationRequest,
+    PrepareRestoreRequest, RestoreConfirmationRequest, ScanRequest, TranslationRequest,
 };
 use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
@@ -20,6 +20,7 @@ use crate::reports::{
 };
 use std::path::Path;
 use std::sync::Mutex;
+use tauri::Manager;
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -272,7 +273,11 @@ pub fn apply_translation(
             Operation::Apply,
             build_apply_args(&confirmed),
             artifacts,
-            channel,
+            ApplyingSink {
+                app_handle,
+                channel,
+                projects_dir: paths.projects_dir,
+            },
         )
         .map_err(|error| error.to_string())
 }
@@ -286,6 +291,55 @@ pub fn prepare_restore(
         .lock()
         .map_err(|_| "report state is unavailable".to_owned())?
         .prepare_restore(request)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn confirm_restore(
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: RestoreConfirmationRequest,
+) -> Result<ApplyAuthorization, String> {
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .confirm_restore(&request.confirmation_token, &request.summary_hash)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn restore_backup(
+    app_handle: tauri::AppHandle,
+    supervisor: tauri::State<'_, JobSupervisor>,
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    authorization_token: String,
+    channel: tauri::ipc::Channel<JobEvent>,
+) -> Result<JobId, String> {
+    let request = reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .consume_approved_restore(&authorization_token)
+        .map_err(|error| error.to_string())?;
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
+        .map_err(|error| error.to_string())?;
+    supervisor
+        .start(
+            Operation::Restore,
+            build_restore_args(&request),
+            artifacts,
+            channel,
+        )
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn latest_manifest_artifact(
+    reports: tauri::State<'_, Mutex<ReportState>>,
+) -> Result<String, String> {
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .latest_manifest_artifact_id()
         .map_err(|error| error.to_string())
 }
 
@@ -309,6 +363,27 @@ pub fn import_tm(
 ) -> Result<crate::reports::ImportTranslationMemoryResult, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     import_translation_memory(&paths.tm_dir, &request.source).map_err(|error| error.to_string())
+}
+
+#[derive(Clone)]
+struct ApplyingSink {
+    app_handle: tauri::AppHandle,
+    channel: tauri::ipc::Channel<JobEvent>,
+    projects_dir: std::path::PathBuf,
+}
+
+impl JobEventSink for ApplyingSink {
+    fn send(&self, event: JobEvent) {
+        if let JobEvent::Artifact { kind, path, .. } = &event {
+            if kind == "appliedManifest" {
+                let reports = self.app_handle.state::<Mutex<ReportState>>();
+                if let Ok(mut reports) = reports.lock() {
+                    let _ = reports.register_applied_manifest(&self.projects_dir, path);
+                };
+            }
+        }
+        let _ = self.channel.send(event);
+    }
 }
 
 fn validate_translation_inputs(
