@@ -39,6 +39,53 @@ pub struct ScanRequest {
     pub roots: Vec<PathBuf>,
     pub output_base: PathBuf,
     pub max_file_mb: u32,
+    #[serde(default)]
+    pub scan_options: ScanOptions,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct ScanOptions {
+    #[serde(default)]
+    pub extensions: Vec<String>,
+    #[serde(default = "default_scan_context")]
+    pub context: u32,
+    #[serde(default = "default_scan_batch_size")]
+    pub batch_size: u32,
+    #[serde(default)]
+    pub dedupe: bool,
+    #[serde(default)]
+    pub skip_plugin_js: bool,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        Self {
+            extensions: Vec::new(),
+            context: default_scan_context(),
+            batch_size: default_scan_batch_size(),
+            dedupe: false,
+            skip_plugin_js: false,
+        }
+    }
+}
+
+const fn default_scan_context() -> u32 {
+    180
+}
+
+const fn default_scan_batch_size() -> u32 {
+    500
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct AdapterDetection {
+    pub engine: String,
+    pub adapter: String,
+    pub metadata: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,6 +192,14 @@ pub enum ContractError {
     MissingRoots,
     #[error("maxFileMb must be between 1 and 4096")]
     InvalidMaxFileMb,
+    #[error("scan context must be between 1 and 10000")]
+    InvalidScanContext,
+    #[error("scan batchSize must be between 1 and 10000")]
+    InvalidScanBatchSize,
+    #[error(
+        "each scan extension must be a dotted suffix using only letters, digits, or underscores"
+    )]
+    InvalidScanExtension,
     #[error("chunkSize must be between 1 and 50")]
     InvalidChunkSize,
     #[error("translation mode is not supported by this request")]
@@ -153,10 +208,14 @@ pub enum ContractError {
     EmptyPath,
     #[error("scan root does not exist or is not a directory")]
     InvalidScanRoot,
+    #[error("adapter detection root does not exist or is not a directory")]
+    InvalidAdapterRoot,
     #[error("scan JSONL does not exist or is not a file")]
     InvalidScanJsonl,
     #[error("path is outside the managed project directory")]
     OutsideProject,
+    #[error("adapter detection returned an invalid response")]
+    InvalidAdapterDetection,
 }
 
 impl ScanRequest {
@@ -170,6 +229,10 @@ impl ScanRequest {
         if self.roots.iter().any(|root| root.as_os_str().is_empty()) {
             return Err(ContractError::EmptyPath);
         }
+        if !(1..=4096).contains(&self.max_file_mb) {
+            return Err(ContractError::InvalidMaxFileMb);
+        }
+        self.scan_options.validate()?;
         if self.roots.iter().any(|root| {
             root.canonicalize()
                 .map(|path| !path.is_dir())
@@ -177,11 +240,73 @@ impl ScanRequest {
         }) {
             return Err(ContractError::InvalidScanRoot);
         }
-        if !(1..=4096).contains(&self.max_file_mb) {
-            return Err(ContractError::InvalidMaxFileMb);
+        Ok(())
+    }
+
+    pub fn validate_in_project(&self, project_dir: &Path) -> Result<(), ContractError> {
+        self.validate()?;
+        let project_dir = project_dir
+            .canonicalize()
+            .map_err(|_| ContractError::OutsideProject)?;
+        let output_target =
+            nearest_existing_ancestor(&self.output_base).ok_or(ContractError::OutsideProject)?;
+        let output_target = output_target
+            .canonicalize()
+            .map_err(|_| ContractError::OutsideProject)?;
+        if !output_target.is_dir() || !output_target.starts_with(&project_dir) {
+            return Err(ContractError::OutsideProject);
         }
         Ok(())
     }
+}
+
+impl ScanOptions {
+    pub fn validate(&self) -> Result<(), ContractError> {
+        if !(1..=10_000).contains(&self.context) {
+            return Err(ContractError::InvalidScanContext);
+        }
+        if !(1..=10_000).contains(&self.batch_size) {
+            return Err(ContractError::InvalidScanBatchSize);
+        }
+        if self
+            .extensions
+            .iter()
+            .any(|extension| !is_safe_extension(extension))
+        {
+            return Err(ContractError::InvalidScanExtension);
+        }
+        Ok(())
+    }
+}
+
+impl AdapterDetection {
+    pub fn validate(&self) -> Result<(), ContractError> {
+        if self.engine.trim().is_empty() || self.adapter.trim().is_empty() {
+            return Err(ContractError::InvalidAdapterDetection);
+        }
+        Ok(())
+    }
+}
+
+pub fn validate_adapter_root(root: &Path) -> Result<(), ContractError> {
+    if root.as_os_str().is_empty()
+        || root
+            .canonicalize()
+            .map(|path| !path.is_dir())
+            .unwrap_or(true)
+    {
+        return Err(ContractError::InvalidAdapterRoot);
+    }
+    Ok(())
+}
+
+fn is_safe_extension(extension: &str) -> bool {
+    let suffix = extension.strip_prefix('.').unwrap_or_default();
+    !suffix.is_empty()
+        && suffix.len() <= 32
+        && suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
 impl TranslationRequest {
@@ -250,11 +375,72 @@ mod tests {
             roots: vec![std::env::current_dir().expect("current directory")],
             output_base: PathBuf::from("C:/Reports/scan"),
             max_file_mb: 32,
+            scan_options: ScanOptions::default(),
         };
         let value = serde_json::to_value(request).expect("serialize request");
         assert_eq!(value["outputBase"], "C:/Reports/scan");
         assert_eq!(value["maxFileMb"], 32);
         assert!(value.get("args").is_none());
+    }
+
+    #[test]
+    fn serializes_validated_scan_options_without_free_arguments() {
+        let request: ScanRequest = serde_json::from_str(
+            r#"{
+                "roots": ["C:/Games/example"],
+                "outputBase": "C:/Reports/example",
+                "maxFileMb": 64,
+                "scanOptions": {
+                    "extensions": [".dat", ".bin"],
+                    "context": 240,
+                    "batchSize": 200,
+                    "dedupe": true,
+                    "skipPluginJs": true
+                }
+            }"#,
+        )
+        .expect("deserialize typed scan request");
+
+        let value = serde_json::to_value(request).expect("serialize scan request");
+        assert_eq!(
+            value["scanOptions"]["extensions"],
+            serde_json::json!([".dat", ".bin"])
+        );
+        assert_eq!(value["scanOptions"]["context"], 240);
+        assert!(value.get("args").is_none());
+    }
+
+    #[test]
+    fn rejects_scan_options_with_an_unsafe_extension_or_out_of_range_limits() {
+        let request: ScanRequest = serde_json::from_str(
+            r#"{
+                "roots": ["C:/Games/example"],
+                "outputBase": "C:/Reports/example",
+                "maxFileMb": 64,
+                "scanOptions": {
+                    "extensions": ["--events-jsonl"],
+                    "context": 240,
+                    "batchSize": 200,
+                    "dedupe": false,
+                    "skipPluginJs": false
+                }
+            }"#,
+        )
+        .expect("deserialize typed scan request");
+
+        assert_eq!(request.validate(), Err(ContractError::InvalidScanExtension));
+    }
+
+    #[test]
+    fn serializes_typed_adapter_detection_with_metadata() {
+        let detection: AdapterDetection = serde_json::from_str(
+            r#"{"engine":"renpy","adapter":"renpy","metadata":{"rpy_count":1}}"#,
+        )
+        .expect("deserialize sidecar detection");
+
+        let value = serde_json::to_value(detection).expect("serialize detection");
+        assert_eq!(value["engine"], "renpy");
+        assert_eq!(value["metadata"]["rpy_count"], 1);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   ApplyAuthorization,
+  AdapterDetection,
   ApplyRequest,
   ApplySummary,
   CancelResult,
@@ -62,6 +63,10 @@ export async function startLowCost(request: LowCostRequest, onEvent: JobEventHan
 
 export async function cancelJob(jobId: string): Promise<CancelResult> {
   return invoke<CancelResult>("cancel_job", { jobId }).catch((error) => { throw appError(error); });
+}
+
+export async function detectAdapter(root: string): Promise<AdapterDetection> {
+  return invoke<AdapterDetection>("detect_adapter", { root }).catch((error) => { throw appError(error); });
 }
 
 export async function loadReview(request: ReviewRequest): Promise<ReviewPage> {

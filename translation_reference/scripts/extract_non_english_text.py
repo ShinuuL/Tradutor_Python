@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from cli_events import add_events_jsonl_argument, writer_from_args
+from lib.adapters import detect_engine
 
 TEXT_EXTENSIONS = {
     ".asset",
@@ -71,6 +72,14 @@ JSON_TRANSLATION_KEYS = {
 }
 
 
+def detect_adapter(root):
+    """Return the registered adapter detection without scanning or writing files."""
+    engine, metadata = detect_engine(str(Path(root)))
+    if engine is None:
+        return {"engine": "unknown", "adapter": "fallback", "metadata": {}}
+    return {"engine": engine, "adapter": engine, "metadata": metadata}
+
+
 def parse_args():
     parser = argparse.ArgumentParser(
         description="Scan game folders and extract text that is likely not English."
@@ -114,6 +123,11 @@ def parse_args():
         type=int,
         default=500,
         help="Number of emitted rows per agent batch.",
+    )
+    parser.add_argument(
+        "--detect-adapter",
+        action="store_true",
+        help="Print adapter detection for one root and exit without scanning or writing files.",
     )
     add_events_jsonl_argument(parser)
     return parser.parse_args()
@@ -420,6 +434,11 @@ def write_summary(path, rows, original_count, plugin_js_ignored=0):
 
 def main():
     args = parse_args()
+    if args.detect_adapter:
+        if len(args.roots) != 1:
+            raise SystemExit("--detect-adapter requires exactly one root")
+        print(json.dumps(detect_adapter(args.roots[0]), ensure_ascii=False))
+        return
     events = writer_from_args(args, sys.stdout)
     extensions = TEXT_EXTENSIONS | {ext.lower() for ext in args.include_ext}
     csv_path, jsonl_path, summary_path = output_paths(args.out)

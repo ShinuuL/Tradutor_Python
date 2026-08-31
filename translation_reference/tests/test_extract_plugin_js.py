@@ -116,6 +116,28 @@ class IsJpDenseTests(unittest.TestCase):
         self.assertFalse(ext.is_jp_dense("   \t "))
 
 
+class AdapterDetectionTests(unittest.TestCase):
+    def test_detect_adapter_returns_known_engine_metadata(self):
+        result = ext.detect_adapter(FIXTURES_ROOT / "game_renpy")
+
+        self.assertEqual(result["engine"], "renpy")
+        self.assertEqual(result["adapter"], "renpy")
+        self.assertIsInstance(result["metadata"], dict)
+
+    def test_detect_adapter_uses_explicit_unknown_fallback(self):
+        result = ext.detect_adapter(FIXTURES_ROOT / "unknown_game")
+
+        self.assertEqual(result, {"engine": "unknown", "adapter": "fallback", "metadata": {}})
+
+    def test_detection_cli_writes_only_one_json_result(self):
+        output = io.StringIO()
+        with mock.patch.object(sys, "argv", ["extract_non_english_text.py", str(FIXTURES_ROOT / "game_renpy"), "--detect-adapter"]):
+            with redirect_stdout(output):
+                ext.main()
+
+        self.assertEqual(json.loads(output.getvalue()), ext.detect_adapter(FIXTURES_ROOT / "game_renpy"))
+
+
 class PluginJsModeScanTests(PluginJsFixtureCase):
     def test_baseline_scan_emits_three_plugin_rows(self):
         # Comportamento atual (modo all): os 3 snippets sao emitidos.

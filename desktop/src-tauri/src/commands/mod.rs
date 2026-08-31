@@ -1,14 +1,15 @@
 pub mod args;
 
 use crate::commands::args::{
-    build_apply_args, build_low_cost_args, build_no_tokens_args, build_restore_args,
-    build_retry_args, build_scan_args, build_translation_args, LowCostRequest, NoTokensRequest,
-    RetryRequest, ScanBuildOptions, TranslationBuildOptions,
+    build_apply_args, build_detect_adapter_args, build_low_cost_args, build_no_tokens_args,
+    build_restore_args, build_retry_args, build_scan_args, build_translation_args, LowCostRequest,
+    NoTokensRequest, RetryRequest, ScanBuildOptions, TranslationBuildOptions,
 };
 use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
-    ApplyConfirmationRequest, ContractError, ImportTranslationMemoryRequest, JobEvent, Operation,
-    PrepareRestoreRequest, RestoreConfirmationRequest, ScanRequest, TranslationRequest,
+    validate_adapter_root, AdapterDetection, ApplyConfirmationRequest, ContractError,
+    ImportTranslationMemoryRequest, JobEvent, Operation, PrepareRestoreRequest,
+    RestoreConfirmationRequest, ScanRequest, TranslationRequest,
 };
 use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
@@ -21,6 +22,7 @@ use crate::reports::{
 use std::path::Path;
 use std::sync::Mutex;
 use tauri::Manager;
+use tauri_plugin_shell::ShellExt;
 use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -35,10 +37,50 @@ pub enum CommandError {
     InvalidLowCostThreshold,
     #[error("engine name is required")]
     EmptyEngineName,
+    #[error("adapter detection sidecar failed: {0}")]
+    AdapterDetectionSidecar(String),
+    #[error("adapter detection sidecar returned invalid JSON")]
+    InvalidAdapterDetectionOutput,
     #[error("report request could not be completed: {0}")]
     Report(#[from] ReportError),
     #[error("apply confirmation is invalid: {0}")]
     Confirmation(#[from] ConfirmationError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AdapterDetectionSidecarOutput {
+    pub exit_code: Option<i32>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
+/// The only synchronous sidecar call exposed by this module. Its command is built from a
+/// validated root and contains the fixed `--detect-adapter` mode only.
+pub(crate) fn detect_adapter_from_sidecar<F>(
+    root: &Path,
+    execute: F,
+) -> Result<AdapterDetection, CommandError>
+where
+    F: FnOnce(
+        crate::commands::args::SidecarCommand,
+    ) -> Result<AdapterDetectionSidecarOutput, CommandError>,
+{
+    validate_adapter_root(root)?;
+    let output = execute(build_detect_adapter_args(root))?;
+    if output.exit_code != Some(0) {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(CommandError::AdapterDetectionSidecar(
+            if detail.is_empty() {
+                "exited without a success status".into()
+            } else {
+                detail
+            },
+        ));
+    }
+    let detection = serde_json::from_slice::<AdapterDetection>(&output.stdout)
+        .map_err(|_| CommandError::InvalidAdapterDetectionOutput)?;
+    detection.validate()?;
+    Ok(detection)
 }
 
 pub fn start_scan_job<S: JobEventSink>(
@@ -47,11 +89,11 @@ pub fn start_scan_job<S: JobEventSink>(
     request: ScanRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
-    request.validate()?;
+    request.validate_in_project(project_dir)?;
     let artifacts = ArtifactValidator::from_project_root(project_dir)?;
     Ok(supervisor.start(
         Operation::Scan,
-        build_scan_args(&request, &ScanBuildOptions::default()),
+        build_scan_args(&request, &ScanBuildOptions::from(&request.scan_options)),
         artifacts,
         sink,
     )?)
@@ -174,6 +216,28 @@ pub fn start_scan(
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     start_scan_job(supervisor.inner(), &paths.projects_dir, request, channel)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn detect_adapter(
+    app_handle: tauri::AppHandle,
+    root: std::path::PathBuf,
+) -> Result<AdapterDetection, String> {
+    detect_adapter_from_sidecar(&root, |command| {
+        let sidecar = app_handle
+            .shell()
+            .sidecar(command.program.runtime_name())
+            .map_err(|error| CommandError::AdapterDetectionSidecar(error.to_string()))?
+            .args(command.args);
+        let output = tauri::async_runtime::block_on(sidecar.output())
+            .map_err(|error| CommandError::AdapterDetectionSidecar(error.to_string()))?;
+        Ok(AdapterDetectionSidecarOutput {
+            exit_code: output.status.code(),
+            stdout: output.stdout,
+            stderr: output.stderr,
+        })
+    })
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -420,8 +484,9 @@ fn validate_translation_inputs(
 #[cfg(test)]
 mod tests {
     use super::{
-        start_confirmed_apply, start_low_cost_in_project, start_no_tokens_in_project,
-        start_retry_in_project, start_translation_for_project, CommandError,
+        detect_adapter_from_sidecar, start_confirmed_apply, start_low_cost_in_project,
+        start_no_tokens_in_project, start_retry_in_project, start_translation_for_project,
+        AdapterDetectionSidecarOutput, CommandError,
     };
     use crate::commands::args::{
         ApplyRequest, LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
@@ -434,6 +499,31 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{mpsc, Arc, Mutex};
+
+    #[test]
+    fn adapter_detection_executes_only_the_declared_read_only_sidecar_command() {
+        let root = std::env::temp_dir().join(format!("tdg-adapter-{}", std::process::id()));
+        fs::create_dir_all(&root).expect("create adapter fixture");
+
+        let result = detect_adapter_from_sidecar(&root, |command| {
+            assert_eq!(command.program.runtime_name(), "extract_non_english_text");
+            assert_eq!(command.args.len(), 2);
+            assert_eq!(command.args[0], root.as_os_str());
+            assert_eq!(command.args[1], "--detect-adapter");
+            assert!(command.required_artifact_kinds.is_empty());
+            Ok(AdapterDetectionSidecarOutput {
+                exit_code: Some(0),
+                stdout: br#"{"engine":"renpy","adapter":"renpy","metadata":{"rpy_count":1}}"#
+                    .to_vec(),
+                stderr: Vec::new(),
+            })
+        })
+        .expect("parse adapter detection");
+
+        assert_eq!(result.engine, "renpy");
+        assert_eq!(result.metadata["rpy_count"], 1);
+        fs::remove_dir_all(root).expect("remove adapter fixture");
+    }
 
     #[test]
     fn injected_snapshot_file_is_rejected_at_spawn_boundary_without_starting_sidecar() {

@@ -1,10 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
+  canSelectStage,
   initialWorkflowState,
   useWorkflow,
   WorkflowProvider,
   workflowReducer,
 } from "./workflow";
+
+test("only selects stages whose workflow prerequisites are available", () => {
+  expect(canSelectStage(initialWorkflowState, "prepare")).toBe(true);
+  expect(canSelectStage(initialWorkflowState, "translate")).toBe(false);
+  expect(canSelectStage(initialWorkflowState, "review")).toBe(false);
+  expect(canSelectStage(initialWorkflowState, "apply")).toBe(false);
+
+  const scanned = workflowReducer(initialWorkflowState, {
+    type: "scanCompleted",
+    scanJsonl: "C:/Reports/example/scan.jsonl",
+  });
+
+  expect(canSelectStage(scanned, "translate")).toBe(true);
+});
 
 function WorkflowConsumer() {
   const { state, dispatch } = useWorkflow();
@@ -60,7 +75,7 @@ test("keeps prepared fields when returning from translation to preparation", () 
   const returned = workflowReducer(translated, { type: "stageSelected", stage: "prepare" });
 
   expect(returned.activeStage).toBe("prepare");
-  expect(returned.prepare).toEqual({
+  expect(returned.prepare).toMatchObject({
     roots: ["C:/Games/example"],
     outputBase: "C:/Reports/example",
     maxFileMb: 64,
@@ -149,4 +164,50 @@ test("maps terminal failed and cancelled events without reporting completion", (
   expect(failed.job).toMatchObject({ outcome: "failed" });
   expect(cancelled.status).toBe("ready");
   expect(cancelled.job).toMatchObject({ outcome: "cancelled" });
+});
+
+test("retains configurable prepare and translation fields while stages change", () => {
+  const configured = workflowReducer(initialWorkflowState, {
+    type: "formConfigured",
+    prepare: {
+      roots: ["C:/Games/example"],
+      outputBase: "C:/Reports/example",
+      maxFileMb: 24,
+      scanOptions: {
+        extensions: [".rpy", ".json"],
+        context: 4,
+        batchSize: 18,
+        dedupe: true,
+        skipPluginJs: true,
+      },
+    },
+    translate: {
+      mode: "lowCost",
+      outputDir: "C:/Reports/example/translated",
+      chunkSize: 12,
+      threshold: 0.82,
+      gameTm: "C:/Reports/example/game.tm.sqlite",
+      globalTm: "C:/TM/global.tm.sqlite",
+      engineUrl: "http://localhost:11434",
+      engineModel: "llama3.2",
+    },
+  });
+
+  const withScan = workflowReducer(configured, { type: "scanCompleted", scanJsonl: "C:/Reports/example/scan.jsonl" });
+  const returned = workflowReducer(withScan, { type: "stageSelected", stage: "prepare" });
+
+  expect(returned.prepare.scanOptions.extensions).toEqual([".rpy", ".json"]);
+  expect(returned.prepare.scanOptions.batchSize).toBe(18);
+  expect(returned.translate).toMatchObject({ mode: "lowCost", threshold: 0.82, engineModel: "llama3.2" });
+});
+
+test("keeps logs and artifacts from the active job and ignores a duplicate start", () => {
+  const running = workflowReducer(initialWorkflowState, { type: "jobStarted", jobId: "job-10", operation: "scan" });
+  const duplicate = workflowReducer(running, { type: "jobStarted", jobId: "job-11", operation: "translate" });
+  const updated = workflowReducer(duplicate, { type: "jobEventLogged", jobId: "job-10", level: "info", message: "Scanning scripts" });
+  const withArtifact = workflowReducer(updated, { type: "jobArtifacted", jobId: "job-10", kind: "scan", path: "C:/Reports/example/scan.jsonl" });
+
+  expect(withArtifact.job).toMatchObject({ id: "job-10", operation: "scan" });
+  expect(withArtifact.logs).toEqual([{ level: "info", message: "Scanning scripts" }]);
+  expect(withArtifact.artifacts).toEqual([{ kind: "scan", path: "C:/Reports/example/scan.jsonl" }]);
 });

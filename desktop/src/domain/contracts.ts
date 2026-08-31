@@ -2,10 +2,25 @@ export type Operation = "scan" | "translate" | "retry" | "noTokens" | "lowCost" 
 export type JobOutcome = "succeeded" | "needs_review" | "failed" | "cancelled";
 export type LogLevel = "info" | "warning" | "error";
 
+export interface AdapterDetection {
+  engine: string;
+  adapter: string;
+  metadata: Record<string, unknown>;
+}
+
 export interface ScanRequest {
   roots: string[];
   outputBase: string;
   maxFileMb: number;
+  scanOptions?: ScanOptions;
+}
+
+export interface ScanOptions {
+  extensions: string[];
+  context: number;
+  batchSize: number;
+  dedupe: boolean;
+  skipPluginJs: boolean;
 }
 
 export interface TranslationRequest {

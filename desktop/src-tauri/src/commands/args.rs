@@ -1,4 +1,4 @@
-use crate::contracts::{ScanRequest, TranslationRequest};
+use crate::contracts::{ScanOptions, ScanRequest, TranslationRequest};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -46,6 +46,18 @@ impl Default for ScanBuildOptions {
             batch_size: 500,
             dedupe: false,
             skip_plugin_js: false,
+        }
+    }
+}
+
+impl From<&ScanOptions> for ScanBuildOptions {
+    fn from(options: &ScanOptions) -> Self {
+        Self {
+            extensions: options.extensions.iter().map(OsString::from).collect(),
+            context: options.context,
+            batch_size: options.batch_size,
+            dedupe: options.dedupe,
+            skip_plugin_js: options.skip_plugin_js,
         }
     }
 }
@@ -163,6 +175,19 @@ pub fn build_scan_args(request: &ScanRequest, options: &ScanBuildOptions) -> Sid
     }
     events_jsonl(&mut args);
     command(SidecarProgram::Extractor, args, &["scanJsonl"])
+}
+
+/// Adapter discovery has one declared, read-only sidecar mode. It intentionally does not
+/// accept frontend-provided switches or emit job events because it produces no artifacts.
+pub fn build_detect_adapter_args(root: &std::path::Path) -> SidecarCommand {
+    command(
+        SidecarProgram::Extractor,
+        vec![
+            root.as_os_str().to_owned(),
+            OsString::from("--detect-adapter"),
+        ],
+        &[],
+    )
 }
 
 pub fn build_translation_args(
@@ -363,6 +388,7 @@ mod tests {
             roots: vec![PathBuf::from("C:/Jogos/日本語")],
             output_base: PathBuf::from("C:/Projetos/scan"),
             max_file_mb: 64,
+            scan_options: Default::default(),
         };
         let command = build_scan_args(
             &request,
@@ -404,6 +430,19 @@ mod tests {
                 "--events-jsonl",
             ])
         );
+    }
+
+    #[test]
+    fn builds_the_declared_read_only_adapter_detection_command() {
+        let command = build_detect_adapter_args(&PathBuf::from("C:/Jogos/Example"));
+
+        assert_eq!(command.program, SidecarProgram::Extractor);
+        assert_eq!(command.args, os(&["C:/Jogos/Example", "--detect-adapter"]));
+        assert!(command.required_artifact_kinds.is_empty());
+        assert!(!command
+            .args
+            .iter()
+            .any(|argument| argument == "--events-jsonl"));
     }
 
     #[test]

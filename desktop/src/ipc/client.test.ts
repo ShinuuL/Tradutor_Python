@@ -3,6 +3,7 @@ import {
   AppError,
   applyTranslation,
   cancelJob,
+  detectAdapter,
   confirmApply,
   confirmRestore,
   importTm,
@@ -111,4 +112,16 @@ test("exposes one typed call for every remaining approved command", async () => 
   for (const index of [0, 1, 2, 7, 10]) {
     expect(invokeMock.mock.calls[index]?.[1]).toEqual(expect.objectContaining({ channel: expect.any(Channel) }));
   }
+});
+
+test("detects an adapter through its dedicated typed command", async () => {
+  invokeMock.mockResolvedValue({ engine: "renpy", adapter: "renpy", metadata: { rpy_count: 1 } });
+
+  await expect(detectAdapter("C:/Games/example")).resolves.toEqual({
+    engine: "renpy",
+    adapter: "renpy",
+    metadata: { rpy_count: 1 },
+  });
+
+  expect(invokeMock).toHaveBeenCalledWith("detect_adapter", { root: "C:/Games/example" });
 });

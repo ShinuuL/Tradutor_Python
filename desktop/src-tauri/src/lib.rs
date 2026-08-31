@@ -23,6 +23,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::start_scan,
+            commands::detect_adapter,
             commands::start_translation,
             commands::start_retry,
             commands::start_no_tokens,
