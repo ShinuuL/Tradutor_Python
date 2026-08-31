@@ -1,0 +1,141 @@
+export type Operation = "scan" | "translate" | "retry" | "noTokens" | "lowCost" | "apply" | "restore";
+export type JobOutcome = "succeeded" | "needs_review" | "failed" | "cancelled";
+export type LogLevel = "info" | "warning" | "error";
+
+export interface ScanRequest {
+  roots: string[];
+  outputBase: string;
+  maxFileMb: number;
+}
+
+export interface TranslationRequest {
+  scanJsonl: string;
+  outputDir: string;
+  mode: "translate";
+  chunkSize: number;
+}
+
+export interface RetryRequest {
+  scanJsonl: string;
+  outputDir: string;
+  chunkSize: number;
+  forceEngine: boolean;
+  gameTm?: string;
+  globalTm?: string;
+  engineUrl?: string;
+  engineModel?: string;
+}
+
+export interface NoTokensRequest {
+  scanJsonl: string;
+  outputDir: string;
+  engineName: string;
+  gameTm?: string;
+  globalTm?: string;
+}
+
+export interface LowCostRequest {
+  scanJsonl: string;
+  outputDir: string;
+  chunkSize: number;
+  threshold: number;
+  gameTm?: string;
+  globalTm?: string;
+  engineUrl?: string;
+  engineModel?: string;
+}
+
+export interface ApplyRequest {
+  translatedDir: string;
+  gameRoot: string;
+}
+
+export interface ConfirmationRequest {
+  confirmationToken: string;
+  summaryHash: string;
+}
+
+export interface PrepareRestoreRequest {
+  manifestArtifactId: string;
+}
+
+export interface ImportTranslationMemoryRequest {
+  source: string;
+}
+
+export type JobEvent =
+  | { event: "started"; jobId: string; operation: Operation }
+  | { event: "progress"; jobId: string; completed: number; total: number }
+  | { event: "artifact"; jobId: string; kind: string; path: string }
+  | { event: "summary"; jobId: string; outcome: JobOutcome; counts: Record<string, number> }
+  | { event: "error"; jobId: string; message: string; exitCode: number }
+  | { event: "log"; jobId: string; message: string; level: LogLevel }
+  | { event: "finished"; jobId: string; outcome: JobOutcome; exitCode: number };
+
+export type CancelResult = "cancelled" | "alreadyCancelled" | "unknownJob" | { failed: string };
+
+export type ReviewSort = "itemId" | "status" | "file" | "line";
+export type SortDirection = "ascending" | "descending";
+
+export interface ReviewRequest {
+  projectId: string;
+  status?: string;
+  sortBy: ReviewSort;
+  sortDirection: SortDirection;
+  page: number;
+  pageSize: number;
+}
+
+export interface ReviewRow {
+  itemId: string;
+  status: string;
+  file: string;
+  line: string;
+  source: string;
+  translated: string;
+  notes: string;
+}
+
+export interface ReviewPage {
+  rows: ReviewRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  reportArtifactId?: string;
+}
+
+export interface AffectedArtifact {
+  artifactId: string;
+  relativePath: string;
+  sha256: string;
+}
+
+export interface ApplySummary {
+  translatedDir: string;
+  gameRoot: string;
+  manifestPath: string;
+  affectedFiles: AffectedArtifact[];
+  summaryHash: string;
+  confirmationToken?: string;
+}
+
+export interface RestoreSummary {
+  manifestArtifactId: string;
+  manifestPath: string;
+  entryCount: number;
+  summaryHash: string;
+  confirmationToken?: string;
+}
+
+export interface ApplyAuthorization {
+  authorizationToken: string;
+}
+
+export interface ImportTranslationMemoryResult {
+  imported: number;
+  duplicates: number;
+  invalid: number;
+  destination: string;
+  provenancePath: string;
+}

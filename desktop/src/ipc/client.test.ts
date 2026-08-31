@@ -1,0 +1,114 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import {
+  AppError,
+  applyTranslation,
+  cancelJob,
+  confirmApply,
+  confirmRestore,
+  importTm,
+  latestManifestArtifact,
+  loadReview,
+  openArtifact,
+  prepareApply,
+  prepareRestore,
+  restoreBackup,
+  startLowCost,
+  startNoTokens,
+  startRetry,
+  startScan,
+  startTranslation,
+} from "./client";
+
+vi.mock("@tauri-apps/api/core", () => ({
+  Channel: class {
+    onmessage: ((message: unknown) => void) | null = null;
+  },
+  invoke: vi.fn(),
+}));
+
+const invokeMock = vi.mocked(invoke);
+
+beforeEach(() => {
+  invokeMock.mockReset();
+});
+
+test("starts a scan with its typed payload and delivers job events through a channel", async () => {
+  invokeMock.mockResolvedValue("job-10");
+  const events: string[] = [];
+
+  const jobId = await startScan(
+    { roots: ["C:/Games/example"], outputBase: "C:/Reports/example", maxFileMb: 64 },
+    (event) => events.push(event.event),
+  );
+
+  expect(jobId).toBe("job-10");
+  expect(invokeMock).toHaveBeenCalledWith(
+    "start_scan",
+    expect.objectContaining({
+      request: { roots: ["C:/Games/example"], outputBase: "C:/Reports/example", maxFileMb: 64 },
+      channel: expect.any(Channel),
+    }),
+  );
+  const channel = invokeMock.mock.calls[0]?.[1] as { channel: Channel<{ event: string }> };
+  channel.channel.onmessage?.({ event: "started" });
+  expect(events).toEqual(["started"]);
+});
+
+test("converts Tauri failures into a user-safe error and logs technical details", async () => {
+  invokeMock.mockRejectedValue("sidecar process exited with code 1");
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+  const failure = await startTranslation(
+    { scanJsonl: "C:/Reports/example/scan.jsonl", outputDir: "C:/Reports/example/output", mode: "translate", chunkSize: 8 },
+    () => undefined,
+  ).catch((error: unknown) => error);
+
+  expect(failure).toBeInstanceOf(AppError);
+  expect(failure).toMatchObject({ message: "Não foi possível concluir a operação." });
+  expect(failure).not.toHaveProperty("details");
+  expect(log).toHaveBeenCalledWith("Tauri IPC error", "sidecar process exited with code 1");
+  log.mockRestore();
+});
+
+test("exposes one typed call for every remaining approved command", async () => {
+  invokeMock.mockResolvedValue(undefined);
+  const onEvent = () => undefined;
+
+  await startRetry({ scanJsonl: "scan.jsonl", outputDir: "out", chunkSize: 8, forceEngine: false }, onEvent);
+  await startNoTokens({ scanJsonl: "scan.jsonl", outputDir: "out", engineName: "renpy" }, onEvent);
+  await startLowCost({ scanJsonl: "scan.jsonl", outputDir: "out", chunkSize: 8, threshold: 5 }, onEvent);
+  await cancelJob("job-11");
+  await loadReview({ projectId: "game-1", sortBy: "itemId", sortDirection: "ascending", page: 0, pageSize: 25 });
+  await prepareApply({ translatedDir: "translated", gameRoot: "game" });
+  await confirmApply({ confirmationToken: "confirm-1", summaryHash: "hash-1" });
+  await applyTranslation("apply-1", onEvent);
+  await prepareRestore({ manifestArtifactId: "manifest-1" });
+  await confirmRestore({ confirmationToken: "confirm-2", summaryHash: "hash-2" });
+  await restoreBackup("restore-1", onEvent);
+  await latestManifestArtifact();
+  await openArtifact("artifact-1");
+  await importTm({ source: "memory.jsonl" });
+
+  expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
+    "start_retry",
+    "start_no_tokens",
+    "start_low_cost",
+    "cancel_job",
+    "load_review",
+    "prepare_apply",
+    "confirm_apply",
+    "apply_translation",
+    "prepare_restore",
+    "confirm_restore",
+    "restore_backup",
+    "latest_manifest_artifact",
+    "open_artifact",
+    "import_tm",
+  ]);
+  expect(invokeMock.mock.calls[3]?.[1]).toEqual({ jobId: "job-11" });
+  expect(invokeMock.mock.calls[6]?.[1]).toEqual({ request: { confirmationToken: "confirm-1", summaryHash: "hash-1" } });
+  expect(invokeMock.mock.calls[11]?.[1]).toBeUndefined();
+  for (const index of [0, 1, 2, 7, 10]) {
+    expect(invokeMock.mock.calls[index]?.[1]).toEqual(expect.objectContaining({ channel: expect.any(Channel) }));
+  }
+});
