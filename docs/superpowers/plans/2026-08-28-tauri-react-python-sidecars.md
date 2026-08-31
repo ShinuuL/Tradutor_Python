@@ -19,7 +19,7 @@
 | 3. Scaffold Tauri/React | Concluída e revisada | `93f0140`; CSP/IPC restrita, sem shell na WebView; teste, lint, build e Cargo test aprovados. |
 | 4. Contratos Rust/paths/parser | Concluída e revisada | `19c7bf9`; 14 testes e Clippy estrito aprovados. |
 | 5. Builders e supervisor | Concluída e revisada | `39e700e`; sidecars sem shell, `jobId`, artefatos validados, streaming e cancelamento seguro. |
-| 6. Relatórios e confirmação | Em revisão | `aa4857f`; snapshot de apply, restore confirmado, TM concorrente e CSPRNG aguardam re-revisão. |
+| 6. Relatórios e confirmação | Concluída e revisada | `5bb7de3`; manifesto SHA-256 selado, revalidação pré-spawn e executor aplica apenas bytes verificados. |
 | 6A. Endurecimento da Fase 7 | Adicionada | Integrar adapters/TranslationDB/validadores ao pipeline antes de declarar a Fase 7 entregue. |
 | 6–12 | Pendentes | Executar sequencialmente com revisão por tarefa. |
 
