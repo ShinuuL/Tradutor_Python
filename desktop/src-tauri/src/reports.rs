@@ -10,6 +10,7 @@ use sha2::Digest;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use thiserror::Error;
@@ -243,11 +244,15 @@ impl ReportState {
 
     pub fn preview_artifact(&self, artifact_id: &str) -> Result<ArtifactPreview, ReportError> {
         let path = self.artifacts.resolve(artifact_id)?;
-        let bytes = fs::read(path).map_err(|error| ReportError::Csv(error.to_string()))?;
+        let mut bytes = Vec::with_capacity(MAX_ARTIFACT_PREVIEW_BYTES + 1);
+        fs::File::open(path)
+            .map_err(|error| ReportError::Csv(error.to_string()))?
+            .take((MAX_ARTIFACT_PREVIEW_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|error| ReportError::Csv(error.to_string()))?;
         let truncated = bytes.len() > MAX_ARTIFACT_PREVIEW_BYTES;
-        let mut content =
-            String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_ARTIFACT_PREVIEW_BYTES)])
-                .into_owned();
+        bytes.truncate(MAX_ARTIFACT_PREVIEW_BYTES);
+        let mut content = String::from_utf8_lossy(&bytes).into_owned();
         while content.len() > MAX_ARTIFACT_PREVIEW_BYTES {
             content.pop();
         }
@@ -941,8 +946,19 @@ fn resolve_project(projects_dir: &Path, project_id: &str) -> Result<PathBuf, Rep
 }
 
 fn file_sha256(path: &Path) -> Result<String, ReportError> {
-    let bytes = fs::read(path).map_err(|_| ReportError::ArtifactChanged)?;
-    let digest = sha2::Sha256::digest(bytes);
+    let mut file = fs::File::open(path).map_err(|_| ReportError::ArtifactChanged)?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|_| ReportError::ArtifactChanged)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    let digest = hasher.finalize();
     Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
