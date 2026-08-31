@@ -30,15 +30,10 @@ export interface TranslationRequest {
   chunkSize: number;
 }
 
-export interface RetryRequest {
-  scanJsonl: string;
-  outputDir: string;
-  chunkSize: number;
-  forceEngine: boolean;
-  gameTm?: string;
-  globalTm?: string;
-  engineUrl?: string;
-  engineModel?: string;
+export interface RetrySelectionRequest {
+  projectId: string;
+  reportArtifactId: string;
+  itemIds: string[];
 }
 
 export interface NoTokensRequest {
@@ -111,13 +106,29 @@ export interface ReviewRow {
   notes: string;
 }
 
+export interface ReviewCounts {
+  tmHit: number;
+  llm: number;
+  pending: number;
+  needsReview: number;
+  failed: number;
+  skip: number;
+}
+
 export interface ReviewPage {
   rows: ReviewRow[];
+  counts: ReviewCounts;
   total: number;
   page: number;
   pageSize: number;
   totalPages: number;
   reportArtifactId?: string;
+}
+
+export interface ArtifactPreview {
+  artifactId: string;
+  content: string;
+  truncated: boolean;
 }
 
 export interface AffectedArtifact {

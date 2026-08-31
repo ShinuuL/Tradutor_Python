@@ -10,12 +10,13 @@ import {
   latestManifestArtifact,
   loadReview,
   openArtifact,
+  previewArtifact,
   prepareApply,
   prepareRestore,
   restoreBackup,
   startLowCost,
   startNoTokens,
-  startRetry,
+  startSelectedRetry,
   startScan,
   startTranslation,
 } from "./client";
@@ -75,7 +76,10 @@ test("exposes one typed call for every remaining approved command", async () => 
   invokeMock.mockResolvedValue(undefined);
   const onEvent = () => undefined;
 
-  await startRetry({ scanJsonl: "scan.jsonl", outputDir: "out", chunkSize: 8, forceEngine: false }, onEvent);
+  await startSelectedRetry(
+    { projectId: "game-1", reportArtifactId: "artifact-7", itemIds: ["2", "9"] },
+    onEvent,
+  );
   await startNoTokens({ scanJsonl: "scan.jsonl", outputDir: "out", engineName: "renpy" }, onEvent);
   await startLowCost({ scanJsonl: "scan.jsonl", outputDir: "out", chunkSize: 8, threshold: 5 }, onEvent);
   await cancelJob("job-11");
@@ -87,11 +91,12 @@ test("exposes one typed call for every remaining approved command", async () => 
   await confirmRestore({ confirmationToken: "confirm-2", summaryHash: "hash-2" });
   await restoreBackup("restore-1", onEvent);
   await latestManifestArtifact();
+  await previewArtifact("artifact-2");
   await openArtifact("artifact-1");
   await importTm({ source: "memory.jsonl" });
 
   expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
-    "start_retry",
+    "start_selected_retry",
     "start_no_tokens",
     "start_low_cost",
     "cancel_job",
@@ -103,12 +108,26 @@ test("exposes one typed call for every remaining approved command", async () => 
     "confirm_restore",
     "restore_backup",
     "latest_manifest_artifact",
+    "preview_artifact",
     "open_artifact",
     "import_tm",
   ]);
   expect(invokeMock.mock.calls[3]?.[1]).toEqual({ jobId: "job-11" });
+  expect(invokeMock.mock.calls[0]?.[1]).toEqual({
+    request: {
+      projectId: "game-1",
+      reportArtifactId: "artifact-7",
+      itemIds: ["2", "9"],
+    },
+    channel: expect.any(Channel),
+  });
+  expect(JSON.stringify(invokeMock.mock.calls[0]?.[1])).not.toMatch(
+    /scanJsonl|outputDir|iApproveWriteGameFiles/i,
+  );
   expect(invokeMock.mock.calls[6]?.[1]).toEqual({ request: { confirmationToken: "confirm-1", summaryHash: "hash-1" } });
   expect(invokeMock.mock.calls[11]?.[1]).toBeUndefined();
+  expect(invokeMock.mock.calls[12]?.[1]).toEqual({ artifactId: "artifact-2" });
+  expect(invokeMock.mock.calls[13]?.[1]).toEqual({ artifactId: "artifact-1" });
   for (const index of [0, 1, 2, 7, 10]) {
     expect(invokeMock.mock.calls[index]?.[1]).toEqual(expect.objectContaining({ channel: expect.any(Channel) }));
   }

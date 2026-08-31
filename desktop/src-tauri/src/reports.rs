@@ -17,7 +17,6 @@ use thiserror::Error;
 
 pub const MAX_REVIEW_PAGE_SIZE: u16 = 100;
 const REVIEW_REPORT_NAME: &str = "translation_report.csv";
-const REVIEW_SCAN_NAME: &str = "scan.jsonl";
 const MAX_ARTIFACT_PREVIEW_BYTES: usize = 8 * 1024;
 const ALLOWED_STATUSES: &[&str] = &["tm_hit", "llm", "needs_review", "failed", "pending", "skip"];
 static TM_IMPORT_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
@@ -111,6 +110,7 @@ pub struct ApplyAuthorization {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArtifactKind {
+    ScanJsonl,
     ReviewCsv,
     Manifest,
     Report,
@@ -121,7 +121,7 @@ struct RegisteredArtifact {
     canonical_path: PathBuf,
     canonical_project: PathBuf,
     sha256: String,
-    _kind: ArtifactKind,
+    kind: ArtifactKind,
 }
 
 #[derive(Debug, Default)]
@@ -169,11 +169,14 @@ pub enum ReportError {
     RetryReportProjectMismatch,
     #[error("project scan JSONL is missing")]
     MissingProjectScan,
+    #[error("retry report has no registered scan/output association")]
+    MissingRetryAssociation,
 }
 
 #[derive(Debug, Default)]
 pub struct ReportState {
     artifacts: ArtifactRegistry,
+    retry_associations: BTreeMap<String, RetryAssociation>,
     confirmations: ConfirmationStore,
     pending_apply: BTreeMap<String, PendingApply>,
     approved_apply: BTreeMap<String, ApprovedApply>,
@@ -184,9 +187,17 @@ pub struct ReportState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedRetrySelection {
+    pub project_dir: PathBuf,
     pub scan_jsonl: PathBuf,
     pub output_dir: PathBuf,
     pub item_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+struct RetryAssociation {
+    canonical_project: PathBuf,
+    scan_artifact_id: String,
+    canonical_output_dir: PathBuf,
 }
 
 #[derive(Debug)]
@@ -234,7 +245,7 @@ impl ReportState {
     ) -> Result<ReviewPage, ReportError> {
         let mut page = load_review(projects_dir, request.clone())?;
         let (project_dir, report) = review_report_path(projects_dir, &request.project_id)?;
-        page.report_artifact_id = Some(self.artifacts.register(
+        page.report_artifact_id = Some(self.artifacts.register_or_reuse(
             &project_dir,
             &report,
             ArtifactKind::ReviewCsv,
@@ -263,6 +274,76 @@ impl ReportState {
         })
     }
 
+    pub fn register_retry_association(
+        &mut self,
+        projects_dir: &Path,
+        scan_jsonl: &Path,
+        output_dir: &Path,
+        report: &Path,
+    ) -> Result<String, ReportError> {
+        let canonical_projects = projects_dir
+            .canonicalize()
+            .map_err(|_| ReportError::UnknownProject)?;
+        let canonical_scan = scan_jsonl
+            .canonicalize()
+            .map_err(|_| ReportError::MissingProjectScan)?;
+        let canonical_output = output_dir
+            .canonicalize()
+            .map_err(|_| ReportError::RetryReportProjectMismatch)?;
+        let canonical_report = report
+            .canonicalize()
+            .map_err(|_| ReportError::MissingReviewReport)?;
+        if !canonical_scan.is_file()
+            || canonical_scan
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map(|extension| extension.eq_ignore_ascii_case("jsonl"))
+                != Some(true)
+            || !canonical_output.is_dir()
+            || !canonical_report.is_file()
+            || canonical_report != canonical_output.join(REVIEW_REPORT_NAME)
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        let project_component = canonical_report
+            .strip_prefix(&canonical_projects)
+            .ok()
+            .and_then(|relative| relative.components().next())
+            .filter(|component| matches!(component, Component::Normal(_)))
+            .ok_or(ReportError::RetryReportProjectMismatch)?;
+        let canonical_project = canonical_projects
+            .join(project_component.as_os_str())
+            .canonicalize()
+            .map_err(|_| ReportError::UnknownProject)?;
+        if !canonical_project.is_dir()
+            || !canonical_project.starts_with(&canonical_projects)
+            || !canonical_scan.starts_with(&canonical_project)
+            || !canonical_output.starts_with(&canonical_project)
+            || !canonical_report.starts_with(&canonical_project)
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        let scan_artifact_id = self.artifacts.register_or_reuse(
+            &canonical_project,
+            &canonical_scan,
+            ArtifactKind::ScanJsonl,
+        )?;
+        let report_artifact_id = self.artifacts.register_or_reuse(
+            &canonical_project,
+            &canonical_report,
+            ArtifactKind::ReviewCsv,
+        )?;
+        self.retry_associations.insert(
+            report_artifact_id.clone(),
+            RetryAssociation {
+                canonical_project,
+                scan_artifact_id,
+                canonical_output_dir: canonical_output,
+            },
+        );
+        Ok(report_artifact_id)
+    }
+
     pub fn authorize_retry_selection(
         &self,
         projects_dir: &Path,
@@ -277,12 +358,40 @@ impl ReportState {
             Err(_) => return Err(ReportError::RetryReportProjectMismatch),
         }
         let project_dir = resolve_project(projects_dir, &request.project_id)?;
-        let expected_report = project_dir.join("reports").join(REVIEW_REPORT_NAME);
         let report = self.artifacts.resolve(&request.report_artifact_id)?;
-        if report
-            != expected_report
-                .canonicalize()
-                .map_err(|_| ReportError::MissingReviewReport)?
+        let registered_report = self
+            .artifacts
+            .entries
+            .get(&request.report_artifact_id)
+            .ok_or(ReportError::UnknownArtifact)?;
+        if registered_report.kind != ArtifactKind::ReviewCsv
+            || registered_report.canonical_project != project_dir
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        let association = self
+            .retry_associations
+            .get(&request.report_artifact_id)
+            .ok_or(ReportError::MissingRetryAssociation)?;
+        let output_dir = association
+            .canonical_output_dir
+            .canonicalize()
+            .map_err(|_| ReportError::RetryReportProjectMismatch)?;
+        if association.canonical_project != project_dir
+            || output_dir != association.canonical_output_dir
+            || report != output_dir.join(REVIEW_REPORT_NAME)
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        let scan_jsonl = self.artifacts.resolve(&association.scan_artifact_id)?;
+        let registered_scan = self
+            .artifacts
+            .entries
+            .get(&association.scan_artifact_id)
+            .ok_or(ReportError::UnknownArtifact)?;
+        if registered_scan.kind != ArtifactKind::ScanJsonl
+            || registered_scan.canonical_project != project_dir
+            || !scan_jsonl.starts_with(&project_dir)
         {
             return Err(ReportError::RetryReportProjectMismatch);
         }
@@ -303,16 +412,10 @@ impl ReportState {
         if !blocked.is_empty() {
             return Err(ReportError::RetrySelectionNotAllowed(blocked.join(", ")));
         }
-        let scan_jsonl = project_dir.join(REVIEW_SCAN_NAME);
-        if !scan_jsonl.is_file() {
-            return Err(ReportError::MissingProjectScan);
-        }
         Ok(ResolvedRetrySelection {
+            project_dir,
             scan_jsonl,
-            output_dir: report
-                .parent()
-                .ok_or(ReportError::MissingReviewReport)?
-                .to_path_buf(),
+            output_dir,
             item_ids: selected,
         })
     }
@@ -562,6 +665,44 @@ impl ReviewFilter {
 }
 
 impl ArtifactRegistry {
+    fn register_or_reuse(
+        &mut self,
+        project_dir: &Path,
+        artifact: &Path,
+        kind: ArtifactKind,
+    ) -> Result<String, ReportError> {
+        let canonical_project = project_dir
+            .canonicalize()
+            .map_err(|_| ReportError::UnknownProject)?;
+        let canonical_path = artifact
+            .canonicalize()
+            .map_err(|_| ReportError::UnknownArtifact)?;
+        if !canonical_path.is_file() || !canonical_path.starts_with(&canonical_project) {
+            return Err(ReportError::ArtifactOutsideProject);
+        }
+        let sha256 = file_sha256(&canonical_path)?;
+        if let Some((artifact_id, _)) = self.entries.iter().find(|(_, registered)| {
+            registered.canonical_path == canonical_path
+                && registered.canonical_project == canonical_project
+                && registered.sha256 == sha256
+                && registered.kind == kind
+        }) {
+            return Ok(artifact_id.clone());
+        }
+        let id =
+            secure_id("artifact").map_err(|error| ReportError::Confirmation(error.to_string()))?;
+        self.entries.insert(
+            id.clone(),
+            RegisteredArtifact {
+                canonical_path,
+                canonical_project,
+                sha256,
+                kind,
+            },
+        );
+        Ok(id)
+    }
+
     pub fn register(
         &mut self,
         project_dir: &Path,
@@ -586,7 +727,7 @@ impl ArtifactRegistry {
                 canonical_path,
                 canonical_project,
                 sha256,
-                _kind: kind,
+                kind,
             },
         );
         Ok(id)
@@ -921,7 +1062,10 @@ fn translation_memory_key(value: &Value) -> Option<String> {
     (!source.is_empty() && !target.is_empty()).then(|| format!("{source}\u{0}{target}"))
 }
 
-fn resolve_project(projects_dir: &Path, project_id: &str) -> Result<PathBuf, ReportError> {
+pub(crate) fn resolve_project(
+    projects_dir: &Path,
+    project_id: &str,
+) -> Result<PathBuf, ReportError> {
     let project_component = Path::new(project_id);
     if project_id.trim().is_empty()
         || project_component.components().count() != 1
@@ -1423,7 +1567,7 @@ mod tests {
     }
 
     #[test]
-    fn review_authorizes_only_failed_and_needs_review_retry_item_ids() {
+    fn review_authorizes_only_registered_scan_output_associations() {
         let root = workspace("review-retry-selection");
         let _cleanup = Cleanup(root.clone());
         let projects = root.join("projects");
@@ -1435,8 +1579,13 @@ mod tests {
             "item_id,status,file,line,source,translated,notes\n1,failed,a.txt,1,ola,,\n2,needs_review,b.txt,2,mundo,,\n3,llm,c.txt,3,tchau,bye,\n",
         )
         .expect("write report");
-        fs::write(project.join("scan.jsonl"), "{}\n").expect("write scan");
+        let scan = project.join("scans").join("run-7.jsonl");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan dir");
+        fs::write(&scan, "{}\n").expect("write scan");
         let mut state = ReportState::default();
+        let associated_report_artifact_id = state
+            .register_retry_association(&projects, &scan, report.parent().expect("output"), &report)
+            .expect("register retry association");
         let page = state
             .load_review(
                 &projects,
@@ -1451,6 +1600,7 @@ mod tests {
             )
             .expect("load review");
         let report_artifact_id = page.report_artifact_id.expect("report artifact id");
+        assert_eq!(report_artifact_id, associated_report_artifact_id);
 
         let selection = state
             .authorize_retry_selection(
@@ -1471,10 +1621,11 @@ mod tests {
         );
         assert_eq!(
             selection.scan_jsonl,
-            project
-                .join("scan.jsonl")
-                .canonicalize()
-                .expect("canonical scan")
+            scan.canonicalize().expect("canonical scan")
+        );
+        assert_eq!(
+            selection.project_dir,
+            project.canonicalize().expect("canonical project")
         );
         assert_eq!(selection.item_ids, vec!["2", "1"]);
 
@@ -1505,11 +1656,109 @@ mod tests {
                 &projects,
                 crate::contracts::RetrySelectionRequest {
                     project_id: "game-1".into(),
-                    report_artifact_id,
+                    report_artifact_id: report_artifact_id.clone(),
                     item_ids: vec!["3".into()],
                 },
             ),
             Err(ReportError::RetrySelectionNotAllowed(_))
+        ));
+
+        fs::write(&scan, "{\"changed\":true}\n").expect("alter registered scan");
+        assert!(matches!(
+            state.authorize_retry_selection(
+                &projects,
+                crate::contracts::RetrySelectionRequest {
+                    project_id: "game-1".into(),
+                    report_artifact_id,
+                    item_ids: vec!["1".into()],
+                },
+            ),
+            Err(ReportError::ArtifactChanged)
+        ));
+
+        fs::write(&scan, "{}\n").expect("restore scan fixture");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,a.txt,1,alterado,,\n",
+        )
+        .expect("alter registered report");
+        let changed_page = state
+            .load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::ItemId,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 10,
+                },
+            )
+            .expect("load changed report for review");
+        assert!(matches!(
+            state.authorize_retry_selection(
+                &projects,
+                crate::contracts::RetrySelectionRequest {
+                    project_id: "game-1".into(),
+                    report_artifact_id: changed_page
+                        .report_artifact_id
+                        .expect("changed report artifact id"),
+                    item_ids: vec!["1".into()],
+                },
+            ),
+            Err(ReportError::MissingRetryAssociation)
+        ));
+    }
+
+    #[test]
+    fn retry_rejects_unregistered_or_mismatched_scan_output_associations() {
+        let root = workspace("review-retry-association-rejections");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let output = project.join("reports");
+        let report = output.join(REVIEW_REPORT_NAME);
+        let scan = project.join("scans").join("actual.jsonl");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan dir");
+        fs::create_dir_all(&output).expect("create output dir");
+        fs::write(&scan, "{}\n").expect("write scan");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,a.txt,1,ola,,\n",
+        )
+        .expect("write report");
+
+        let mut state = ReportState::default();
+        let page = state
+            .load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::ItemId,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 10,
+                },
+            )
+            .expect("load review");
+        assert!(matches!(
+            state.authorize_retry_selection(
+                &projects,
+                crate::contracts::RetrySelectionRequest {
+                    project_id: "game-1".into(),
+                    report_artifact_id: page.report_artifact_id.expect("report artifact id"),
+                    item_ids: vec!["1".into()],
+                },
+            ),
+            Err(ReportError::MissingRetryAssociation)
+        ));
+
+        let other_output = project.join("other-output");
+        fs::create_dir_all(&other_output).expect("create mismatched output");
+        assert!(matches!(
+            state.register_retry_association(&projects, &scan, &other_output, &report),
+            Err(ReportError::RetryReportProjectMismatch)
         ));
     }
 

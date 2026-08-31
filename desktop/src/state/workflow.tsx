@@ -50,6 +50,11 @@ export interface WorkflowArtifact {
   path: string;
 }
 
+export interface WorkflowReview {
+  projectId: string;
+  reportArtifactId: string;
+}
+
 export interface WorkflowState {
   activeStage: WorkflowStage;
   status: WorkflowStatus;
@@ -60,6 +65,7 @@ export interface WorkflowState {
   error?: WorkflowError;
   logs: WorkflowLogEntry[];
   artifacts: WorkflowArtifact[];
+  review?: WorkflowReview;
 }
 
 export type WorkflowAction =
@@ -67,6 +73,7 @@ export type WorkflowAction =
   | { type: "formConfigured"; prepare: PrepareFormState; translate: TranslationFormState }
   | { type: "translationConfigured"; payload: TranslationFormState }
   | { type: "scanCompleted"; scanJsonl: string }
+  | { type: "reviewLoaded"; projectId: string; reportArtifactId: string }
   | { type: "stageSelected"; stage: WorkflowStage }
   | { type: "jobStarted"; jobId: string; operation: Operation }
   | { type: "jobProgressed"; jobId: string; completed: number; total: number }
@@ -137,6 +144,14 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
         activeStage: "translate",
         status: "ready",
         translate: { ...state.translate, scanJsonl: action.scanJsonl },
+      };
+    case "reviewLoaded":
+      return {
+        ...state,
+        review: {
+          projectId: action.projectId,
+          reportArtifactId: action.reportArtifactId,
+        },
       };
     case "stageSelected":
       return canSelectStage(state, action.stage)

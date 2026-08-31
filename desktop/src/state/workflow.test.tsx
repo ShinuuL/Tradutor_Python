@@ -211,3 +211,23 @@ test("keeps logs and artifacts from the active job and ignores a duplicate start
   expect(withArtifact.logs).toEqual([{ level: "info", message: "Scanning scripts" }]);
   expect(withArtifact.artifacts).toEqual([{ kind: "scan", path: "C:/Reports/example/scan.jsonl" }]);
 });
+
+test("retains only managed review identifiers while a selected retry job starts", () => {
+  const reviewReady = workflowReducer(initialWorkflowState, {
+    type: "reviewLoaded",
+    projectId: "game-1",
+    reportArtifactId: "artifact-7",
+  });
+
+  const retrying = workflowReducer(reviewReady, {
+    type: "jobStarted",
+    jobId: "job-retry",
+    operation: "retry",
+  });
+
+  expect(retrying.review).toEqual({
+    projectId: "game-1",
+    reportArtifactId: "artifact-7",
+  });
+  expect(JSON.stringify(retrying.review)).not.toMatch(/path|scanJsonl|outputDir/i);
+});

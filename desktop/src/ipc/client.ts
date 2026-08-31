@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   ApplyAuthorization,
   AdapterDetection,
+  ArtifactPreview,
   ApplyRequest,
   ApplySummary,
   CancelResult,
@@ -13,7 +14,7 @@ import type {
   NoTokensRequest,
   PrepareRestoreRequest,
   RestoreSummary,
-  RetryRequest,
+  RetrySelectionRequest,
   ReviewPage,
   ReviewRequest,
   ScanRequest,
@@ -49,8 +50,8 @@ export async function startTranslation(request: TranslationRequest, onEvent: Job
   return invoke<string>("start_translation", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
-export async function startRetry(request: RetryRequest, onEvent: JobEventHandler): Promise<string> {
-  return invoke<string>("start_retry", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
+export async function startSelectedRetry(request: RetrySelectionRequest, onEvent: JobEventHandler): Promise<string> {
+  return invoke<string>("start_selected_retry", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
 export async function startNoTokens(request: NoTokensRequest, onEvent: JobEventHandler): Promise<string> {
@@ -99,6 +100,10 @@ export async function restoreBackup(authorizationToken: string, onEvent: JobEven
 
 export async function latestManifestArtifact(): Promise<string> {
   return invoke<string>("latest_manifest_artifact").catch((error) => { throw appError(error); });
+}
+
+export async function previewArtifact(artifactId: string): Promise<ArtifactPreview> {
+  return invoke<ArtifactPreview>("preview_artifact", { artifactId }).catch((error) => { throw appError(error); });
 }
 
 export async function openArtifact(artifactId: string): Promise<void> {

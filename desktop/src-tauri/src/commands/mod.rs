@@ -16,8 +16,8 @@ use crate::jobs::supervisor::{
 };
 use crate::paths::AppPaths;
 use crate::reports::{
-    import_translation_memory, ApplyAuthorization, ArtifactPreview, ReportError, ReportState,
-    RestoreSummary, ReviewPage, ReviewRequest,
+    import_translation_memory, resolve_project, ApplyAuthorization, ArtifactPreview, ReportError,
+    ReportState, RestoreSummary, ReviewPage, ReviewRequest,
 };
 use std::path::Path;
 use std::sync::Mutex;
@@ -150,22 +150,42 @@ pub fn start_selected_retry_in_project<S: JobEventSink>(
     request: RetrySelectionRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
-    let resolved = reports
-        .lock()
-        .map_err(|_| CommandError::Report(ReportError::UnknownProject))?
-        .authorize_retry_selection(projects_dir, request)?;
-    let request = RetryRequest {
-        scan_jsonl: resolved.scan_jsonl,
-        output_dir: resolved.output_dir,
-        item_ids: resolved.item_ids,
-        chunk_size: DEFAULT_RETRY_CHUNK_SIZE,
-        force_engine: false,
-        game_tm: None,
-        global_tm: None,
-        engine_url: None,
-        engine_model: None,
-    };
-    start_retry_in_project(supervisor, projects_dir, request, sink)
+    request.validate()?;
+    let project_dir = resolve_project(projects_dir, &request.project_id)?;
+    let artifacts = ArtifactValidator::from_project_root(&project_dir)?;
+    supervisor
+        .start_after_preflight(Operation::Retry, artifacts, sink, || {
+            let resolved = reports
+                .lock()
+                .map_err(|_| SupervisorError::Preflight("report state is unavailable".into()))?
+                .authorize_retry_selection(projects_dir, request)
+                .map_err(|error| SupervisorError::Preflight(error.to_string()))?;
+            if resolved.project_dir != project_dir {
+                return Err(SupervisorError::Preflight(
+                    "retry project association changed".into(),
+                ));
+            }
+            let retry = RetryRequest {
+                scan_jsonl: resolved.scan_jsonl,
+                output_dir: resolved.output_dir,
+                item_ids: resolved.item_ids,
+                chunk_size: DEFAULT_RETRY_CHUNK_SIZE,
+                force_engine: false,
+                game_tm: None,
+                global_tm: None,
+                engine_url: None,
+                engine_model: None,
+            };
+            validate_translation_inputs(
+                &resolved.project_dir,
+                &retry.scan_jsonl,
+                &retry.output_dir,
+                retry.chunk_size,
+            )
+            .map_err(|error| SupervisorError::Preflight(error.to_string()))?;
+            Ok(build_retry_args(&retry))
+        })
+        .map_err(CommandError::from)
 }
 
 pub fn start_no_tokens_in_project<S: JobEventSink>(
@@ -275,7 +295,14 @@ pub fn start_translation(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    start_translation_for_project(supervisor.inner(), &paths.projects_dir, request, channel)
+    let sink = TranslationArtifactSink {
+        app_handle,
+        channel,
+        projects_dir: paths.projects_dir.clone(),
+        scan_jsonl: request.scan_jsonl.clone(),
+        output_dir: request.output_dir.clone(),
+    };
+    start_translation_for_project(supervisor.inner(), &paths.projects_dir, request, sink)
         .map_err(|error| error.to_string())
 }
 
@@ -509,6 +536,43 @@ struct ApplyingSink {
     projects_dir: std::path::PathBuf,
 }
 
+#[derive(Clone)]
+struct TranslationArtifactSink {
+    app_handle: tauri::AppHandle,
+    channel: tauri::ipc::Channel<JobEvent>,
+    projects_dir: std::path::PathBuf,
+    scan_jsonl: std::path::PathBuf,
+    output_dir: std::path::PathBuf,
+}
+
+impl JobEventSink for TranslationArtifactSink {
+    fn send(&self, event: JobEvent) {
+        if let JobEvent::Artifact { job_id, kind, path } = &event {
+            if kind == "translationCsv" {
+                let reports = self.app_handle.state::<Mutex<ReportState>>();
+                let registered = reports.lock().ok().and_then(|mut reports| {
+                    reports
+                        .register_retry_association(
+                            &self.projects_dir,
+                            &self.scan_jsonl,
+                            &self.output_dir,
+                            path,
+                        )
+                        .ok()
+                });
+                if registered.is_none() {
+                    let _ = self.channel.send(JobEvent::Log {
+                        job_id: job_id.clone(),
+                        message: "O relatório foi produzido, mas sua associação segura para retry não pôde ser registrada.".into(),
+                        level: crate::contracts::LogLevel::Warning,
+                    });
+                }
+            }
+        }
+        let _ = self.channel.send(event);
+    }
+}
+
 impl JobEventSink for ApplyingSink {
     fn send(&self, event: JobEvent) {
         if let JobEvent::Artifact { kind, path, .. } = &event {
@@ -543,14 +607,16 @@ fn validate_translation_inputs(
 mod tests {
     use super::{
         detect_adapter_from_sidecar, start_confirmed_apply, start_low_cost_in_project,
-        start_no_tokens_in_project, start_retry_in_project, start_translation_for_project,
-        AdapterDetectionSidecarOutput, CommandError,
+        start_no_tokens_in_project, start_retry_in_project, start_selected_retry_in_project,
+        start_translation_for_project, AdapterDetectionSidecarOutput, CommandError,
     };
     use crate::commands::args::{
         ApplyRequest, LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
     };
     use crate::contracts::{ContractError, Operation, TranslationRequest};
-    use crate::jobs::runner::{JobRunner, RunnerError, SpawnedJob};
+    use crate::jobs::runner::{
+        JobControl, JobRunner, RunnerError, RunnerEvent, RunningJob, SpawnedJob,
+    };
     use crate::jobs::supervisor::{JobSupervisor, SupervisorError};
     use crate::reports::ReportState;
     use std::fs;
@@ -741,6 +807,179 @@ mod tests {
         assert_eq!(starts.load(Ordering::SeqCst), 0);
     }
 
+    #[test]
+    fn selected_retry_resolves_registered_artifacts_into_supervisor_arguments_and_project_scope() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-10-tests")
+            .join(format!("selected-retry-integration-{}", std::process::id()));
+        let _cleanup = TestWorkspaceCleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let scan = project.join("scans").join("run-42.jsonl");
+        let output = project.join("reports");
+        let report = output.join("translation_report.csv");
+        let other_project_report = projects
+            .join("game-2")
+            .join("reports")
+            .join("translation_report.csv");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scans");
+        fs::create_dir_all(&output).expect("create output");
+        fs::create_dir_all(other_project_report.parent().expect("other report parent"))
+            .expect("create other project");
+        fs::write(&scan, "{}\n").expect("write scan");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n2,needs_review,a.txt,2,ola,,\n9,failed,b.txt,9,mundo,,\n",
+        )
+        .expect("write report");
+        fs::write(&other_project_report, "outside").expect("write other report");
+
+        let mut state = ReportState::default();
+        state
+            .register_retry_association(&projects, &scan, &output, &report)
+            .expect("register association");
+        let page = state
+            .load_review(
+                &projects,
+                crate::reports::ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: crate::reports::ReviewSort::ItemId,
+                    sort_direction: crate::reports::SortDirection::Ascending,
+                    page: 0,
+                    page_size: 25,
+                },
+            )
+            .expect("load review");
+        let request = crate::contracts::RetrySelectionRequest {
+            project_id: "game-1".into(),
+            report_artifact_id: page.report_artifact_id.expect("report artifact id"),
+            item_ids: vec!["2".into(), "9".into()],
+        };
+        assert_eq!(
+            serde_json::to_value(&request).expect("serialize request"),
+            serde_json::json!({
+                "projectId": "game-1",
+                "reportArtifactId": request.report_artifact_id,
+                "itemIds": ["2", "9"]
+            })
+        );
+
+        let runner = CapturingRunner::new(vec![
+            artifact_event("translationCsv", &other_project_report),
+            artifact_event("translationReport", &report),
+            RunnerEvent::Exited(0),
+        ]);
+        let captured = runner.command.clone();
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+        let reports = Mutex::new(state);
+        let (sender, receiver) = mpsc::channel();
+
+        start_selected_retry_in_project(&supervisor, &projects, &reports, request, sender)
+            .expect("start selected retry");
+
+        let command = captured
+            .lock()
+            .expect("capture lock")
+            .clone()
+            .expect("captured command");
+        assert_eq!(
+            command.args,
+            vec![
+                "retry".into(),
+                "--scan".into(),
+                scan.canonicalize()
+                    .expect("canonical scan")
+                    .into_os_string(),
+                "--out-dir".into(),
+                output
+                    .canonicalize()
+                    .expect("canonical output")
+                    .into_os_string(),
+                "--item-ids".into(),
+                "2,9".into(),
+                "--chunk-size".into(),
+                "10".into(),
+                "--events-jsonl".into(),
+            ]
+        );
+        let events = collect_until_finished(&receiver);
+        assert!(events.iter().any(|event| matches!(
+            event,
+            crate::contracts::JobEvent::Log { message, .. }
+                if message.contains("ignored invalid worker artifact")
+        )));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            crate::contracts::JobEvent::Finished {
+                outcome: crate::contracts::JobOutcome::Failed,
+                ..
+            }
+        )));
+    }
+
+    #[test]
+    fn selected_retry_rechecks_registered_scan_before_supervisor_spawn() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-10-tests")
+            .join(format!("selected-retry-preflight-{}", std::process::id()));
+        let _cleanup = TestWorkspaceCleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let scan = project.join("scans").join("run.jsonl");
+        let output = project.join("reports");
+        let report = output.join("translation_report.csv");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scans");
+        fs::create_dir_all(&output).expect("create output");
+        fs::write(&scan, "{}\n").expect("write scan");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,a.txt,1,ola,,\n",
+        )
+        .expect("write report");
+        let mut state = ReportState::default();
+        state
+            .register_retry_association(&projects, &scan, &output, &report)
+            .expect("register association");
+        let page = state
+            .load_review(
+                &projects,
+                crate::reports::ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: crate::reports::ReviewSort::ItemId,
+                    sort_direction: crate::reports::SortDirection::Ascending,
+                    page: 0,
+                    page_size: 25,
+                },
+            )
+            .expect("load review");
+        fs::write(&scan, "{\"changed\":true}\n").expect("alter scan");
+        let runner = CountingRunner::default();
+        let starts = runner.starts.clone();
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+        let reports = Mutex::new(state);
+        let (sender, _receiver) = mpsc::channel();
+
+        let result = start_selected_retry_in_project(
+            &supervisor,
+            &projects,
+            &reports,
+            crate::contracts::RetrySelectionRequest {
+                project_id: "game-1".into(),
+                report_artifact_id: page.report_artifact_id.expect("report artifact id"),
+                item_ids: vec!["1".into()],
+            },
+            sender,
+        );
+
+        assert!(matches!(
+            result,
+            Err(CommandError::Job(SupervisorError::Preflight(_)))
+        ));
+        assert_eq!(starts.load(Ordering::SeqCst), 0);
+    }
+
     #[derive(Clone, Default)]
     struct CountingRunner {
         starts: Arc<AtomicUsize>,
@@ -751,6 +990,77 @@ mod tests {
             self.starts.fetch_add(1, Ordering::SeqCst);
             Err(RunnerError::Spawn("must not run".into()))
         }
+    }
+
+    #[derive(Clone)]
+    struct CapturingRunner {
+        command: Arc<Mutex<Option<SidecarCommand>>>,
+        events: Arc<Mutex<Vec<RunnerEvent>>>,
+    }
+
+    impl CapturingRunner {
+        fn new(events: Vec<RunnerEvent>) -> Self {
+            Self {
+                command: Arc::new(Mutex::new(None)),
+                events: Arc::new(Mutex::new(events)),
+            }
+        }
+    }
+
+    impl JobRunner for CapturingRunner {
+        fn spawn(&self, command: SidecarCommand) -> Result<SpawnedJob, RunnerError> {
+            *self.command.lock().expect("command lock") = Some(command);
+            Ok(SpawnedJob::new(
+                Box::new(CapturedJob {
+                    events: self.events.lock().expect("events lock").drain(..).collect(),
+                }),
+                Arc::new(NoopControl),
+            ))
+        }
+    }
+
+    struct CapturedJob {
+        events: std::collections::VecDeque<RunnerEvent>,
+    }
+
+    impl RunningJob for CapturedJob {
+        fn next_event(&mut self) -> Option<RunnerEvent> {
+            self.events.pop_front()
+        }
+    }
+
+    struct NoopControl;
+
+    impl JobControl for NoopControl {
+        fn cancel(&self) -> Result<bool, RunnerError> {
+            Ok(true)
+        }
+    }
+
+    fn artifact_event(kind: &str, path: &std::path::Path) -> RunnerEvent {
+        RunnerEvent::Stdout(
+            serde_json::json!({
+                "schemaVersion": 1,
+                "event": "artifact",
+                "kind": kind,
+                "path": path,
+            })
+            .to_string(),
+        )
+    }
+
+    fn collect_until_finished(
+        receiver: &mpsc::Receiver<crate::contracts::JobEvent>,
+    ) -> Vec<crate::contracts::JobEvent> {
+        let mut events = Vec::new();
+        while let Ok(event) = receiver.recv_timeout(std::time::Duration::from_secs(1)) {
+            let finished = matches!(event, crate::contracts::JobEvent::Finished { .. });
+            events.push(event);
+            if finished {
+                break;
+            }
+        }
+        events
     }
 
     fn confirmed_apply_fixture(label: &str) -> (PathBuf, PathBuf, ReportState, String) {
