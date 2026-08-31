@@ -1,4 +1,47 @@
-import { initialWorkflowState, workflowReducer } from "./workflow";
+import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  initialWorkflowState,
+  useWorkflow,
+  WorkflowProvider,
+  workflowReducer,
+} from "./workflow";
+
+function WorkflowConsumer() {
+  const { state, dispatch } = useWorkflow();
+
+  return (
+    <>
+      <output aria-label="Estado do fluxo">{state.status}</output>
+      <button
+        type="button"
+        onClick={() => dispatch({
+          type: "prepareConfigured",
+          payload: {
+            roots: ["C:/Games/example"],
+            outputBase: "C:/Reports/example",
+            maxFileMb: 64,
+          },
+        })}
+      >
+        Configurar preparo
+      </button>
+    </>
+  );
+}
+
+test("shares workflow state and dispatch with descendants", () => {
+  render(
+    <WorkflowProvider>
+      <WorkflowConsumer />
+    </WorkflowProvider>,
+  );
+
+  expect(screen.getByRole("status", { name: "Estado do fluxo" })).toHaveTextContent("blocked");
+
+  fireEvent.click(screen.getByRole("button", { name: "Configurar preparo" }));
+
+  expect(screen.getByRole("status", { name: "Estado do fluxo" })).toHaveTextContent("ready");
+});
 
 test("keeps prepared fields when returning from translation to preparation", () => {
   const prepared = workflowReducer(initialWorkflowState, {

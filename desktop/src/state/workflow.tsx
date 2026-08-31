@@ -1,3 +1,11 @@
+/* eslint-disable react-refresh/only-export-components -- state API is intentionally colocated */
+import {
+  createContext,
+  useContext,
+  useReducer,
+  type Dispatch,
+  type ReactNode,
+} from "react";
 import type { JobOutcome, Operation, ScanRequest } from "../domain/contracts";
 
 export type WorkflowStage = "prepare" | "translate" | "review" | "apply";
@@ -40,6 +48,31 @@ export const initialWorkflowState: WorkflowState = {
   prepare: { roots: [], outputBase: "", maxFileMb: 64 },
   translate: {},
 };
+
+interface WorkflowContextValue {
+  state: WorkflowState;
+  dispatch: Dispatch<WorkflowAction>;
+}
+
+const WorkflowContext = createContext<WorkflowContextValue | undefined>(undefined);
+
+export function WorkflowProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(workflowReducer, initialWorkflowState);
+
+  return (
+    <WorkflowContext.Provider value={{ state, dispatch }}>
+      {children}
+    </WorkflowContext.Provider>
+  );
+}
+
+export function useWorkflow(): WorkflowContextValue {
+  const context = useContext(WorkflowContext);
+  if (!context) {
+    throw new Error("useWorkflow must be used within WorkflowProvider");
+  }
+  return context;
+}
 
 export function workflowReducer(state: WorkflowState, action: WorkflowAction): WorkflowState {
   switch (action.type) {
