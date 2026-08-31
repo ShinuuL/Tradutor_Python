@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-28-tauri-react-python-sidecars-design.md`
 
-## Acompanhamento de execução — atualizado em 2026-08-28
+## Acompanhamento de execução — atualizado em 2026-08-31
 
 | Task | Estado | Evidência / próximo passo |
 |---|---|---|
@@ -20,8 +20,17 @@
 | 4. Contratos Rust/paths/parser | Concluída e revisada | `19c7bf9`; 14 testes e Clippy estrito aprovados. |
 | 5. Builders e supervisor | Concluída e revisada | `39e700e`; sidecars sem shell, `jobId`, artefatos validados, streaming e cancelamento seguro. |
 | 6. Relatórios e confirmação | Concluída e revisada | `5bb7de3`; manifesto SHA-256 selado, revalidação pré-spawn e executor aplica apenas bytes verificados. |
-| 6A. Endurecimento da Fase 7 | Adicionada | Integrar adapters/TranslationDB/validadores ao pipeline antes de declarar a Fase 7 entregue. |
-| 6–12 | Pendentes | Executar sequencialmente com revisão por tarefa. |
+| 6A. Endurecimento da Fase 7 | Especificada, não implementada | `9c30222`; integrar adapters/TranslationDB/validadores ao pipeline antes de declarar a Fase 7 entregue. |
+| 7. Estado React e IPC | Concluída e validada | `52b96b2`, `b7dc74b`; contratos tipados, reducer, contexto e hook; 11 testes, build e lint aprovados. |
+| 8–12 | Especificadas, pendentes | Specs independentes de 2026-08-31; executar sequencialmente com revisão por tarefa. |
+
+### Especificacoes independentes para as Tasks 8–12
+
+- `docs/superpowers/specs/2026-08-31-task-8-fluent-night-shell-design.md`
+- `docs/superpowers/specs/2026-08-31-task-9-prepare-translate-design.md`
+- `docs/superpowers/specs/2026-08-31-task-10-review-apply-design.md`
+- `docs/superpowers/specs/2026-08-31-task-11-integration-persistence-design.md`
+- `docs/superpowers/specs/2026-08-31-task-12-windows-nsis-release-design.md`
 
 ### Critérios obrigatórios de entrega do roadmap
 
