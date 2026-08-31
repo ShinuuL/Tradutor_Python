@@ -158,6 +158,32 @@ struct PendingApply {
 #[derive(Debug)]
 struct ApprovedApply {
     confirmed: ConfirmedApply,
+    snapshot_dir: PathBuf,
+    manifest_path: PathBuf,
+    manifest_sha256: String,
+    expected_files: BTreeMap<PathBuf, String>,
+}
+
+#[derive(Debug)]
+struct FrozenApplySnapshot {
+    snapshot_dir: PathBuf,
+    manifest_path: PathBuf,
+    manifest_sha256: String,
+    expected_files: BTreeMap<PathBuf, String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotManifest {
+    schema_version: u8,
+    files: Vec<SnapshotManifestFile>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotManifestFile {
+    relative_path: String,
+    sha256: String,
 }
 
 impl ReportState {
@@ -245,9 +271,9 @@ impl ReportState {
             let _ = self.confirmations.consume(confirmation_token, &summary);
             return Err(ConfirmationError::Expired);
         }
-        let _ = self.confirmations.consume(confirmation_token, &summary)?;
+        self.confirmations.consume(confirmation_token, &summary)?;
         let authorization_token = secure_id("apply")?;
-        let snapshot_dir = freeze_apply_snapshot(
+        let snapshot = freeze_apply_snapshot(
             &pending.projects_dir,
             &authorization_token,
             &summary,
@@ -256,10 +282,18 @@ impl ReportState {
         self.approved_apply.insert(
             authorization_token.clone(),
             ApprovedApply {
-                confirmed: ConfirmedApply::from_confirmation(ApplyRequest {
-                    translated_dir: snapshot_dir,
-                    game_root: summary.game_root,
-                }),
+                confirmed: ConfirmedApply::from_sealed_snapshot(
+                    ApplyRequest {
+                        translated_dir: snapshot.snapshot_dir.clone(),
+                        game_root: summary.game_root,
+                    },
+                    snapshot.manifest_path.clone(),
+                    snapshot.manifest_sha256.clone(),
+                ),
+                snapshot_dir: snapshot.snapshot_dir,
+                manifest_path: snapshot.manifest_path,
+                manifest_sha256: snapshot.manifest_sha256,
+                expected_files: snapshot.expected_files,
             },
         );
         Ok(ApplyAuthorization {
@@ -275,6 +309,7 @@ impl ReportState {
             .approved_apply
             .remove(authorization_token)
             .ok_or(ConfirmationError::UnknownToken)?;
+        validate_frozen_snapshot(&approved)?;
         Ok(approved.confirmed)
     }
 
@@ -811,14 +846,24 @@ fn freeze_apply_snapshot(
     authorization_token: &str,
     summary: &ApplySummary,
     registry: &ArtifactRegistry,
-) -> Result<PathBuf, ConfirmationError> {
-    let snapshot_dir = projects_dir
-        .join(".apply-snapshots")
-        .join(authorization_token);
-    if fs::create_dir_all(&snapshot_dir).is_err() {
+) -> Result<FrozenApplySnapshot, ConfirmationError> {
+    let snapshots_dir = projects_dir.join(".apply-snapshots");
+    if fs::create_dir_all(&snapshots_dir).is_err() {
         return Err(ConfirmationError::SnapshotFailed);
     }
+    let snapshot_dir = snapshots_dir.join(authorization_token);
+    if fs::create_dir(&snapshot_dir).is_err() {
+        return Err(ConfirmationError::SnapshotFailed);
+    }
+    let mut expected_files = BTreeMap::new();
     for artifact in &summary.affected_files {
+        validate_snapshot_relative_path(&artifact.relative_path)?;
+        if expected_files
+            .insert(artifact.relative_path.clone(), artifact.sha256.clone())
+            .is_some()
+        {
+            return Err(ConfirmationError::SnapshotFailed);
+        }
         let source = registry
             .resolve(&artifact.artifact_id)
             .map_err(|_| ConfirmationError::Expired)?;
@@ -839,7 +884,113 @@ fn freeze_apply_snapshot(
         fs::set_permissions(&destination, permissions)
             .map_err(|_| ConfirmationError::SnapshotFailed)?;
     }
-    Ok(snapshot_dir)
+    let manifest = SnapshotManifest {
+        schema_version: 1,
+        files: expected_files
+            .iter()
+            .map(|(relative_path, sha256)| SnapshotManifestFile {
+                relative_path: relative_path.to_string_lossy().replace('\\', "/"),
+                sha256: sha256.clone(),
+            })
+            .collect(),
+    };
+    let manifest_bytes =
+        serde_json::to_vec(&manifest).map_err(|_| ConfirmationError::SnapshotFailed)?;
+    let manifest_path = snapshots_dir.join(format!("{authorization_token}.manifest.json"));
+    if fs::write(&manifest_path, &manifest_bytes).is_err() {
+        return Err(ConfirmationError::SnapshotFailed);
+    }
+    let snapshot_dir = snapshot_dir
+        .canonicalize()
+        .map_err(|_| ConfirmationError::SnapshotFailed)?;
+    Ok(FrozenApplySnapshot {
+        snapshot_dir,
+        manifest_path,
+        manifest_sha256: digest_hex(&manifest_bytes),
+        expected_files,
+    })
+}
+
+fn validate_frozen_snapshot(approved: &ApprovedApply) -> Result<(), ConfirmationError> {
+    let manifest_path = approved
+        .manifest_path
+        .canonicalize()
+        .map_err(|_| ConfirmationError::Expired)?;
+    if manifest_path != approved.manifest_path || !manifest_path.is_file() {
+        return Err(ConfirmationError::Expired);
+    }
+    let manifest_bytes = fs::read(&manifest_path).map_err(|_| ConfirmationError::Expired)?;
+    if digest_hex(&manifest_bytes) != approved.manifest_sha256 {
+        return Err(ConfirmationError::Expired);
+    }
+    let snapshot_dir = approved
+        .snapshot_dir
+        .canonicalize()
+        .map_err(|_| ConfirmationError::Expired)?;
+    if snapshot_dir != approved.snapshot_dir || !snapshot_dir.is_dir() {
+        return Err(ConfirmationError::Expired);
+    }
+    let mut actual_files = BTreeMap::new();
+    collect_snapshot_files(&snapshot_dir, &snapshot_dir, &mut actual_files)?;
+    if actual_files != approved.expected_files {
+        return Err(ConfirmationError::Expired);
+    }
+    Ok(())
+}
+
+fn collect_snapshot_files(
+    snapshot_root: &Path,
+    directory: &Path,
+    files: &mut BTreeMap<PathBuf, String>,
+) -> Result<(), ConfirmationError> {
+    for entry in fs::read_dir(directory).map_err(|_| ConfirmationError::Expired)? {
+        let entry = entry.map_err(|_| ConfirmationError::Expired)?;
+        let file_type = entry.file_type().map_err(|_| ConfirmationError::Expired)?;
+        let path = entry.path();
+        if file_type.is_symlink() {
+            return Err(ConfirmationError::Expired);
+        }
+        if file_type.is_dir() {
+            let canonical = path
+                .canonicalize()
+                .map_err(|_| ConfirmationError::Expired)?;
+            if !canonical.starts_with(snapshot_root) {
+                return Err(ConfirmationError::Expired);
+            }
+            collect_snapshot_files(snapshot_root, &path, files)?;
+            continue;
+        }
+        if !file_type.is_file() {
+            return Err(ConfirmationError::Expired);
+        }
+        let canonical = path
+            .canonicalize()
+            .map_err(|_| ConfirmationError::Expired)?;
+        if !canonical.starts_with(snapshot_root) {
+            return Err(ConfirmationError::Expired);
+        }
+        let relative_path = path
+            .strip_prefix(snapshot_root)
+            .map_err(|_| ConfirmationError::Expired)?
+            .to_owned();
+        validate_snapshot_relative_path(&relative_path)?;
+        let sha256 = file_sha256(&path).map_err(|_| ConfirmationError::Expired)?;
+        if files.insert(relative_path, sha256).is_some() {
+            return Err(ConfirmationError::Expired);
+        }
+    }
+    Ok(())
+}
+
+fn validate_snapshot_relative_path(path: &Path) -> Result<(), ConfirmationError> {
+    if path.as_os_str().is_empty()
+        || path
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err(ConfirmationError::SnapshotFailed);
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]

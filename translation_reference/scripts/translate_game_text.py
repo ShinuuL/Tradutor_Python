@@ -1022,7 +1022,97 @@ def normalize_manifest_entries(doc):
     return result, changed
 
 
-def cmd_apply(translated_dir, game_root, approve, return_result=False):
+def _approved_snapshot_candidates(translated_dir, manifest_path, manifest_sha256):
+    """Carrega uma lista fechada de arquivos e preserva os bytes verificados.
+
+    A lista e o hash chegam do backend Rust. Todos os bytes sao lidos e
+    conferidos antes de qualquer escrita no jogo; o apply usa estes mesmos
+    bytes em memoria, sem reabrir caminhos mutaveis depois da validacao.
+    """
+    expected_manifest_hash = str(manifest_sha256 or "")
+    if len(expected_manifest_hash) != 64 or any(
+        char not in "0123456789abcdef" for char in expected_manifest_hash
+    ):
+        raise CliError("Hash do snapshot aprovado e invalido.")
+    try:
+        manifest_bytes = Path(manifest_path).read_bytes()
+    except OSError as exc:
+        raise CliError(
+            "Manifesto do snapshot aprovado nao pode ser lido: %s" % _ascii(exc)
+        )
+    if hashlib.sha256(manifest_bytes).hexdigest() != expected_manifest_hash:
+        raise CliError("Manifesto do snapshot aprovado foi alterado.")
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise CliError(
+            "Manifesto do snapshot aprovado e invalido: %s" % _ascii(exc)
+        )
+    if (
+        not isinstance(manifest, dict)
+        or set(manifest) != {"schemaVersion", "files"}
+        or manifest.get("schemaVersion") != 1
+        or not isinstance(manifest.get("files"), list)
+    ):
+        raise CliError("Manifesto do snapshot aprovado possui schema invalido.")
+
+    expected = {}
+    for entry in manifest["files"]:
+        if not isinstance(entry, dict) or set(entry) != {"relativePath", "sha256"}:
+            raise CliError("Manifesto do snapshot aprovado possui entrada invalida.")
+        rel = entry.get("relativePath")
+        sha256 = entry.get("sha256")
+        if not isinstance(rel, str) or not isinstance(sha256, str):
+            raise CliError("Manifesto do snapshot aprovado possui entrada invalida.")
+        parts = rel.split("/")
+        if (
+            not rel
+            or "\\" in rel
+            or any(part in ("", ".", "..") for part in parts)
+            or ":" in parts[0]
+            or len(sha256) != 64
+            or any(char not in "0123456789abcdef" for char in sha256)
+            or rel in expected
+        ):
+            raise CliError("Manifesto do snapshot aprovado possui entrada invalida.")
+        expected[rel] = sha256
+
+    root = Path(translated_dir).resolve()
+    actual = {}
+    try:
+        for path in sorted(root.rglob("*")):
+            is_junction = getattr(path, "is_junction", lambda: False)
+            if path.is_symlink() or is_junction():
+                raise CliError("Snapshot aprovado contem link ou junction.")
+            if path.is_dir():
+                continue
+            if not path.is_file():
+                raise CliError("Snapshot aprovado contem entrada que nao e arquivo.")
+            rel = path.relative_to(root).as_posix()
+            if rel in actual:
+                raise CliError("Snapshot aprovado contem caminho duplicado.")
+            actual[rel] = path.read_bytes()
+    except OSError as exc:
+        raise CliError("Snapshot aprovado nao pode ser lido: %s" % _ascii(exc))
+
+    if set(actual) != set(expected):
+        raise CliError("Snapshot aprovado possui arquivos extras ou ausentes.")
+    for rel, data in actual.items():
+        if hashlib.sha256(data).hexdigest() != expected[rel]:
+            raise CliError("Snapshot aprovado possui arquivo alterado: %s" % rel)
+    return [
+        (rel, root.joinpath(*rel.split("/")), actual[rel]) for rel in sorted(actual)
+    ]
+
+
+def cmd_apply(
+    translated_dir,
+    game_root,
+    approve,
+    return_result=False,
+    approved_snapshot_manifest=None,
+    approved_snapshot_hash=None,
+):
     """Copia traduzidos sobre o jogo com backup .bak e manifesto.
 
     Sem aprovacao: nenhuma escrita, exit 3.
@@ -1062,14 +1152,35 @@ def cmd_apply(translated_dir, game_root, approve, return_result=False):
             CommandResult(2, {}, [], "Raiz do jogo nao encontrada."), return_result
         )
 
-    candidates = []
-    for path in sorted(translated_dir.rglob("*")):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(translated_dir).as_posix()
-        if rel in NON_GAME_FILES or rel.endswith(".tmp"):
-            continue
-        candidates.append((rel, path))
+    if bool(approved_snapshot_manifest) != bool(approved_snapshot_hash):
+        print("ERRO: manifesto e hash do snapshot aprovado devem ser informados juntos.")
+        print("Nada foi gravado.")
+        return _legacy_or_result(
+            CommandResult(2, {}, [], "Snapshot aprovado incompleto."), return_result
+        )
+
+    if approved_snapshot_manifest:
+        try:
+            candidates = _approved_snapshot_candidates(
+                translated_dir,
+                approved_snapshot_manifest,
+                approved_snapshot_hash,
+            )
+        except CliError as exc:
+            print("ERRO: %s" % exc)
+            print("Nada foi gravado.")
+            return _legacy_or_result(
+                CommandResult(exc.exit_code, {}, [], str(exc)), return_result
+            )
+    else:
+        candidates = []
+        for path in sorted(translated_dir.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(translated_dir).as_posix()
+            if rel in NON_GAME_FILES or rel.endswith(".tmp"):
+                continue
+            candidates.append((rel, path, None))
 
     manifest_path = translated_dir / MANIFEST_NAME
     old_doc = load_manifest(manifest_path)
@@ -1106,7 +1217,7 @@ def cmd_apply(translated_dir, game_root, approve, return_result=False):
     plan = []       # tudo que sera escrito (backup novo ou reaproveitado)
     protected = []  # (rel, motivo): jogo mudou desde o backup; nao escrever
     missing = []
-    for rel, source_path in candidates:
+    for rel, source_path, approved_bytes in candidates:
         original = _safe_game_path(game_root, rel)
         if original is None or not original.is_file():
             missing.append(rel)
@@ -1121,6 +1232,7 @@ def cmd_apply(translated_dir, game_root, approve, return_result=False):
                     "ts": time.time(),
                     "_orig": original,
                     "_src": source_path,
+                    "_approved_bytes": approved_bytes,
                     "_keep_bak": False,
                     "_registered": False,
                 }
@@ -1163,6 +1275,7 @@ def cmd_apply(translated_dir, game_root, approve, return_result=False):
                 ),
                 "_orig": original,
                 "_src": source_path,
+                "_approved_bytes": approved_bytes,
                 "_keep_bak": True,
                 # Entrada ja registrada no manifesto nao pode duplicar;
                 # orfaos ganham registro novo com o hash do proprio .bak.
@@ -1207,7 +1320,10 @@ def cmd_apply(translated_dir, game_root, approve, return_result=False):
                 failures.append((entry["file"], _ascii(exc)))
                 continue
         try:
-            original.write_bytes(entry["_src"].read_bytes())
+            source_bytes = entry["_approved_bytes"]
+            if source_bytes is None:
+                source_bytes = entry["_src"].read_bytes()
+            original.write_bytes(source_bytes)
         except OSError as exc:
             failures.append((entry["file"], _ascii(exc)))
             continue
@@ -1441,6 +1557,16 @@ def cmd_apply_cli(argv):
         "--game-root", required=True, help="Raiz do jogo que recebera as traducoes."
     )
     parser.add_argument(
+        "--approved-snapshot-manifest",
+        default=None,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--approved-snapshot-hash",
+        default=None,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--i-approve-write-game-files",
         action="store_true",
         help="Aprovacao obrigatoria para escrever nos arquivos do jogo.",
@@ -1453,6 +1579,8 @@ def cmd_apply_cli(argv):
         args.game_root,
         args.i_approve_write_game_files,
         return_result=True,
+        approved_snapshot_manifest=args.approved_snapshot_manifest,
+        approved_snapshot_hash=args.approved_snapshot_hash,
     )
     _emit_command_result(events, result)
     return result.exit_code

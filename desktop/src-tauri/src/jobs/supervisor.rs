@@ -42,6 +42,8 @@ pub enum SupervisorError {
     Spawn(String),
     #[error("artifact root is not an existing project directory")]
     InvalidArtifactRoot,
+    #[error("pre-spawn validation rejected the job: {0}")]
+    Preflight(String),
 }
 
 pub trait JobEventSink: Send + 'static {
@@ -124,6 +126,22 @@ impl JobSupervisor {
         artifact_validator: ArtifactValidator,
         sink: S,
     ) -> Result<JobId, SupervisorError> {
+        self.start_after_preflight(operation, artifact_validator, sink, || Ok(command))
+    }
+
+    /// Runs a final validation while holding the scheduler admission lock and invokes the
+    /// sidecar runner immediately afterwards. Callers use this for input whose integrity must
+    /// still hold at the process-spawn boundary.
+    pub fn start_after_preflight<S: JobEventSink, F>(
+        &self,
+        operation: Operation,
+        artifact_validator: ArtifactValidator,
+        sink: S,
+        preflight: F,
+    ) -> Result<JobId, SupervisorError>
+    where
+        F: FnOnce() -> Result<SidecarCommand, SupervisorError>,
+    {
         let mut active = self
             .inner
             .active
@@ -132,6 +150,7 @@ impl JobSupervisor {
         if !active.is_empty() {
             return Err(SupervisorError::Busy);
         }
+        let command = preflight()?;
         let spawned = self
             .inner
             .runner

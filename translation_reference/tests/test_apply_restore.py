@@ -21,6 +21,7 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS_DIR = HERE.parent / "scripts"
@@ -47,6 +48,41 @@ def snapshot(root):
         for p in sorted(base.rglob("*"))
         if p.is_file()
     }
+
+
+def approved_snapshot_args(translated_dir):
+    snapshot_dir = WORK / "approved_files"
+    for rel in ("data/Items.json", "txt/story.txt"):
+        destination = snapshot_dir.joinpath(*rel.split("/"))
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(translated_dir.joinpath(*rel.split("/")).read_bytes())
+    manifest = {
+        "schemaVersion": 1,
+        "files": [
+            {
+                "relativePath": "data/Items.json",
+                "sha256": sha256_of(snapshot_dir / "data" / "Items.json"),
+            },
+            {
+                "relativePath": "txt/story.txt",
+                "sha256": sha256_of(snapshot_dir / "txt" / "story.txt"),
+            },
+        ],
+    }
+    manifest_bytes = json.dumps(
+        manifest, ensure_ascii=False, separators=(",", ":")
+    ).encode("utf-8")
+    manifest_path = WORK / "approved_snapshot.json"
+    manifest_path.write_bytes(manifest_bytes)
+    return (
+        snapshot_dir,
+        [
+            "--approved-snapshot-manifest",
+            str(manifest_path),
+            "--approved-snapshot-hash",
+            hashlib.sha256(manifest_bytes).hexdigest(),
+        ],
+    )
 
 
 class FakeEngine:
@@ -137,6 +173,122 @@ class ApplyRestoreTests(unittest.TestCase):
         self.assertEqual(snapshot(self.game_root), self.pristine_snapshot)
         self.assertEqual(snapshot(self.out_dir), before_out)
         self.assertFalse(self.manifest_path.exists())
+
+    def test_approved_snapshot_applies_only_the_verified_files(self):
+        approved_dir, approved_args = approved_snapshot_args(self.out_dir)
+        approved_story = (approved_dir / "txt" / "story.txt").read_bytes()
+        approved_items = (approved_dir / "data" / "Items.json").read_bytes()
+
+        code = tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(approved_dir),
+                "--game-root",
+                str(self.game_root),
+                *approved_args,
+                "--i-approve-write-game-files",
+            ]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            (self.game_root / "txt" / "story.txt").read_bytes(), approved_story
+        )
+        self.assertEqual(
+            (self.game_root / "data" / "Items.json").read_bytes(), approved_items
+        )
+
+    def test_approved_snapshot_keeps_verified_bytes_if_a_file_changes_after_validation(self):
+        approved_dir, approved_args = approved_snapshot_args(self.out_dir)
+        approved_story = (approved_dir / "txt" / "story.txt").read_bytes()
+        atomic_write = tcli._atomic_write_text
+
+        def mutate_snapshot_then_write_manifest(path, text):
+            (approved_dir / "txt" / "story.txt").write_bytes(b"attacker bytes")
+            atomic_write(path, text)
+
+        with mock.patch.object(
+            tcli,
+            "_atomic_write_text",
+            side_effect=mutate_snapshot_then_write_manifest,
+        ):
+            code = tcli.main(
+                [
+                    "apply",
+                    "--translated-dir",
+                    str(approved_dir),
+                    "--game-root",
+                    str(self.game_root),
+                    *approved_args,
+                    "--i-approve-write-game-files",
+                ]
+            )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            (self.game_root / "txt" / "story.txt").read_bytes(), approved_story
+        )
+
+    def test_approved_snapshot_rejects_an_injected_file_before_game_writes(self):
+        approved_dir, approved_args = approved_snapshot_args(self.out_dir)
+        (approved_dir / "injected.txt").write_bytes(b"not approved")
+
+        code = tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(approved_dir),
+                "--game-root",
+                str(self.game_root),
+                *approved_args,
+                "--i-approve-write-game-files",
+            ]
+        )
+
+        self.assertEqual(code, 2)
+        self.assertEqual(snapshot(self.game_root), self.pristine_snapshot)
+        self.assertFalse((approved_dir / tcli.MANIFEST_NAME).exists())
+
+    def test_approved_snapshot_rejects_a_substituted_file_before_game_writes(self):
+        approved_dir, approved_args = approved_snapshot_args(self.out_dir)
+        (approved_dir / "txt" / "story.txt").write_bytes(b"attacker bytes")
+
+        code = tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(approved_dir),
+                "--game-root",
+                str(self.game_root),
+                *approved_args,
+                "--i-approve-write-game-files",
+            ]
+        )
+
+        self.assertEqual(code, 2)
+        self.assertEqual(snapshot(self.game_root), self.pristine_snapshot)
+        self.assertFalse((approved_dir / tcli.MANIFEST_NAME).exists())
+
+    def test_approved_snapshot_rejects_a_missing_file_before_game_writes(self):
+        approved_dir, approved_args = approved_snapshot_args(self.out_dir)
+        (approved_dir / "data" / "Items.json").unlink()
+
+        code = tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(approved_dir),
+                "--game-root",
+                str(self.game_root),
+                *approved_args,
+                "--i-approve-write-game-files",
+            ]
+        )
+
+        self.assertEqual(code, 2)
+        self.assertEqual(snapshot(self.game_root), self.pristine_snapshot)
+        self.assertFalse((approved_dir / tcli.MANIFEST_NAME).exists())
 
     def test_apply_creates_identical_bak_and_valid_manifest_before_write(self):
         buffer = StringIO()

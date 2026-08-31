@@ -142,6 +142,28 @@ pub fn start_low_cost_in_project<S: JobEventSink>(
     )?)
 }
 
+/// Consumes an apply authorization only after revalidating its sealed snapshot inside the
+/// supervisor's pre-spawn admission section. No caller-controlled path can reach this command.
+pub fn start_confirmed_apply<S: JobEventSink>(
+    supervisor: &JobSupervisor,
+    projects_dir: &Path,
+    reports: &Mutex<ReportState>,
+    authorization_token: &str,
+    sink: S,
+) -> Result<JobId, CommandError> {
+    let artifacts = ArtifactValidator::from_project_root(projects_dir)?;
+    supervisor
+        .start_after_preflight(Operation::Apply, artifacts, sink, || {
+            let confirmed = reports
+                .lock()
+                .map_err(|_| SupervisorError::Preflight("report state is unavailable".into()))?
+                .consume_approved_apply(authorization_token)
+                .map_err(|error| SupervisorError::Preflight(error.to_string()))?;
+            Ok(build_apply_args(&confirmed))
+        })
+        .map_err(CommandError::from)
+}
+
 #[tauri::command]
 pub fn start_scan(
     app_handle: tauri::AppHandle,
@@ -260,26 +282,19 @@ pub fn apply_translation(
     authorization_token: String,
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
-    let confirmed = reports
-        .lock()
-        .map_err(|_| "report state is unavailable".to_owned())?
-        .consume_approved_apply(&authorization_token)
-        .map_err(|error| error.to_string())?;
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
-        .map_err(|error| error.to_string())?;
-    supervisor
-        .start(
-            Operation::Apply,
-            build_apply_args(&confirmed),
-            artifacts,
-            ApplyingSink {
-                app_handle,
-                channel,
-                projects_dir: paths.projects_dir,
-            },
-        )
-        .map_err(|error| error.to_string())
+    start_confirmed_apply(
+        supervisor.inner(),
+        &paths.projects_dir,
+        reports.inner(),
+        &authorization_token,
+        ApplyingSink {
+            app_handle,
+            channel,
+            projects_dir: paths.projects_dir.clone(),
+        },
+    )
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -405,16 +420,88 @@ fn validate_translation_inputs(
 #[cfg(test)]
 mod tests {
     use super::{
-        start_low_cost_in_project, start_no_tokens_in_project, start_retry_in_project,
-        start_translation_for_project, CommandError,
+        start_confirmed_apply, start_low_cost_in_project, start_no_tokens_in_project,
+        start_retry_in_project, start_translation_for_project, CommandError,
     };
-    use crate::commands::args::{LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand};
+    use crate::commands::args::{
+        ApplyRequest, LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
+    };
     use crate::contracts::{ContractError, Operation, TranslationRequest};
     use crate::jobs::runner::{JobRunner, RunnerError, SpawnedJob};
-    use crate::jobs::supervisor::JobSupervisor;
+    use crate::jobs::supervisor::{JobSupervisor, SupervisorError};
+    use crate::reports::ReportState;
+    use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{mpsc, Arc};
+    use std::sync::{mpsc, Arc, Mutex};
+
+    #[test]
+    fn injected_snapshot_file_is_rejected_at_spawn_boundary_without_starting_sidecar() {
+        let (root, projects, state, authorization_token) =
+            confirmed_apply_fixture("apply-preflight-injected");
+        let _cleanup = TestWorkspaceCleanup(root);
+        let snapshot = projects.join(".apply-snapshots").join(&authorization_token);
+        fs::write(snapshot.join("injected.txt"), "not approved")
+            .expect("inject file after confirmation");
+
+        let runner = CountingRunner::default();
+        let starts = runner.starts.clone();
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+        let reports = Mutex::new(state);
+        let (sender, _receiver) = mpsc::channel();
+        let result = start_confirmed_apply(
+            &supervisor,
+            &projects,
+            &reports,
+            &authorization_token,
+            sender,
+        );
+
+        assert!(matches!(
+            result,
+            Err(CommandError::Job(SupervisorError::Preflight(_)))
+        ));
+        assert_eq!(starts.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn substituted_snapshot_file_is_rejected_at_spawn_boundary_without_starting_sidecar() {
+        let (root, projects, state, authorization_token) =
+            confirmed_apply_fixture("apply-preflight-substituted");
+        let _cleanup = TestWorkspaceCleanup(root);
+        let snapshot = projects.join(".apply-snapshots").join(&authorization_token);
+        let translated_file = snapshot.join("data.txt");
+        make_test_file_writable(&translated_file);
+        fs::write(translated_file, "attacker bytes").expect("substitute file after confirmation");
+
+        assert_apply_preflight_rejected(&projects, state, &authorization_token);
+    }
+
+    #[test]
+    fn missing_snapshot_file_is_rejected_at_spawn_boundary_without_starting_sidecar() {
+        let (root, projects, state, authorization_token) =
+            confirmed_apply_fixture("apply-preflight-missing");
+        let _cleanup = TestWorkspaceCleanup(root);
+        let snapshot = projects.join(".apply-snapshots").join(&authorization_token);
+        let translated_file = snapshot.join("data.txt");
+        make_test_file_writable(&translated_file);
+        fs::remove_file(translated_file).expect("remove file after confirmation");
+
+        assert_apply_preflight_rejected(&projects, state, &authorization_token);
+    }
+
+    #[test]
+    fn changed_snapshot_manifest_is_rejected_at_spawn_boundary_without_starting_sidecar() {
+        let (root, projects, state, authorization_token) =
+            confirmed_apply_fixture("apply-preflight-manifest");
+        let _cleanup = TestWorkspaceCleanup(root);
+        let manifest = projects
+            .join(".apply-snapshots")
+            .join(format!("{authorization_token}.manifest.json"));
+        fs::write(manifest, b"{}").expect("change manifest after confirmation");
+
+        assert_apply_preflight_rejected(&projects, state, &authorization_token);
+    }
 
     #[test]
     fn translation_start_validates_the_request_in_the_managed_project_before_spawning() {
@@ -514,6 +601,83 @@ mod tests {
         fn spawn(&self, _command: SidecarCommand) -> Result<SpawnedJob, RunnerError> {
             self.starts.fetch_add(1, Ordering::SeqCst);
             Err(RunnerError::Spawn("must not run".into()))
+        }
+    }
+
+    fn confirmed_apply_fixture(label: &str) -> (PathBuf, PathBuf, ReportState, String) {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-6-tests")
+            .join(format!("{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let projects = root.join("projects");
+        let translated = projects.join("game-1").join("translated");
+        let game = root.join("game");
+        fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(&game).expect("create game directory");
+        fs::write(translated.join("data.txt"), "approved bytes").expect("write translation");
+        let mut state = ReportState::default();
+        let summary = state
+            .prepare_apply(
+                &projects,
+                ApplyRequest {
+                    translated_dir: translated,
+                    game_root: game,
+                },
+            )
+            .expect("prepare apply");
+        let authorization = state
+            .confirm_apply(
+                summary
+                    .confirmation_token
+                    .as_deref()
+                    .expect("confirmation token"),
+                &summary.summary_hash,
+            )
+            .expect("confirm apply");
+        (root, projects, state, authorization.authorization_token)
+    }
+
+    fn assert_apply_preflight_rejected(
+        projects: &std::path::Path,
+        state: ReportState,
+        authorization_token: &str,
+    ) {
+        let runner = CountingRunner::default();
+        let starts = runner.starts.clone();
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+        let reports = Mutex::new(state);
+        let (sender, _receiver) = mpsc::channel();
+        let result =
+            start_confirmed_apply(&supervisor, projects, &reports, authorization_token, sender);
+
+        assert!(matches!(
+            result,
+            Err(CommandError::Job(SupervisorError::Preflight(_)))
+        ));
+        assert_eq!(starts.load(Ordering::SeqCst), 0);
+    }
+
+    #[allow(clippy::permissions_set_readonly_false)]
+    fn make_test_file_writable(path: &std::path::Path) {
+        let mut permissions = fs::metadata(path).expect("snapshot metadata").permissions();
+        #[cfg(windows)]
+        permissions.set_readonly(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            permissions.set_mode(permissions.mode() | 0o200);
+        }
+        fs::set_permissions(path, permissions).expect("make snapshot writable for attack");
+    }
+
+    struct TestWorkspaceCleanup(PathBuf);
+
+    impl Drop for TestWorkspaceCleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+            if let Some(parent) = self.0.parent() {
+                let _ = fs::remove_dir(parent);
+            }
         }
     }
 }

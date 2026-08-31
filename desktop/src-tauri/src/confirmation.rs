@@ -1,4 +1,4 @@
-use crate::commands::args::{ApplyRequest, ConfirmedApply};
+use crate::commands::args::ApplyRequest;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -42,13 +42,6 @@ impl ApplySummary {
         summary
     }
 
-    pub fn request(&self) -> ApplyRequest {
-        ApplyRequest {
-            translated_dir: self.translated_dir.clone(),
-            game_root: self.game_root.clone(),
-        }
-    }
-
     #[cfg(test)]
     fn for_test(request: ApplyRequest, manifest_path: PathBuf, affected_file_count: usize) -> Self {
         let affected_files = (0..affected_file_count)
@@ -90,7 +83,7 @@ impl ConfirmationStore {
         &mut self,
         token: &str,
         summary: &ApplySummary,
-    ) -> Result<ConfirmedApply, ConfirmationError> {
+    ) -> Result<(), ConfirmationError> {
         let expected = self
             .bindings
             .remove(token)
@@ -98,7 +91,7 @@ impl ConfirmationStore {
         if expected != binding_hash(summary) {
             return Err(ConfirmationError::Expired);
         }
-        Ok(ConfirmedApply::from_confirmation(summary.request()))
+        Ok(())
     }
 
     pub fn issue_bound(&mut self, binding: &str) -> Result<String, ConfirmationError> {

@@ -108,16 +108,30 @@ pub struct ApplyRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfirmedApply {
     request: ApplyRequest,
+    approved_snapshot_manifest: PathBuf,
+    approved_snapshot_hash: String,
 }
 
 impl ConfirmedApply {
-    pub(crate) fn from_confirmation(request: ApplyRequest) -> Self {
-        Self { request }
+    pub(crate) fn from_sealed_snapshot(
+        request: ApplyRequest,
+        manifest: PathBuf,
+        manifest_sha256: String,
+    ) -> Self {
+        Self {
+            request,
+            approved_snapshot_manifest: manifest,
+            approved_snapshot_hash: manifest_sha256,
+        }
     }
 
     #[cfg(test)]
     fn for_test(request: ApplyRequest) -> Self {
-        Self::from_confirmation(request)
+        Self::from_sealed_snapshot(
+            request,
+            PathBuf::from("C:/Projetos/approved-snapshot.json"),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+        )
     }
 }
 
@@ -250,6 +264,16 @@ pub fn build_apply_args(confirmed: &ConfirmedApply) -> SidecarCommand {
         &confirmed.request.translated_dir,
     );
     push_path(&mut args, "--game-root", &confirmed.request.game_root);
+    push_path(
+        &mut args,
+        "--approved-snapshot-manifest",
+        &confirmed.approved_snapshot_manifest,
+    );
+    push_value(
+        &mut args,
+        "--approved-snapshot-hash",
+        OsString::from(&confirmed.approved_snapshot_hash),
+    );
     args.push(OsString::from("--i-approve-write-game-files"));
     events_jsonl(&mut args);
     command(SidecarProgram::Translator, args, &["appliedManifest"])
@@ -550,6 +574,10 @@ mod tests {
                 "C:/Projetos/translated",
                 "--game-root",
                 "C:/Jogos/game",
+                "--approved-snapshot-manifest",
+                "C:/Projetos/approved-snapshot.json",
+                "--approved-snapshot-hash",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "--i-approve-write-game-files",
                 "--events-jsonl",
             ])

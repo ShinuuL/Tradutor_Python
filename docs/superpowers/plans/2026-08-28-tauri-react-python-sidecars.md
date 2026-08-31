@@ -19,6 +19,8 @@
 | 3. Scaffold Tauri/React | Concluída e revisada | `93f0140`; CSP/IPC restrita, sem shell na WebView; teste, lint, build e Cargo test aprovados. |
 | 4. Contratos Rust/paths/parser | Concluída e revisada | `19c7bf9`; 14 testes e Clippy estrito aprovados. |
 | 5. Builders e supervisor | Concluída e revisada | `39e700e`; sidecars sem shell, `jobId`, artefatos validados, streaming e cancelamento seguro. |
+| 6. Relatórios e confirmação | Em revisão | `aa4857f`; snapshot de apply, restore confirmado, TM concorrente e CSPRNG aguardam re-revisão. |
+| 6A. Endurecimento da Fase 7 | Adicionada | Integrar adapters/TranslationDB/validadores ao pipeline antes de declarar a Fase 7 entregue. |
 | 6–12 | Pendentes | Executar sequencialmente com revisão por tarefa. |
 
 ### Critérios obrigatórios de entrega do roadmap
@@ -26,6 +28,13 @@
 - **Fase 2:** manter os seis adapters atuais e não alegar suporte Unity antes da Fase 6 aprovada.
 - **Fase 7:** expor todos os adapters, TM por jogo/global, `no-tokens` e `low-cost` na UI e nos comandos Tauri.
 - **Fase 8:** concluir cache global, persistência/histórico, filtros, prévia/retry, progresso/ETA e acessibilidade antes do build NSIS final.
+
+### Lacunas auditadas da Fase 7 (não podem ser omitidas)
+
+- Conectar detecção/seleção de adapters ao pipeline CLI; não manter `detect_engine` e `filter_by_engine` como código sem consumidor.
+- Integrar `TranslationDB` à cadeia de TM, incluindo os modos `no-tokens` e `low-cost`, mantendo compatibilidade JSONL auditável.
+- Ligar validadores ao apply/patch e cobrir Kirikiri e Wolf antes de declarar validação por engine completa.
+- Expôr adapters, TM global/por jogo, `no-tokens` e `low-cost` na UI das Tasks 7–10 e provar o fluxo completo na Task 11.
 
 ## Global Constraints
 
