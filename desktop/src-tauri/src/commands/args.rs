@@ -76,6 +76,7 @@ pub struct TranslationBuildOptions {
 pub struct RetryRequest {
     pub scan_jsonl: PathBuf,
     pub output_dir: PathBuf,
+    pub item_ids: Vec<String>,
     pub chunk_size: u8,
     pub force_engine: bool,
     pub game_tm: Option<PathBuf>,
@@ -212,8 +213,8 @@ pub fn build_retry_args(request: &RetryRequest) -> SidecarCommand {
     push_path(&mut args, "--out-dir", &request.output_dir);
     push_value(
         &mut args,
-        "--statuses",
-        OsString::from("needs_review,failed"),
+        "--item-ids",
+        OsString::from(request.item_ids.join(",")),
     );
     if request.force_engine {
         args.push(OsString::from("--force-engine"));
@@ -496,6 +497,7 @@ mod tests {
         let command = build_retry_args(&RetryRequest {
             scan_jsonl: PathBuf::from("C:/Projetos/scan.jsonl"),
             output_dir: PathBuf::from("C:/Projetos/translated"),
+            item_ids: vec!["T0002".into(), "T0001".into()],
             chunk_size: 4,
             force_engine: true,
             game_tm: Some(PathBuf::from("C:/TM/game.jsonl")),
@@ -512,8 +514,8 @@ mod tests {
                 "C:/Projetos/scan.jsonl",
                 "--out-dir",
                 "C:/Projetos/translated",
-                "--statuses",
-                "needs_review,failed",
+                "--item-ids",
+                "T0002,T0001",
                 "--force-engine",
                 "--chunk-size",
                 "4",

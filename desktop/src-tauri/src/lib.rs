@@ -25,7 +25,7 @@ pub fn run() {
             commands::start_scan,
             commands::detect_adapter,
             commands::start_translation,
-            commands::start_retry,
+            commands::start_selected_retry,
             commands::start_no_tokens,
             commands::start_low_cost,
             commands::cancel_job,
@@ -38,6 +38,7 @@ pub fn run() {
             commands::restore_backup,
             commands::latest_manifest_artifact,
             commands::open_artifact,
+            commands::preview_artifact,
             commands::import_tm,
         ])
         .run(tauri::generate_context!())

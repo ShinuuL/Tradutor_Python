@@ -2,7 +2,7 @@ use crate::commands::args::{ApplyRequest, ConfirmedApply, RestoreRequest};
 use crate::confirmation::{
     secure_id, AffectedArtifact, ApplySummary, ConfirmationError, ConfirmationStore,
 };
-use crate::contracts::PrepareRestoreRequest;
+use crate::contracts::{PrepareRestoreRequest, RetrySelectionRequest};
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -16,6 +16,8 @@ use thiserror::Error;
 
 pub const MAX_REVIEW_PAGE_SIZE: u16 = 100;
 const REVIEW_REPORT_NAME: &str = "translation_report.csv";
+const REVIEW_SCAN_NAME: &str = "scan.jsonl";
+const MAX_ARTIFACT_PREVIEW_BYTES: usize = 8 * 1024;
 const ALLOWED_STATUSES: &[&str] = &["tm_hit", "llm", "needs_review", "failed", "pending", "skip"];
 static TM_IMPORT_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
 
@@ -63,11 +65,31 @@ pub struct ReviewRow {
 #[serde(rename_all = "camelCase")]
 pub struct ReviewPage {
     pub rows: Vec<ReviewRow>,
+    pub counts: ReviewCounts,
     pub total: usize,
     pub page: u32,
     pub page_size: u16,
     pub total_pages: u32,
     pub report_artifact_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewCounts {
+    pub tm_hit: usize,
+    pub llm: usize,
+    pub pending: usize,
+    pub needs_review: usize,
+    pub failed: usize,
+    pub skip: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactPreview {
+    pub artifact_id: String,
+    pub content: String,
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -136,6 +158,16 @@ pub enum ReportError {
     InvalidManifest,
     #[error("secure confirmation could not be created: {0}")]
     Confirmation(String),
+    #[error("retry selection must contain at least one item id")]
+    EmptyRetrySelection,
+    #[error("retry item ids are not present in the registered report: {0}")]
+    UnknownRetryItemIds(String),
+    #[error("retry is allowed only for failed or needs_review items: {0}")]
+    RetrySelectionNotAllowed(String),
+    #[error("retry report does not match the selected project")]
+    RetryReportProjectMismatch,
+    #[error("project scan JSONL is missing")]
+    MissingProjectScan,
 }
 
 #[derive(Debug, Default)]
@@ -147,6 +179,13 @@ pub struct ReportState {
     pending_restore: BTreeMap<String, RestoreSummary>,
     approved_restore: BTreeMap<String, String>,
     latest_manifest_artifact_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedRetrySelection {
+    pub scan_jsonl: PathBuf,
+    pub output_dir: PathBuf,
+    pub item_ids: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -200,6 +239,77 @@ impl ReportState {
             ArtifactKind::ReviewCsv,
         )?);
         Ok(page)
+    }
+
+    pub fn preview_artifact(&self, artifact_id: &str) -> Result<ArtifactPreview, ReportError> {
+        let path = self.artifacts.resolve(artifact_id)?;
+        let bytes = fs::read(path).map_err(|error| ReportError::Csv(error.to_string()))?;
+        let truncated = bytes.len() > MAX_ARTIFACT_PREVIEW_BYTES;
+        let mut content =
+            String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_ARTIFACT_PREVIEW_BYTES)])
+                .into_owned();
+        while content.len() > MAX_ARTIFACT_PREVIEW_BYTES {
+            content.pop();
+        }
+        Ok(ArtifactPreview {
+            artifact_id: artifact_id.to_owned(),
+            content,
+            truncated,
+        })
+    }
+
+    pub fn authorize_retry_selection(
+        &self,
+        projects_dir: &Path,
+        request: RetrySelectionRequest,
+    ) -> Result<ResolvedRetrySelection, ReportError> {
+        match request.validate() {
+            Ok(()) => {}
+            Err(crate::contracts::ContractError::EmptyRetryItemIds)
+            | Err(crate::contracts::ContractError::InvalidRetryItemId) => {
+                return Err(ReportError::EmptyRetrySelection)
+            }
+            Err(_) => return Err(ReportError::RetryReportProjectMismatch),
+        }
+        let project_dir = resolve_project(projects_dir, &request.project_id)?;
+        let expected_report = project_dir.join("reports").join(REVIEW_REPORT_NAME);
+        let report = self.artifacts.resolve(&request.report_artifact_id)?;
+        if report
+            != expected_report
+                .canonicalize()
+                .map_err(|_| ReportError::MissingReviewReport)?
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        let eligible = load_retry_eligibility(&report)?;
+        let mut unknown = Vec::new();
+        let mut blocked = Vec::new();
+        let mut selected = Vec::new();
+        for item_id in request.item_ids {
+            match eligible.get(&item_id) {
+                None => unknown.push(item_id),
+                Some(true) => selected.push(item_id),
+                Some(false) => blocked.push(item_id),
+            }
+        }
+        if !unknown.is_empty() {
+            return Err(ReportError::UnknownRetryItemIds(unknown.join(", ")));
+        }
+        if !blocked.is_empty() {
+            return Err(ReportError::RetrySelectionNotAllowed(blocked.join(", ")));
+        }
+        let scan_jsonl = project_dir.join(REVIEW_SCAN_NAME);
+        if !scan_jsonl.is_file() {
+            return Err(ReportError::MissingProjectScan);
+        }
+        Ok(ResolvedRetrySelection {
+            scan_jsonl,
+            output_dir: report
+                .parent()
+                .ok_or(ReportError::MissingReviewReport)?
+                .to_path_buf(),
+            item_ids: selected,
+        })
     }
 
     pub fn prepare_apply(
@@ -524,6 +634,7 @@ pub fn load_review(projects_dir: &Path, request: ReviewRequest) -> Result<Review
                 .map_err(|error| ReportError::Csv(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    let counts = review_counts(&rows);
     if let Some(status) = filter.status {
         rows.retain(|row| row.status.trim().eq_ignore_ascii_case(&status));
     }
@@ -544,12 +655,49 @@ pub fn load_review(projects_dir: &Path, request: ReviewRequest) -> Result<Review
     let total_pages = total.div_ceil(usize::from(page_size)) as u32;
     Ok(ReviewPage {
         rows,
+        counts,
         total,
         page: request.page,
         page_size,
         total_pages,
         report_artifact_id: None,
     })
+}
+
+fn review_counts(rows: &[ReviewRow]) -> ReviewCounts {
+    let mut counts = ReviewCounts::default();
+    for row in rows {
+        match row.status.trim().to_ascii_lowercase().as_str() {
+            "tm_hit" => counts.tm_hit += 1,
+            "llm" => counts.llm += 1,
+            "pending" => counts.pending += 1,
+            "needs_review" => counts.needs_review += 1,
+            "failed" => counts.failed += 1,
+            "skip" => counts.skip += 1,
+            _ => {}
+        }
+    }
+    counts
+}
+
+fn load_retry_eligibility(report: &Path) -> Result<BTreeMap<String, bool>, ReportError> {
+    let mut reader = ReaderBuilder::new()
+        .flexible(true)
+        .from_path(report)
+        .map_err(|error| ReportError::Csv(error.to_string()))?;
+    let mut eligible = BTreeMap::new();
+    for record in reader.deserialize::<CsvRetryEligibilityRow>() {
+        let row = record.map_err(|error| ReportError::Csv(error.to_string()))?;
+        if row.item_id.trim().is_empty() {
+            continue;
+        }
+        let normalized = row.status.trim().to_ascii_lowercase();
+        eligible.insert(
+            row.item_id,
+            matches!(normalized.as_str(), "failed" | "needs_review"),
+        );
+    }
+    Ok(eligible)
 }
 
 pub fn review_report_path(
@@ -1005,6 +1153,12 @@ struct CsvReviewRow {
     notes: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct CsvRetryEligibilityRow {
+    item_id: String,
+    status: String,
+}
+
 impl From<CsvReviewRow> for ReviewRow {
     fn from(row: CsvReviewRow) -> Self {
         Self {
@@ -1058,7 +1212,7 @@ mod tests {
         fs::create_dir_all(&report_dir).expect("create report directory");
         fs::write(
             report_dir.join("translation_report.csv"),
-            "\u{feff}item_id,status,file,line,source,translated,notes\n2,llm,b.txt,2,ola,hello,\n1,tm_hit,a.txt,1,mundo,world,\n3,tm_hit,c.txt,3,tchau,bye,\n",
+            "\u{feff}item_id,status,file,line,source,translated,notes\n2,llm,b.txt,2,ola,hello,\n1,tm_hit,a.txt,1,mundo,world,\n3,tm_hit,c.txt,3,tchau,bye,\n4,failed,d.txt,4,erro,error,\n5,pending,e.txt,5,aguarde,,\n6,skip,f.txt,6,pular,,economy\n7,needs_review,g.txt,7,revisar,,manual\n",
         )
         .expect("write csv fixture");
 
@@ -1077,6 +1231,12 @@ mod tests {
 
         assert_eq!(page.total, 2);
         assert_eq!(page.page_size, MAX_REVIEW_PAGE_SIZE);
+        assert_eq!(page.counts.tm_hit, 2);
+        assert_eq!(page.counts.llm, 1);
+        assert_eq!(page.counts.failed, 1);
+        assert_eq!(page.counts.pending, 1);
+        assert_eq!(page.counts.needs_review, 1);
+        assert_eq!(page.counts.skip, 1);
         assert_eq!(
             page.rows
                 .iter()
@@ -1150,6 +1310,53 @@ mod tests {
     }
 
     #[test]
+    fn preview_artifact_returns_bounded_text_for_registered_ids_only() {
+        let root = workspace("preview-artifact");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let report = projects
+            .join("game-1")
+            .join("reports")
+            .join(REVIEW_REPORT_NAME);
+        fs::create_dir_all(report.parent().expect("report parent")).expect("create report dir");
+        let mut report_bytes = b"<script>alert(1)</script>".to_vec();
+        report_bytes.resize(MAX_ARTIFACT_PREVIEW_BYTES - 1, b'x');
+        report_bytes.extend_from_slice("😀".as_bytes());
+        fs::write(&report, report_bytes).expect("write report");
+        let mut state = ReportState::default();
+        let artifact_id = state
+            .artifacts
+            .register(
+                report
+                    .parent()
+                    .expect("project report directory")
+                    .parent()
+                    .expect("project directory"),
+                &report,
+                ArtifactKind::ReviewCsv,
+            )
+            .expect("register artifact");
+
+        let preview = state
+            .preview_artifact(&artifact_id)
+            .expect("preview registered artifact");
+
+        assert_eq!(preview.artifact_id, artifact_id);
+        assert!(preview.content.contains("<script>alert(1)</script>"));
+        assert!(preview.truncated);
+        assert!(preview.content.len() <= MAX_ARTIFACT_PREVIEW_BYTES);
+        assert!(matches!(
+            state.preview_artifact("C:/raw/path.csv"),
+            Err(ReportError::UnknownArtifact)
+        ));
+        fs::write(&report, "item_id,status\n1,llm\n").expect("change report");
+        assert!(matches!(
+            state.preview_artifact(&artifact_id),
+            Err(ReportError::ArtifactChanged)
+        ));
+    }
+
+    #[test]
     fn review_rejects_project_id_traversal_and_sorts_line_numbers_numerically() {
         let root = workspace("review-traversal");
         let projects = root.join("projects");
@@ -1197,6 +1404,97 @@ mod tests {
             vec!["b", "a", "c"]
         );
         cleanup_workspace(&root);
+    }
+
+    #[test]
+    fn review_authorizes_only_failed_and_needs_review_retry_item_ids() {
+        let root = workspace("review-retry-selection");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let report = project.join("reports").join(REVIEW_REPORT_NAME);
+        fs::create_dir_all(report.parent().expect("report parent")).expect("create report dir");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,a.txt,1,ola,,\n2,needs_review,b.txt,2,mundo,,\n3,llm,c.txt,3,tchau,bye,\n",
+        )
+        .expect("write report");
+        fs::write(project.join("scan.jsonl"), "{}\n").expect("write scan");
+        let mut state = ReportState::default();
+        let page = state
+            .load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::ItemId,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 10,
+                },
+            )
+            .expect("load review");
+        let report_artifact_id = page.report_artifact_id.expect("report artifact id");
+
+        let selection = state
+            .authorize_retry_selection(
+                &projects,
+                crate::contracts::RetrySelectionRequest {
+                    project_id: "game-1".into(),
+                    report_artifact_id: report_artifact_id.clone(),
+                    item_ids: vec!["2".into(), "1".into()],
+                },
+            )
+            .expect("authorize selection");
+        assert_eq!(
+            selection.output_dir,
+            project
+                .join("reports")
+                .canonicalize()
+                .expect("canonical output dir")
+        );
+        assert_eq!(
+            selection.scan_jsonl,
+            project
+                .join("scan.jsonl")
+                .canonicalize()
+                .expect("canonical scan")
+        );
+        assert_eq!(selection.item_ids, vec!["2", "1"]);
+
+        assert!(matches!(
+            state.authorize_retry_selection(
+                &projects,
+                crate::contracts::RetrySelectionRequest {
+                    project_id: "game-1".into(),
+                    report_artifact_id: report_artifact_id.clone(),
+                    item_ids: vec![],
+                },
+            ),
+            Err(ReportError::EmptyRetrySelection)
+        ));
+        assert!(matches!(
+            state.authorize_retry_selection(
+                &projects,
+                crate::contracts::RetrySelectionRequest {
+                    project_id: "game-1".into(),
+                    report_artifact_id: report_artifact_id.clone(),
+                    item_ids: vec!["404".into()],
+                },
+            ),
+            Err(ReportError::UnknownRetryItemIds(_))
+        ));
+        assert!(matches!(
+            state.authorize_retry_selection(
+                &projects,
+                crate::contracts::RetrySelectionRequest {
+                    project_id: "game-1".into(),
+                    report_artifact_id,
+                    item_ids: vec!["3".into()],
+                },
+            ),
+            Err(ReportError::RetrySelectionNotAllowed(_))
+        ));
     }
 
     #[test]

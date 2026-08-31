@@ -185,6 +185,18 @@ class SelectIdsFromReportTests(unittest.TestCase):
         other.write_text("coluna_a,coluna_b\n1,2\n", encoding="utf-8-sig")
         self.assertEqual(tcli.select_ids_from_report(other, {"failed"}), set())
 
+    def test_validate_retry_item_ids_accepts_only_failed_and_needs_review(self):
+        self.assertEqual(
+            tcli.validate_retry_item_ids(self.csv_path, ["T000003", "T000002"]),
+            ["T000003", "T000002"],
+        )
+        with self.assertRaisesRegex(tcli.CliError, "Nenhum item_id valido"):
+            tcli.validate_retry_item_ids(self.csv_path, [])
+        with self.assertRaisesRegex(tcli.CliError, "nao encontrado"):
+            tcli.validate_retry_item_ids(self.csv_path, ["T999999"])
+        with self.assertRaisesRegex(tcli.CliError, "nao pode ser reenviado"):
+            tcli.validate_retry_item_ids(self.csv_path, ["T000001"])
+
 
 class RetryCliTests(unittest.TestCase):
     def setUp(self):
@@ -223,6 +235,33 @@ class RetryCliTests(unittest.TestCase):
             str(self.out_dir),
         ]
         return argv + list(extra or [])
+
+    def test_item_ids_retry_rejects_unknown_and_ineligible_rows_before_engine(self):
+        with mock.patch.object(tcli, "OpenAICompatEngine", RecordingEngine):
+            RecordingEngine.instances = []
+            unknown = tcli.main(self._retry_argv(["--item-ids", "T999999"]))
+            ineligible = tcli.main(self._retry_argv(["--item-ids", "T000001"]))
+
+        self.assertEqual(unknown, 2)
+        self.assertEqual(ineligible, 2)
+        self.assertEqual(
+            RecordingEngine.instances,
+            [],
+            "item_ids invalidos nao podem construir engine",
+        )
+
+    def test_item_ids_retry_sends_only_the_server_selected_rows(self):
+        retry_engine = FakeEngine()
+        with mock.patch.object(
+            tcli, "OpenAICompatEngine", lambda **kwargs: retry_engine
+        ):
+            code = tcli.main(
+                self._retry_argv(["--item-ids", "T000003,T000002", "--force-engine"])
+            )
+
+        self.assertEqual(code, 0)
+        received = [text for batch in retry_engine.calls for text in batch]
+        self.assertEqual(received, [HELLO_WORLD, REVIEW_TEXT])
 
     def test_missing_csv_returns_exit_2(self):
         empty_out = TMP / "reports" / "translated" / "vazio"

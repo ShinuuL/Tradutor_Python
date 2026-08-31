@@ -9,21 +9,23 @@ use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
     validate_adapter_root, AdapterDetection, ApplyConfirmationRequest, ContractError,
     ImportTranslationMemoryRequest, JobEvent, Operation, PrepareRestoreRequest,
-    RestoreConfirmationRequest, ScanRequest, TranslationRequest,
+    RestoreConfirmationRequest, RetrySelectionRequest, ScanRequest, TranslationRequest,
 };
 use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
 };
 use crate::paths::AppPaths;
 use crate::reports::{
-    import_translation_memory, ApplyAuthorization, ReportError, ReportState, RestoreSummary,
-    ReviewPage, ReviewRequest,
+    import_translation_memory, ApplyAuthorization, ArtifactPreview, ReportError, ReportState,
+    RestoreSummary, ReviewPage, ReviewRequest,
 };
 use std::path::Path;
 use std::sync::Mutex;
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
 use thiserror::Error;
+
+const DEFAULT_RETRY_CHUNK_SIZE: u8 = 10;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum CommandError {
@@ -139,6 +141,31 @@ pub fn start_retry_in_project<S: JobEventSink>(
         artifacts,
         sink,
     )?)
+}
+
+pub fn start_selected_retry_in_project<S: JobEventSink>(
+    supervisor: &JobSupervisor,
+    projects_dir: &Path,
+    reports: &Mutex<ReportState>,
+    request: RetrySelectionRequest,
+    sink: S,
+) -> Result<JobId, CommandError> {
+    let resolved = reports
+        .lock()
+        .map_err(|_| CommandError::Report(ReportError::UnknownProject))?
+        .authorize_retry_selection(projects_dir, request)?;
+    let request = RetryRequest {
+        scan_jsonl: resolved.scan_jsonl,
+        output_dir: resolved.output_dir,
+        item_ids: resolved.item_ids,
+        chunk_size: DEFAULT_RETRY_CHUNK_SIZE,
+        force_engine: false,
+        game_tm: None,
+        global_tm: None,
+        engine_url: None,
+        engine_model: None,
+    };
+    start_retry_in_project(supervisor, projects_dir, request, sink)
 }
 
 pub fn start_no_tokens_in_project<S: JobEventSink>(
@@ -262,6 +289,25 @@ pub fn start_retry(
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     start_retry_in_project(supervisor.inner(), &paths.projects_dir, request, channel)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn start_selected_retry(
+    app_handle: tauri::AppHandle,
+    supervisor: tauri::State<'_, JobSupervisor>,
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: RetrySelectionRequest,
+    channel: tauri::ipc::Channel<JobEvent>,
+) -> Result<JobId, String> {
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    start_selected_retry_in_project(
+        supervisor.inner(),
+        &paths.projects_dir,
+        reports.inner(),
+        request,
+        channel,
+    )
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -433,6 +479,18 @@ pub fn open_artifact(
         .open_artifact(&artifact_id)
         .map_err(|error| error.to_string())?;
     tauri_plugin_opener::open_path(path, None::<&str>).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn preview_artifact(
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    artifact_id: String,
+) -> Result<ArtifactPreview, String> {
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .preview_artifact(&artifact_id)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -637,6 +695,7 @@ mod tests {
             RetryRequest {
                 scan_jsonl: scan.clone(),
                 output_dir: output.clone(),
+                item_ids: vec!["T0001".into()],
                 chunk_size: 0,
                 force_engine: false,
                 game_tm: None,

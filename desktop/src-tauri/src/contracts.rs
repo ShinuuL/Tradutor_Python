@@ -101,6 +101,15 @@ pub struct TranslationRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
+pub struct RetrySelectionRequest {
+    pub project_id: String,
+    pub report_artifact_id: String,
+    pub item_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct ApplyConfirmationRequest {
     pub confirmation_token: String,
     pub summary_hash: String,
@@ -216,6 +225,14 @@ pub enum ContractError {
     OutsideProject,
     #[error("adapter detection returned an invalid response")]
     InvalidAdapterDetection,
+    #[error("projectId is required")]
+    EmptyProjectId,
+    #[error("reportArtifactId is required")]
+    EmptyReportArtifactId,
+    #[error("at least one retry itemId is required")]
+    EmptyRetryItemIds,
+    #[error("retry itemId entries must not be empty")]
+    InvalidRetryItemId,
 }
 
 impl ScanRequest {
@@ -360,6 +377,28 @@ impl TranslationRequest {
     }
 }
 
+impl RetrySelectionRequest {
+    pub fn validate(&self) -> Result<(), ContractError> {
+        if self.project_id.trim().is_empty() {
+            return Err(ContractError::EmptyProjectId);
+        }
+        if self.report_artifact_id.trim().is_empty() {
+            return Err(ContractError::EmptyReportArtifactId);
+        }
+        if self.item_ids.is_empty() {
+            return Err(ContractError::EmptyRetryItemIds);
+        }
+        if self
+            .item_ids
+            .iter()
+            .any(|item_id| item_id.trim().is_empty())
+        {
+            return Err(ContractError::InvalidRetryItemId);
+        }
+        Ok(())
+    }
+}
+
 fn nearest_existing_ancestor(path: &Path) -> Option<&Path> {
     std::iter::successors(Some(path), |candidate| candidate.parent())
         .find(|candidate| candidate.exists())
@@ -454,6 +493,39 @@ mod tests {
             chunk_size: 51,
         };
         assert_eq!(request.validate(), Err(ContractError::InvalidChunkSize));
+    }
+
+    #[test]
+    fn serializes_retry_selection_requests_without_paths() {
+        let request: RetrySelectionRequest = serde_json::from_str(
+            r#"{"projectId":"game-1","reportArtifactId":"artifact-7","itemIds":["T0002","T0001"]}"#,
+        )
+        .expect("deserialize retry selection");
+        let value = serde_json::to_value(&request).expect("serialize retry selection");
+
+        assert_eq!(value["projectId"], "game-1");
+        assert_eq!(value["reportArtifactId"], "artifact-7");
+        assert_eq!(value["itemIds"], serde_json::json!(["T0002", "T0001"]));
+        assert!(value.get("scanJsonl").is_none());
+        assert!(value.get("outputDir").is_none());
+        assert!(request.validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_retry_selection_requests_with_missing_ids() {
+        let empty_ids = RetrySelectionRequest {
+            project_id: "game-1".into(),
+            report_artifact_id: "artifact-7".into(),
+            item_ids: Vec::new(),
+        };
+        assert_eq!(empty_ids.validate(), Err(ContractError::EmptyRetryItemIds));
+
+        let blank_id = RetrySelectionRequest {
+            project_id: "game-1".into(),
+            report_artifact_id: "artifact-7".into(),
+            item_ids: vec![" ".into()],
+        };
+        assert_eq!(blank_id.validate(), Err(ContractError::InvalidRetryItemId));
     }
 
     #[test]

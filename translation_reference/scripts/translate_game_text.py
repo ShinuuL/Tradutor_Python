@@ -788,6 +788,49 @@ def _parse_statuses(raw):
     return statuses
 
 
+def _parse_item_ids(raw):
+    """Converte 'A1,B2' em lista ordenada sem vazios nem duplicatas."""
+    seen = set()
+    result = []
+    for part in str(raw or "").split(","):
+        item_id = part.strip()
+        if not item_id or item_id in seen:
+            continue
+        seen.add(item_id)
+        result.append(item_id)
+    return result
+
+
+def validate_retry_item_ids(csv_path, item_ids):
+    """Valida item_ids de retry contra o CSV e permite so failed/needs_review."""
+    if not item_ids:
+        raise CliError("Nenhum item_id valido informado para retry.")
+    try:
+        _header, rows_by_id, _order = read_csv_ordered(csv_path)
+    except OSError:
+        raise CliError(
+            "Relatorio CSV nao encontrado: %s. Rode a traducao antes do retry."
+            % csv_path
+        )
+    unknown = [item_id for item_id in item_ids if item_id not in rows_by_id]
+    if unknown:
+        raise CliError(
+            "item_id(s) nao encontrado(s) no relatorio: %s."
+            % ", ".join(unknown)
+        )
+    blocked = []
+    for item_id in item_ids:
+        status = str(rows_by_id[item_id].get("status") or "").strip().lower()
+        if status not in ("failed", "needs_review"):
+            blocked.append(item_id)
+    if blocked:
+        raise CliError(
+            "item_id(s) nao pode ser reenviado porque o status nao e elegivel: %s."
+            % ", ".join(blocked)
+        )
+    return list(item_ids)
+
+
 def run_translate(
     scan_path,
     out_dir,
@@ -1602,7 +1645,14 @@ def cmd_restore_cli(argv):
     return result.exit_code
 
 
-def cmd_retry(args, engine, statuses=None, events=None, return_result=False):
+def cmd_retry(
+    args,
+    engine,
+    statuses=None,
+    selected_item_ids=None,
+    events=None,
+    return_result=False,
+):
     """Re-traduz apenas os itens selecionados do relatorio existente.
 
     Le o ``translation_report.csv`` da pasta de saida, filtra as linhas
@@ -1621,21 +1671,25 @@ def cmd_retry(args, engine, statuses=None, events=None, return_result=False):
             % csv_path
         )
 
-    label = ", ".join(sorted(statuses))
-    selected_ids = select_ids_from_report(csv_path, statuses)
-    if not selected_ids:
-        print("Nenhum item com status %s no relatorio; nada a re-traduzir." % label)
-        _, existing_rows, _ = read_csv_ordered(csv_path)
-        counts = Counter(
-            str(row.get("status") or "failed") for row in existing_rows.values()
-        )
-        artifacts = [("translationCsv", csv_path)]
-        md_path = out_dir / REPORT_MD
-        if md_path.is_file():
-            artifacts.append(("translationReport", md_path))
-        return _legacy_or_result(
-            CommandResult(0, dict(counts), artifacts), return_result
-        )
+    if selected_item_ids is None:
+        label = ", ".join(sorted(statuses))
+        selected_ids = select_ids_from_report(csv_path, statuses)
+        if not selected_ids:
+            print("Nenhum item com status %s no relatorio; nada a re-traduzir." % label)
+            _, existing_rows, _ = read_csv_ordered(csv_path)
+            counts = Counter(
+                str(row.get("status") or "failed") for row in existing_rows.values()
+            )
+            artifacts = [("translationCsv", csv_path)]
+            md_path = out_dir / REPORT_MD
+            if md_path.is_file():
+                artifacts.append(("translationReport", md_path))
+            return _legacy_or_result(
+                CommandResult(0, dict(counts), artifacts), return_result
+            )
+    else:
+        selected_ids = set(selected_item_ids)
+        label = "item_ids=" + ",".join(selected_item_ids)
 
     scan_path = Path(args.scan)
     if not scan_path.is_file():
@@ -1756,6 +1810,11 @@ def cmd_retry_cli(argv):
         ),
     )
     parser.add_argument(
+        "--item-ids",
+        default=None,
+        help="Lista fechada de item_ids autorizados, separados por virgula.",
+    )
+    parser.add_argument(
         "--force-engine",
         action="store_true",
         help="Ignora toda memoria de traducao e envia os itens ao motor.",
@@ -1787,12 +1846,25 @@ def cmd_retry_cli(argv):
     args = parser.parse_args(argv)
     events = writer_from_args(args)
     try:
-        # Status invalido precisa falhar ANTES de construir o motor
-        # (mesma filosofia do --chunk-size fora de faixa).
-        statuses = _parse_statuses(args.statuses)
+        selected_item_ids = None
+        statuses = None
+        if args.item_ids is not None:
+            selected_item_ids = validate_retry_item_ids(
+                Path(args.out_dir) / REPORT_CSV,
+                _parse_item_ids(args.item_ids),
+            )
+        else:
+            # Status invalido precisa falhar ANTES de construir o motor
+            # (mesma filosofia do --chunk-size fora de faixa).
+            statuses = _parse_statuses(args.statuses)
         engine = _build_engine(args.chunk_size, args.engine_url, args.engine_model)
         result = cmd_retry(
-            args, engine, statuses, events=events, return_result=True
+            args,
+            engine,
+            statuses,
+            selected_item_ids,
+            events=events,
+            return_result=True,
         )
     except CliError as exc:
         print("ERRO: %s" % exc)
