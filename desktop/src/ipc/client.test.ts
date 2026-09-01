@@ -8,12 +8,16 @@ import {
   confirmRestore,
   importTm,
   latestManifestArtifact,
+  loadJobHistory,
+  loadPersistedState,
   loadReview,
   openArtifact,
   previewArtifact,
   prepareApply,
   prepareRestore,
+  registerRecentProject,
   restoreBackup,
+  savePreferences,
   startLowCost,
   startNoTokens,
   startSelectedRetry,
@@ -143,4 +147,72 @@ test("detects an adapter through its dedicated typed command", async () => {
   });
 
   expect(invokeMock).toHaveBeenCalledWith("detect_adapter", { root: "C:/Games/example" });
+});
+
+test("loads only the bounded persisted hydration snapshot", async () => {
+  const snapshot = {
+    schemaVersion: 1,
+    preferences: {
+      lastReportDirectory: "C:/Reports",
+      engineUrl: "http://localhost:11434",
+      engineModel: "qwen2.5",
+      scanPreset: "completo",
+      maxFileMb: 64,
+      scanContext: 3,
+      scanBatchSize: 16,
+      dedupe: true,
+      skipPluginJs: true,
+      translationMode: "noTokens" as const,
+      chunkSize: 12,
+      lowCostThreshold: 0.75,
+    },
+    recentProjects: [{ projectId: "game-1", projectDirectory: "C:/Projects/game-1" }],
+  };
+  invokeMock.mockResolvedValue(snapshot);
+
+  await expect(loadPersistedState()).resolves.toEqual(snapshot);
+
+  expect(invokeMock).toHaveBeenCalledWith("load_persisted_state");
+});
+
+test("requests job history with explicit bounded pagination", async () => {
+  invokeMock.mockResolvedValue({ entries: [], total: 0, page: 2, pageSize: 25, totalPages: 0 });
+
+  await loadJobHistory({ page: 2, pageSize: 25 });
+
+  expect(invokeMock).toHaveBeenCalledWith("load_job_history", {
+    request: { page: 2, pageSize: 25 },
+  });
+});
+
+test("saves only the typed safe preference DTO", async () => {
+  const preferences = {
+    lastReportDirectory: null,
+    engineUrl: "http://localhost:11434",
+    engineModel: "",
+    scanPreset: "completo",
+    maxFileMb: 64,
+    scanContext: 2,
+    scanBatchSize: 16,
+    dedupe: true,
+    skipPluginJs: true,
+    translationMode: "translate" as const,
+    chunkSize: 16,
+    lowCostThreshold: 0.8,
+  };
+  invokeMock.mockResolvedValue({ schemaVersion: 1, preferences, recentProjects: [] });
+
+  await savePreferences(preferences);
+
+  expect(invokeMock).toHaveBeenCalledWith("save_preferences", { preferences });
+  expect(JSON.stringify(invokeMock.mock.calls[0]?.[1])).not.toMatch(/token|authorization|approve/i);
+});
+
+test("registers a recent project through its managed reference", async () => {
+  const project = { projectId: "game-1", projectDirectory: "C:/Projects/game-1" };
+  invokeMock.mockResolvedValue(undefined);
+
+  await registerRecentProject(project);
+
+  expect(invokeMock).toHaveBeenCalledWith("register_recent_project", { project });
 });

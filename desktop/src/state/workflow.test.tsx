@@ -1,4 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { PersistenceHydration } from "../domain/contracts";
+import { loadJobHistory, loadPersistedState } from "../ipc/client";
 import {
   canSelectStage,
   initialWorkflowState,
@@ -6,6 +8,40 @@ import {
   WorkflowProvider,
   workflowReducer,
 } from "./workflow";
+
+vi.mock("../ipc/client", () => ({
+  loadJobHistory: vi.fn(),
+  loadPersistedState: vi.fn(),
+}));
+
+const loadJobHistoryMock = vi.mocked(loadJobHistory);
+const loadPersistedStateMock = vi.mocked(loadPersistedState);
+
+const hydration: PersistenceHydration = {
+  schemaVersion: 1,
+  preferences: {
+    lastReportDirectory: "C:/Reports/recent",
+    engineUrl: "http://127.0.0.1:11434",
+    engineModel: "qwen2.5",
+    scanPreset: "auditoria",
+    maxFileMb: 32,
+    scanContext: 8,
+    scanBatchSize: 12,
+    dedupe: false,
+    skipPluginJs: false,
+    translationMode: "lowCost",
+    chunkSize: 9,
+    lowCostThreshold: 0.67,
+  },
+  recentProjects: [{ projectId: "game-1", projectDirectory: "C:/Projects/game-1" }],
+};
+
+beforeEach(() => {
+  loadPersistedStateMock.mockReset();
+  loadJobHistoryMock.mockReset();
+  loadPersistedStateMock.mockReturnValue(new Promise(() => undefined));
+  loadJobHistoryMock.mockReturnValue(new Promise(() => undefined));
+});
 
 test("only selects stages whose workflow prerequisites are available", () => {
   expect(canSelectStage(initialWorkflowState, "prepare")).toBe(true);
@@ -230,4 +266,96 @@ test("retains only managed review identifiers while a selected retry job starts"
     reportArtifactId: "artifact-7",
   });
   expect(JSON.stringify(retrying.review)).not.toMatch(/path|scanJsonl|outputDir/i);
+});
+
+test("hydrates only reusable preferences and recent managed projects", () => {
+  const hydrated = workflowReducer(initialWorkflowState, {
+    type: "persistenceHydrated",
+    payload: hydration,
+  });
+
+  expect(hydrated.prepare).toMatchObject({
+    outputBase: "C:/Reports/recent",
+    maxFileMb: 32,
+    scanOptions: { context: 8, batchSize: 12, dedupe: false, skipPluginJs: false },
+  });
+  expect(hydrated.translate).toMatchObject({
+    mode: "lowCost",
+    chunkSize: 9,
+    threshold: 0.67,
+    engineUrl: "http://127.0.0.1:11434",
+    engineModel: "qwen2.5",
+  });
+  expect(hydrated.persistence).toMatchObject({
+    hydrated: true,
+    schemaVersion: 1,
+    recentProjects: hydration.recentProjects,
+  });
+});
+
+test("ignores destructive and operational fields injected into hydration", () => {
+  const unsafePayload = {
+    ...hydration,
+    confirmationToken: "confirm-secret",
+    authorizationToken: "authorize-secret",
+    preferences: {
+      ...hydration.preferences,
+      roots: ["C:/Games/injected"],
+      scanJsonl: "C:/Reports/injected.jsonl",
+      outputDir: "C:/Games/write-here",
+      gameTm: "C:/unmanaged/game.tm",
+      globalTm: "C:/unmanaged/global.tm",
+    },
+  } as PersistenceHydration;
+
+  const hydrated = workflowReducer(initialWorkflowState, {
+    type: "persistenceHydrated",
+    payload: unsafePayload,
+  });
+
+  expect(hydrated.prepare.roots).toEqual([]);
+  expect(hydrated.translate).toMatchObject({ outputDir: "", gameTm: "", globalTm: "" });
+  expect(hydrated.translate.scanJsonl).toBeUndefined();
+  expect(JSON.stringify(hydrated)).not.toMatch(/confirm-secret|authorize-secret|write-here|unmanaged/);
+});
+
+test("stores only the requested page of terminal job history", () => {
+  const page = {
+    entries: [{
+      jobId: "job-7",
+      operation: "noTokens" as const,
+      outcome: "needs_review" as const,
+      exitCode: 2,
+      interrupted: false,
+      recordedAtUnixMs: 1234,
+      artifactIds: ["artifact-1"],
+    }],
+    total: 51,
+    page: 1,
+    pageSize: 25,
+    totalPages: 3,
+  };
+
+  const updated = workflowReducer(initialWorkflowState, { type: "historyLoaded", payload: page });
+
+  expect(updated.persistence.history).toEqual(page);
+  expect(updated.persistence.history.entries).toHaveLength(1);
+});
+
+function PersistenceConsumer() {
+  const { state } = useWorkflow();
+  return <output aria-label="Persistência">{JSON.stringify(state.persistence)}</output>;
+}
+
+test("loads persisted hydration and the first bounded history page on mount", async () => {
+  const page = { entries: [], total: 0, page: 0, pageSize: 25, totalPages: 0 };
+  loadPersistedStateMock.mockResolvedValue(hydration);
+  loadJobHistoryMock.mockResolvedValue(page);
+
+  render(<WorkflowProvider hydrateOnMount><PersistenceConsumer /></WorkflowProvider>);
+
+  await waitFor(() => expect(screen.getByRole("status", { name: "Persistência" })).toHaveTextContent('"hydrated":true'));
+  expect(loadPersistedStateMock).toHaveBeenCalledTimes(1);
+  expect(loadJobHistoryMock).toHaveBeenCalledWith({ page: 0, pageSize: 25 });
+  expect(screen.getByRole("status", { name: "Persistência" })).toHaveTextContent('"pageSize":25');
 });

@@ -1,12 +1,25 @@
 /* eslint-disable react-refresh/only-export-components -- state API is intentionally colocated */
 import {
   createContext,
+  useEffect,
   useContext,
   useReducer,
   type Dispatch,
   type ReactNode,
 } from "react";
-import type { JobOutcome, LogLevel, Operation, ScanOptions, ScanRequest } from "../domain/contracts";
+import { isTauri } from "@tauri-apps/api/core";
+import type {
+  JobHistoryPage,
+  JobOutcome,
+  LogLevel,
+  Operation,
+  PersistenceHydration,
+  RecentProjectReference,
+  SafePreferences,
+  ScanOptions,
+  ScanRequest,
+} from "../domain/contracts";
+import { loadJobHistory, loadPersistedState } from "../ipc/client";
 
 export type WorkflowStage = "prepare" | "translate" | "review" | "apply";
 export type WorkflowStatus = "blocked" | "ready" | "running" | "completed" | "attention" | "error";
@@ -55,6 +68,14 @@ export interface WorkflowReview {
   reportArtifactId: string;
 }
 
+export interface WorkflowPersistenceState {
+  hydrated: boolean;
+  schemaVersion: number;
+  preferences: SafePreferences;
+  recentProjects: RecentProjectReference[];
+  history: JobHistoryPage;
+}
+
 export interface WorkflowState {
   activeStage: WorkflowStage;
   status: WorkflowStatus;
@@ -66,6 +87,7 @@ export interface WorkflowState {
   logs: WorkflowLogEntry[];
   artifacts: WorkflowArtifact[];
   review?: WorkflowReview;
+  persistence: WorkflowPersistenceState;
 }
 
 export type WorkflowAction =
@@ -74,6 +96,8 @@ export type WorkflowAction =
   | { type: "translationConfigured"; payload: TranslationFormState }
   | { type: "scanCompleted"; scanJsonl: string }
   | { type: "reviewLoaded"; projectId: string; reportArtifactId: string }
+  | { type: "persistenceHydrated"; payload: PersistenceHydration }
+  | { type: "historyLoaded"; payload: JobHistoryPage }
   | { type: "stageSelected"; stage: WorkflowStage }
   | { type: "jobStarted"; jobId: string; operation: Operation }
   | { type: "jobProgressed"; jobId: string; completed: number; total: number }
@@ -90,6 +114,26 @@ export const initialWorkflowState: WorkflowState = {
   translate: { mode: "translate", outputDir: "", chunkSize: 16, threshold: 0.8, gameTm: "", globalTm: "", engineUrl: "http://localhost:11434", engineModel: "" },
   logs: [],
   artifacts: [],
+  persistence: {
+    hydrated: false,
+    schemaVersion: 0,
+    preferences: {
+      lastReportDirectory: null,
+      engineUrl: "http://localhost:11434",
+      engineModel: "",
+      scanPreset: "completo",
+      maxFileMb: 64,
+      scanContext: 2,
+      scanBatchSize: 16,
+      dedupe: true,
+      skipPluginJs: true,
+      translationMode: "translate",
+      chunkSize: 16,
+      lowCostThreshold: 0.8,
+    },
+    recentProjects: [],
+    history: { entries: [], total: 0, page: 0, pageSize: 25, totalPages: 0 },
+  },
 };
 
 export function canSelectStage(state: WorkflowState, stage: WorkflowStage): boolean {
@@ -112,8 +156,32 @@ interface WorkflowContextValue {
 
 const WorkflowContext = createContext<WorkflowContextValue | undefined>(undefined);
 
-export function WorkflowProvider({ children }: { children: ReactNode }) {
+export function WorkflowProvider({
+  children,
+  hydrateOnMount = isTauri(),
+}: {
+  children: ReactNode;
+  hydrateOnMount?: boolean;
+}) {
   const [state, dispatch] = useReducer(workflowReducer, initialWorkflowState);
+
+  useEffect(() => {
+    if (!hydrateOnMount) return;
+    let active = true;
+    void loadPersistedState()
+      .then((payload) => {
+        if (active) dispatch({ type: "persistenceHydrated", payload });
+      })
+      .catch(() => undefined);
+    void loadJobHistory({ page: 0, pageSize: 25 })
+      .then((payload) => {
+        if (active) dispatch({ type: "historyLoaded", payload });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [hydrateOnMount]);
 
   return (
     <WorkflowContext.Provider value={{ state, dispatch }}>
@@ -151,6 +219,50 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
         review: {
           projectId: action.projectId,
           reportArtifactId: action.reportArtifactId,
+        },
+      };
+    case "persistenceHydrated": {
+      const preferences = safePreferencesFrom(action.payload.preferences);
+      return {
+        ...state,
+        prepare: {
+          ...state.prepare,
+          outputBase: preferences.lastReportDirectory ?? state.prepare.outputBase,
+          maxFileMb: preferences.maxFileMb,
+          scanOptions: {
+            ...state.prepare.scanOptions,
+            context: preferences.scanContext,
+            batchSize: preferences.scanBatchSize,
+            dedupe: preferences.dedupe,
+            skipPluginJs: preferences.skipPluginJs,
+          },
+        },
+        translate: {
+          ...state.translate,
+          mode: preferences.translationMode,
+          chunkSize: preferences.chunkSize,
+          threshold: preferences.lowCostThreshold,
+          engineUrl: preferences.engineUrl,
+          engineModel: preferences.engineModel,
+        },
+        persistence: {
+          ...state.persistence,
+          hydrated: true,
+          schemaVersion: action.payload.schemaVersion,
+          preferences,
+          recentProjects: action.payload.recentProjects.map(({ projectId, projectDirectory }) => ({
+            projectId,
+            projectDirectory,
+          })),
+        },
+      };
+    }
+    case "historyLoaded":
+      return {
+        ...state,
+        persistence: {
+          ...state.persistence,
+          history: historyPageFrom(action.payload),
         },
       };
     case "stageSelected":
@@ -208,4 +320,39 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
       if (state.job?.id !== action.jobId) return state;
       return { ...state, status: "ready", job: { ...state.job, outcome: "cancelled" } };
   }
+}
+
+function safePreferencesFrom(preferences: SafePreferences): SafePreferences {
+  return {
+    lastReportDirectory: preferences.lastReportDirectory,
+    engineUrl: preferences.engineUrl,
+    engineModel: preferences.engineModel,
+    scanPreset: preferences.scanPreset,
+    maxFileMb: preferences.maxFileMb,
+    scanContext: preferences.scanContext,
+    scanBatchSize: preferences.scanBatchSize,
+    dedupe: preferences.dedupe,
+    skipPluginJs: preferences.skipPluginJs,
+    translationMode: preferences.translationMode,
+    chunkSize: preferences.chunkSize,
+    lowCostThreshold: preferences.lowCostThreshold,
+  };
+}
+
+function historyPageFrom(page: JobHistoryPage): JobHistoryPage {
+  return {
+    entries: page.entries.map((entry) => ({
+      jobId: entry.jobId,
+      operation: entry.operation,
+      outcome: entry.outcome,
+      exitCode: entry.exitCode,
+      interrupted: entry.interrupted,
+      recordedAtUnixMs: entry.recordedAtUnixMs,
+      artifactIds: [...entry.artifactIds],
+    })),
+    total: page.total,
+    page: page.page,
+    pageSize: page.pageSize,
+    totalPages: page.totalPages,
+  };
 }

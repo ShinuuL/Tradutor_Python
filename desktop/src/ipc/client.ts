@@ -7,17 +7,22 @@ import type {
   ApplySummary,
   CancelResult,
   ConfirmationRequest,
+  HistoryPageRequest,
   ImportTranslationMemoryRequest,
   ImportTranslationMemoryResult,
   JobEvent,
+  JobHistoryPage,
   LowCostRequest,
   NoTokensRequest,
   PrepareRestoreRequest,
+  PersistenceHydration,
+  RecentProjectReference,
   RestoreSummary,
   RetrySelectionRequest,
   ReviewPage,
   ReviewRequest,
   ScanRequest,
+  SafePreferences,
   TranslationRequest,
 } from "../domain/contracts";
 
@@ -112,4 +117,20 @@ export async function openArtifact(artifactId: string): Promise<void> {
 
 export async function importTm(request: ImportTranslationMemoryRequest): Promise<ImportTranslationMemoryResult> {
   return invoke<ImportTranslationMemoryResult>("import_tm", { request }).catch((error) => { throw appError(error); });
+}
+
+export async function loadPersistedState(): Promise<PersistenceHydration> {
+  return invoke<PersistenceHydration>("load_persisted_state").catch((error) => { throw appError(error); });
+}
+
+export async function savePreferences(preferences: SafePreferences): Promise<PersistenceHydration> {
+  return invoke<PersistenceHydration>("save_preferences", { preferences }).catch((error) => { throw appError(error); });
+}
+
+export async function registerRecentProject(project: RecentProjectReference): Promise<PersistenceHydration> {
+  return invoke<PersistenceHydration>("register_recent_project", { project }).catch((error) => { throw appError(error); });
+}
+
+export async function loadJobHistory(request: HistoryPageRequest): Promise<JobHistoryPage> {
+  return invoke<JobHistoryPage>("load_job_history", { request }).catch((error) => { throw appError(error); });
 }

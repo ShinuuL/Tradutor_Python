@@ -1,6 +1,54 @@
 export type Operation = "scan" | "translate" | "retry" | "noTokens" | "lowCost" | "apply" | "restore";
 export type JobOutcome = "succeeded" | "needs_review" | "failed" | "cancelled";
 export type LogLevel = "info" | "warning" | "error";
+export type TranslationModePreference = "translate" | "noTokens" | "lowCost";
+
+export interface SafePreferences {
+  lastReportDirectory: string | null;
+  engineUrl: string;
+  engineModel: string;
+  scanPreset: string;
+  maxFileMb: number;
+  scanContext: number;
+  scanBatchSize: number;
+  dedupe: boolean;
+  skipPluginJs: boolean;
+  translationMode: TranslationModePreference;
+  chunkSize: number;
+  lowCostThreshold: number;
+}
+
+export interface RecentProjectReference {
+  projectId: string;
+  projectDirectory: string;
+}
+
+export interface PersistenceHydration {
+  schemaVersion: number;
+  preferences: SafePreferences;
+  recentProjects: RecentProjectReference[];
+}
+
+export interface PersistedJob {
+  jobId: string;
+  operation: Operation;
+  outcome: JobOutcome | null;
+  exitCode: number | null;
+  interrupted: boolean;
+  recordedAtUnixMs: number;
+  artifactIds: string[];
+}
+
+export interface HistoryPageRequest {
+  page: number;
+  pageSize: number;
+}
+
+export interface JobHistoryPage extends HistoryPageRequest {
+  entries: PersistedJob[];
+  total: number;
+  totalPages: number;
+}
 
 export interface AdapterDetection {
   engine: string;
