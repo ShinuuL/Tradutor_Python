@@ -259,6 +259,13 @@ pub struct RetrySelectionRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
+pub struct PrepareApplyRequest {
+    pub report_artifact_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct ApplyConfirmationRequest {
     pub confirmation_token: String,
     pub summary_hash: String,
@@ -658,6 +665,21 @@ mod tests {
         assert!(value.get("scanJsonl").is_none());
         assert!(value.get("outputDir").is_none());
         assert!(request.validate().is_ok());
+    }
+
+    #[test]
+    fn prepare_apply_accepts_only_a_registered_report_identifier() {
+        let request: PrepareApplyRequest = serde_json::from_str(
+            r#"{"reportArtifactId":"artifact-7"}"#,
+        )
+        .expect("deserialize registered report request");
+        let value = serde_json::to_value(&request).expect("serialize request");
+
+        assert_eq!(value, serde_json::json!({ "reportArtifactId": "artifact-7" }));
+        assert!(serde_json::from_str::<PrepareApplyRequest>(
+            r#"{"reportArtifactId":"artifact-7","gameRoot":"C:/Games/game"}"#,
+        )
+        .is_err());
     }
 
     #[test]

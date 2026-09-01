@@ -10,7 +10,8 @@ use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
     validate_adapter_root, AdapterDetection, ApplyConfirmationRequest, ContractError,
     ImportTranslationMemoryRequest, JobEvent, Operation, PrepareRestoreRequest,
-    RestoreConfirmationRequest, RetrySelectionRequest, ScanRequest, TranslationRequest,
+    PrepareApplyRequest, RestoreConfirmationRequest, RetrySelectionRequest, ScanRequest,
+    TranslationRequest,
 };
 use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
@@ -566,7 +567,7 @@ pub fn load_review(
 pub fn prepare_apply(
     app_handle: tauri::AppHandle,
     reports: tauri::State<'_, Mutex<ReportState>>,
-    request: crate::commands::args::ApplyRequest,
+    request: PrepareApplyRequest,
 ) -> Result<ApplySummary, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     reports
@@ -796,7 +797,7 @@ mod tests {
         CommandError,
     };
     use crate::commands::args::{
-        ApplyRequest, LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
+        LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
     };
     use crate::contracts::{ContractError, Operation, TranslationRequest};
     use crate::jobs::runner::{
@@ -1278,17 +1279,24 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let projects = root.join("projects");
         let translated = projects.join("game-1").join("translated");
+        let scan = projects.join("game-1").join("scans").join("run-1.jsonl");
         let game = root.join("game");
         fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
         fs::create_dir_all(&game).expect("create game directory");
         fs::write(translated.join("data.txt"), "approved bytes").expect("write translation");
+        let report = translated.join("translation_report.csv");
+        fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
         let mut state = ReportState::default();
+        let report_artifact_id = state
+            .register_retry_association(&projects, &scan, &translated, &report)
+            .expect("register association");
         let summary = state
             .prepare_apply(
                 &projects,
-                ApplyRequest {
-                    translated_dir: translated,
-                    game_root: game,
+                crate::contracts::PrepareApplyRequest {
+                    report_artifact_id,
                 },
             )
             .expect("prepare apply");

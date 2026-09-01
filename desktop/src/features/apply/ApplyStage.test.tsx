@@ -80,6 +80,11 @@ function SeedWorkflow({ children }: { children: ReactNode }) {
         outputDir: "C:/Managed/game-1/translated",
       },
     });
+    dispatch({
+      type: "reviewLoaded",
+      projectId: "game-1",
+      reportArtifactId: "report-registered-1",
+    });
   // This fixture initializes the real reducer exactly once.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
@@ -139,8 +144,7 @@ test("shows both apply dialogs and spawns with one opaque authorization token on
 
   await waitFor(() => expect(applyTranslationMock).toHaveBeenCalledOnce());
   expect(prepareApplyMock).toHaveBeenCalledWith({
-    translatedDir: "C:/Managed/game-1/translated",
-    gameRoot: "C:/Games/game-1",
+    reportArtifactId: "report-registered-1",
   });
   expect(confirmApplyMock).toHaveBeenCalledWith({
     confirmationToken: "confirm-apply-once",
@@ -190,10 +194,6 @@ test("keeps the apply dialog, selected destination and explicit confirmation aft
   confirmApplyMock.mockRejectedValueOnce(new Error("internal command details"));
   renderStage();
 
-  const target = await screen.findByRole("combobox", { name: "Destino registrado" });
-  fireEvent.change(target, { target: { value: "C:/Games/game-2" } });
-  prepareApplyMock.mockResolvedValueOnce({ ...applySummary, gameRoot: "C:/Games/game-2" });
-
   const confirmDialog = await openApplyConfirmation();
   const destinationConfirmation = within(confirmDialog).getByRole("checkbox");
   fireEvent.click(destinationConfirmation);
@@ -204,7 +204,6 @@ test("keeps the apply dialog, selected destination and explicit confirmation aft
   );
   expect(screen.getByRole("dialog", { name: "Confirmar destino da aplicação" })).toBeInTheDocument();
   expect(destinationConfirmation).toBeChecked();
-  expect(target).toHaveValue("C:/Games/game-2");
   expect(screen.queryByText("internal command details")).not.toBeInTheDocument();
   expect(applyTranslationMock).not.toHaveBeenCalled();
 });
@@ -243,12 +242,11 @@ test("submits a confirmation token at most once even under repeated activation",
   await waitFor(() => expect(applyTranslationMock).toHaveBeenCalledOnce());
 });
 
-test("invalidates a prepared summary when the registered destination changes", async () => {
+test("regenerates the sealed summary using only its registered report id", async () => {
   prepareApplyMock
     .mockResolvedValueOnce(applySummary)
     .mockResolvedValueOnce({
       ...applySummary,
-      gameRoot: "C:/Games/game-2",
       summaryHash: "apply-summary-hash-2",
       confirmationToken: "confirm-apply-twice",
     });
@@ -259,17 +257,13 @@ test("invalidates a prepared summary when the registered destination changes", a
   fireEvent.click(within(firstDialog).getByRole("button", { name: "Voltar" }));
   await waitFor(() => expect(firstDialog).not.toBeInTheDocument());
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Destino registrado" }), {
-    target: { value: "C:/Games/game-2" },
-  });
   fireEvent.click(screen.getByRole("button", { name: "Revisar aplicação" }));
   const secondDialog = await screen.findByRole("dialog", { name: "Revisar aplicação da tradução" });
 
-  expect(secondDialog).toHaveTextContent("C:/Games/game-2");
+  expect(secondDialog).toHaveTextContent("C:/Games/game-1");
   expect(secondDialog).toHaveTextContent("apply-summary-hash-2");
   expect(prepareApplyMock).toHaveBeenNthCalledWith(2, {
-    translatedDir: "C:/Managed/game-1/translated",
-    gameRoot: "C:/Games/game-2",
+    reportArtifactId: "report-registered-1",
   });
 });
 

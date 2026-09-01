@@ -2,7 +2,7 @@ use crate::commands::args::{ApplyRequest, ConfirmedApply, RestoreRequest};
 use crate::confirmation::{
     secure_id, AffectedArtifact, ApplySummary, ConfirmationError, ConfirmationStore,
 };
-use crate::contracts::{PrepareRestoreRequest, RetrySelectionRequest};
+use crate::contracts::{PrepareApplyRequest, PrepareRestoreRequest, RetrySelectionRequest};
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -156,6 +156,12 @@ pub enum ReportError {
     UnmanagedTranslatedDirectory,
     #[error("game root is not an existing directory")]
     InvalidGameRoot,
+    #[error("apply report has no registered translation association")]
+    MissingApplyAssociation,
+    #[error("registered scan does not identify one existing game root")]
+    InvalidRegisteredGameRoot,
+    #[error("registered scan has more than one game root; scan one game before applying")]
+    AmbiguousApplyGameRoots,
     #[error("manifest is not a valid JSON object")]
     InvalidManifest,
     #[error("secure confirmation could not be created: {0}")]
@@ -424,25 +430,40 @@ impl ReportState {
     pub fn prepare_apply(
         &mut self,
         projects_dir: &Path,
-        request: ApplyRequest,
+        request: PrepareApplyRequest,
     ) -> Result<ApplySummary, ReportError> {
         let projects_dir = projects_dir
             .canonicalize()
             .map_err(|_| ReportError::UnknownProject)?;
-        let translated_dir = request
-            .translated_dir
+        let report = self.artifacts.resolve(&request.report_artifact_id)?;
+        let registered_report = self
+            .artifacts
+            .entries
+            .get(&request.report_artifact_id)
+            .ok_or(ReportError::UnknownArtifact)?;
+        let association = self
+            .retry_associations
+            .get(&request.report_artifact_id)
+            .cloned()
+            .ok_or(ReportError::MissingApplyAssociation)?;
+        if registered_report.kind != ArtifactKind::ReviewCsv
+            || association.canonical_project != registered_report.canonical_project
+            || !association.canonical_project.starts_with(&projects_dir)
+        {
+            return Err(ReportError::MissingApplyAssociation);
+        }
+        let translated_dir = association
+            .canonical_output_dir
             .canonicalize()
             .map_err(|_| ReportError::UnmanagedTranslatedDirectory)?;
-        if !translated_dir.is_dir() || !translated_dir.starts_with(&projects_dir) {
+        if !translated_dir.is_dir()
+            || !translated_dir.starts_with(&association.canonical_project)
+            || report != translated_dir.join(REVIEW_REPORT_NAME)
+        {
             return Err(ReportError::UnmanagedTranslatedDirectory);
         }
-        let game_root = request
-            .game_root
-            .canonicalize()
-            .map_err(|_| ReportError::InvalidGameRoot)?;
-        if !game_root.is_dir() {
-            return Err(ReportError::InvalidGameRoot);
-        }
+        let scan_jsonl = self.artifacts.resolve(&association.scan_artifact_id)?;
+        let game_root = registered_game_root(&scan_jsonl)?;
         let affected_files =
             register_translation_artifacts(&mut self.artifacts, &projects_dir, &translated_dir)?;
         let manifest_path = translated_dir.join("applied_manifest.json");
@@ -997,6 +1018,31 @@ fn tm_import_lock(destination: &Path) -> Arc<Mutex<()>> {
         .entry(destination.to_owned())
         .or_insert_with(|| Arc::new(Mutex::new(())))
         .clone()
+}
+
+fn registered_game_root(scan_jsonl: &Path) -> Result<PathBuf, ReportError> {
+    let contents = fs::read_to_string(scan_jsonl).map_err(|_| ReportError::InvalidRegisteredGameRoot)?;
+    let mut roots = BTreeSet::new();
+    for line in contents.lines().filter(|line| !line.trim().is_empty()) {
+        let value: Value = serde_json::from_str(line).map_err(|_| ReportError::InvalidRegisteredGameRoot)?;
+        let root = value
+            .get("root")
+            .and_then(Value::as_str)
+            .filter(|root| !root.trim().is_empty())
+            .ok_or(ReportError::InvalidRegisteredGameRoot)?;
+        let root = Path::new(root)
+            .canonicalize()
+            .map_err(|_| ReportError::InvalidRegisteredGameRoot)?;
+        if !root.is_dir() {
+            return Err(ReportError::InvalidRegisteredGameRoot);
+        }
+        roots.insert(root);
+    }
+    match roots.len() {
+        0 => Err(ReportError::InvalidRegisteredGameRoot),
+        1 => Ok(roots.pop_first().expect("one registered root")),
+        _ => Err(ReportError::AmbiguousApplyGameRoots),
+    }
 }
 
 fn register_translation_artifacts(
@@ -1859,18 +1905,25 @@ mod tests {
         let _cleanup = Cleanup(root.clone());
         let projects = root.join("projects");
         let translated = projects.join("game-1").join("translated");
+        let scan = projects.join("game-1").join("scans").join("run-1.jsonl");
         let game = root.join("game");
         fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
         fs::create_dir_all(&game).expect("create game directory");
         let translated_file = translated.join("data.txt");
         fs::write(&translated_file, "first translation").expect("write translated file");
+        let report = translated.join(REVIEW_REPORT_NAME);
+        fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
         let mut state = ReportState::default();
+        let report_artifact_id = state
+            .register_retry_association(&projects, &scan, &translated, &report)
+            .expect("register association");
         let summary = state
             .prepare_apply(
                 &projects,
-                ApplyRequest {
-                    translated_dir: translated,
-                    game_root: game,
+                PrepareApplyRequest {
+                    report_artifact_id,
                 },
             )
             .expect("prepare apply");
@@ -1886,6 +1939,51 @@ mod tests {
     }
 
     #[test]
+    fn prepare_apply_resolves_only_the_registered_report_association() {
+        let root = workspace("apply-registered-association");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let translated = project.join("translated");
+        let report = translated.join(REVIEW_REPORT_NAME);
+        let scan = project.join("scans").join("run-1.jsonl");
+        let game = root.join("game");
+        fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
+        fs::create_dir_all(&game).expect("create game directory");
+        fs::write(translated.join("data.txt"), "approved translation").expect("write translation");
+        fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
+        fs::write(
+            &scan,
+            format!("{{\"root\":{}}}\n", serde_json::to_string(&game).expect("serialize root")),
+        )
+        .expect("write scan");
+        let mut state = ReportState::default();
+        let report_artifact_id = state
+            .register_retry_association(&projects, &scan, &translated, &report)
+            .expect("register association");
+
+        let summary = state
+            .prepare_apply(
+                &projects,
+                crate::contracts::PrepareApplyRequest { report_artifact_id },
+            )
+            .expect("prepare from registered association");
+
+        assert_eq!(summary.translated_dir, translated.canonicalize().expect("canonical output"));
+        assert_eq!(summary.game_root, game.canonicalize().expect("canonical game"));
+        assert!(matches!(
+            state.prepare_apply(
+                &projects,
+                crate::contracts::PrepareApplyRequest {
+                    report_artifact_id: game.to_string_lossy().into_owned(),
+                },
+            ),
+            Err(ReportError::UnknownArtifact)
+        ));
+    }
+
+    #[test]
     fn apply_uses_a_frozen_snapshot_when_source_changes_at_the_spawn_boundary() {
         use crate::commands::args::build_apply_args;
 
@@ -1893,18 +1991,25 @@ mod tests {
         let _cleanup = Cleanup(root.clone());
         let projects = root.join("projects");
         let translated = projects.join("game-1").join("translated");
+        let scan = projects.join("game-1").join("scans").join("run-1.jsonl");
         let game = root.join("game");
         fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
         fs::create_dir_all(&game).expect("create game directory");
         let source = translated.join("data.txt");
         fs::write(&source, "approved bytes").expect("write source");
+        let report = translated.join(REVIEW_REPORT_NAME);
+        fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
         let mut state = ReportState::default();
+        let report_artifact_id = state
+            .register_retry_association(&projects, &scan, &translated, &report)
+            .expect("register association");
         let summary = state
             .prepare_apply(
                 &projects,
-                ApplyRequest {
-                    translated_dir: translated,
-                    game_root: game,
+                PrepareApplyRequest {
+                    report_artifact_id,
                 },
             )
             .expect("prepare");

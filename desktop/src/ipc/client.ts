@@ -3,7 +3,7 @@ import type {
   ApplyAuthorization,
   AdapterDetection,
   ArtifactPreview,
-  ApplyRequest,
+  PrepareApplyRequest,
   ApplySummary,
   CancelResult,
   ConfirmationRequest,
@@ -79,7 +79,7 @@ export async function loadReview(request: ReviewRequest): Promise<ReviewPage> {
   return invoke<ReviewPage>("load_review", { request }).catch((error) => { throw appError(error); });
 }
 
-export async function prepareApply(request: ApplyRequest): Promise<ApplySummary> {
+export async function prepareApply(request: PrepareApplyRequest): Promise<ApplySummary> {
   return invoke<ApplySummary>("prepare_apply", { request }).catch((error) => { throw appError(error); });
 }
 

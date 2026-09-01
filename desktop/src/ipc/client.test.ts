@@ -88,7 +88,7 @@ test("exposes one typed call for every remaining approved command", async () => 
   await startLowCost({ scanJsonl: "scan.jsonl", outputDir: "out", chunkSize: 8, threshold: 5 }, onEvent);
   await cancelJob("job-11");
   await loadReview({ projectId: "game-1", sortBy: "itemId", sortDirection: "ascending", page: 0, pageSize: 25 });
-  await prepareApply({ translatedDir: "translated", gameRoot: "game" });
+  await prepareApply({ reportArtifactId: "report-registered-1" });
   await confirmApply({ confirmationToken: "confirm-1", summaryHash: "hash-1" });
   await applyTranslation("apply-1", onEvent);
   await prepareRestore({ manifestArtifactId: "manifest-1" });
@@ -127,6 +127,10 @@ test("exposes one typed call for every remaining approved command", async () => 
   });
   expect(JSON.stringify(invokeMock.mock.calls[0]?.[1])).not.toMatch(
     /scanJsonl|outputDir|iApproveWriteGameFiles/i,
+  );
+  expect(invokeMock.mock.calls[5]?.[1]).toEqual({ request: { reportArtifactId: "report-registered-1" } });
+  expect(JSON.stringify(invokeMock.mock.calls[5]?.[1])).not.toMatch(
+    /translatedDir|gameRoot|path|iApproveWriteGameFiles/i,
   );
   expect(invokeMock.mock.calls[6]?.[1]).toEqual({ request: { confirmationToken: "confirm-1", summaryHash: "hash-1" } });
   expect(invokeMock.mock.calls[11]?.[1]).toBeUndefined();

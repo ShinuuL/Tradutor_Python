@@ -84,9 +84,17 @@ test("only selects stages whose workflow prerequisites are available", () => {
     outcome: "succeeded",
   });
 
-  expect(canSelectStage(translated, "apply")).toBe(true);
+  expect(canSelectStage(translated, "apply")).toBe(false);
 
-  const applySelected = workflowReducer(translated, { type: "stageSelected", stage: "apply" });
+  const reviewed = workflowReducer(translated, {
+    type: "reviewLoaded",
+    projectId: "example",
+    reportArtifactId: "report-registered-1",
+  });
+
+  expect(canSelectStage(reviewed, "apply")).toBe(true);
+
+  const applySelected = workflowReducer(reviewed, { type: "stageSelected", stage: "apply" });
   const applying = workflowReducer(applySelected, {
     type: "jobStarted",
     jobId: "apply-job-kept-visible",

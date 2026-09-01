@@ -103,9 +103,8 @@ export interface LowCostRequest {
   engineModel?: string;
 }
 
-export interface ApplyRequest {
-  translatedDir: string;
-  gameRoot: string;
+export interface PrepareApplyRequest {
+  reportArtifactId: string;
 }
 
 export interface ConfirmationRequest {

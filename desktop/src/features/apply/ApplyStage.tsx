@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import type { ApplySummary, JobEvent, RestoreSummary } from "../../domain/contracts";
 import {
@@ -54,7 +54,6 @@ function RestoreSummaryDetails({ summary }: { summary: RestoreSummary }) {
 
 export function ApplyStage() {
   const { state, dispatch } = useWorkflow();
-  const [selectedGameRoot, setSelectedGameRoot] = useState(state.prepare.roots[0] ?? "");
   const [applySummary, setApplySummary] = useState<ApplySummary>();
   const [restoreSummary, setRestoreSummary] = useState<RestoreSummary>();
   const [applyReviewOpen, setApplyReviewOpen] = useState(false);
@@ -74,12 +73,6 @@ export function ApplyStage() {
   const applyTriggerRef = useRef<HTMLButtonElement>(null);
   const restoreTriggerRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!selectedGameRoot && state.prepare.roots[0]) {
-      setSelectedGameRoot(state.prepare.roots[0]);
-    }
-  }, [selectedGameRoot, state.prepare.roots]);
-
   const onJobEvent = (event: JobEvent) => {
     if (event.event === "started") dispatch({ type: "jobStarted", jobId: event.jobId, operation: event.operation });
     if (event.event === "progress") dispatch({ type: "jobProgressed", jobId: event.jobId, completed: event.completed, total: event.total });
@@ -89,20 +82,12 @@ export function ApplyStage() {
     if (event.event === "finished") dispatch({ type: "jobFinished", jobId: event.jobId, outcome: event.outcome });
   };
 
-  const invalidateApplySummary = (gameRoot: string) => {
-    setSelectedGameRoot(gameRoot);
-    setApplySummary(undefined);
-    setApplyConfirmed(false);
-    setApplyError(undefined);
-    setSubmitted((current) => current === "apply" ? undefined : current);
-  };
-
   const prepareApplyReview = async (open: boolean) => {
     if (!open) {
       setApplyReviewOpen(false);
       return;
     }
-    if (!state.translate.outputDir || !selectedGameRoot) return;
+    if (!state.review?.reportArtifactId) return;
     setPreparing("apply");
     setStageError(undefined);
     setApplyError(undefined);
@@ -110,8 +95,7 @@ export function ApplyStage() {
     setSubmitted((current) => current === "apply" ? undefined : current);
     try {
       const summary = await prepareApply({
-        translatedDir: state.translate.outputDir,
-        gameRoot: selectedGameRoot,
+        reportArtifactId: state.review.reportArtifactId,
       });
       if (!summary.confirmationToken) throw new Error("missing confirmation token");
       setApplySummary(summary);
@@ -240,22 +224,12 @@ export function ApplyStage() {
             <h3>Aplicar tradução</h3>
             <p>Usa a saída gerenciada da tradução e cria backup e manifesto antes da escrita.</p>
           </div>
-          <label className="operation-field">
-            Destino registrado
-            <select
-              value={selectedGameRoot}
-              onChange={(event) => invalidateApplySummary(event.target.value)}
-              disabled={operationBlocked}
-            >
-              {state.prepare.roots.map((root) => <option key={root} value={root}>{root}</option>)}
-            </select>
-          </label>
-          <p className="operation-source">Origem gerenciada: <code>{state.translate.outputDir || "Indisponível"}</code></p>
+          <p className="operation-source">A origem e o destino serão resolvidos pelo relatório registrado.</p>
           <ConfirmDialog
             open={applyReviewOpen}
             onOpenChange={(open) => void prepareApplyReview(open)}
             triggerLabel={preparing === "apply" ? "Preparando resumo…" : "Revisar aplicação"}
-            triggerDisabled={operationBlocked || !selectedGameRoot || !state.translate.outputDir}
+            triggerDisabled={operationBlocked || !state.review?.reportArtifactId}
             triggerRef={applyTriggerRef}
             title="Revisar aplicação da tradução"
             description="Este é o resumo selado que será vinculado à autorização."

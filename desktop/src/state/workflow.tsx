@@ -158,8 +158,7 @@ export function canSelectStage(state: WorkflowState, stage: WorkflowStage): bool
     case "apply": {
       const job = state.job;
       if (!job) return false;
-      return Boolean(state.translate.outputDir.trim())
-        && state.prepare.roots.length > 0
+      return Boolean(state.review?.reportArtifactId)
         && (["apply", "restore"].includes(job.operation)
           || (job.outcome === "succeeded"
             && ["translate", "retry", "lowCost"].includes(job.operation)));
