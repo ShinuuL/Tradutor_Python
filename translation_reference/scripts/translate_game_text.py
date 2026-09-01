@@ -104,7 +104,7 @@ if str(LIB_DIR) not in sys.path:
 import appliers  # noqa: E402
 from global_tm import ChainedTM, with_global_file_prefix  # noqa: E402
 from name_repair import strip_spurious_brackets  # noqa: E402
-from tm_db import hash_text as tm_hash_text  # noqa: E402
+from tm_db import TranslationDB, hash_text as tm_hash_text  # noqa: E402
 from tm_store import TMStore  # noqa: E402
 from translation_engine import (  # noqa: E402
     NOTE_DIVERGENT,
@@ -150,6 +150,54 @@ class CliError(Exception):
     def __init__(self, message, exit_code=2):
         super().__init__(message)
         self.exit_code = exit_code
+
+
+class SQLiteTM:
+    """Adapter opt-in para o indice SQLite fornecido pelo host Rust."""
+
+    def __init__(self, db_path, rows, game_root, engine_name=None):
+        self._db = TranslationDB(db_path)
+        canonical_root = str(Path(game_root).resolve())
+        self.game_id = tm_hash_text(canonical_root)
+        detected_engine = next(
+            (
+                str(row.get("engine") or "").strip()
+                for row in rows
+                if str(row.get("engine") or "").strip()
+            ),
+            "",
+        )
+        self.engine = str(engine_name or detected_engine or "unknown")
+
+    def lookup(self, source):
+        matches = self._db.lookup(tm_hash_text(source))
+        translated = [row for row in matches if row.get("translated")]
+        for row in translated:
+            if row.get("game_id") == self.game_id:
+                return row["translated"]
+        return translated[0]["translated"] if translated else None
+
+    def add_many(self, records):
+        for record in records:
+            source = str(record.get("source") or "")
+            if not source:
+                continue
+            self._db.upsert(
+                {
+                    "engine": self.engine,
+                    "game_id": self.game_id,
+                    "file": str(record.get("file") or ""),
+                    "source_key": str(
+                        record.get("item_id") or tm_hash_text(source)
+                    ),
+                    "original": source,
+                    "translated": record.get("target"),
+                    "status": "tm_hit" if record.get("target") else "pending",
+                }
+            )
+
+    def close(self):
+        self._db.close()
 
 
 @dataclass
@@ -841,6 +889,7 @@ def run_translate(
     tm_global_path=None,
     rows_override=None,
     events=None,
+    tm_db_path=None,
 ):
     """Executa o fluxo completo de traducao. Engine e injetavel.
 
@@ -887,9 +936,16 @@ def run_translate(
 
     game_tm = TMStore(tm_path) if tm_path else None
     global_tm = TMStore(tm_global_path) if tm_global_path else None
+    sqlite_tm = (
+        SQLiteTM(tm_db_path, rows, src_root)
+        if tm_db_path and (not dry_run or Path(tm_db_path).is_file())
+        else None
+    )
     # Ordem fixa da cadeia quando ha as duas memorias: global primeiro,
     # TM por-jogo depois (primeiro acerto vence).
-    stores = [store for store in (global_tm, game_tm) if store is not None]
+    stores = [
+        store for store in (sqlite_tm, global_tm, game_tm) if store is not None
+    ]
     if len(stores) > 1:
         tm = ChainedTM(stores)
     elif stores:
@@ -951,6 +1007,8 @@ def run_translate(
             statuses[record["status"]] += 1
         print("Resumo: " + _summary_line(statuses))
         print("dry-run: nada foi gravado em disco.")
+        if sqlite_tm is not None:
+            sqlite_tm.close()
         return result
 
     rows_by_file = build_rows_by_file(records)
@@ -972,6 +1030,8 @@ def run_translate(
         # (nome da pasta de saida); a TM por-jogo guarda o caminho cru.
         game_id = str(out_dir.name or "").strip() or "jogo"
         global_tm.add_many(with_global_file_prefix(new_pairs, game_id))
+    if new_pairs and sqlite_tm is not None:
+        sqlite_tm.add_many(new_pairs)
 
     result.update(csv_path=csv_path, md_path=md_path, new_tm_pairs=new_pairs)
     print("Resumo: " + _summary_line(statuses))
@@ -981,6 +1041,8 @@ def run_translate(
         print("Memoria de traducao: %s | novos pares: %d" % (tm_path, len(new_pairs)))
     if global_tm is not None:
         print("Memoria global: %s | novos pares: %d" % (tm_global_path, len(new_pairs)))
+    if sqlite_tm is not None:
+        sqlite_tm.close()
     return result
 
 
@@ -1525,6 +1587,11 @@ def cmd_translate_cli(argv):
         ),
     )
     parser.add_argument(
+        "--tm-db",
+        default=None,
+        help="Indice SQLite persistente (path explicito fornecido pelo host).",
+    )
+    parser.add_argument(
         "--engine-url",
         default=None,
         help="URL base compativel com OpenAI (padrao Ollama local).",
@@ -1572,6 +1639,7 @@ def cmd_translate_cli(argv):
             limit=args.limit,
             tm_global_path=args.tm_global,
             events=events,
+            tm_db_path=args.tm_db,
         )
     except CliError as exc:
         print("ERRO: %s" % exc)
@@ -1736,6 +1804,7 @@ def cmd_retry(
         tm_global_path=tm_global_path,
         rows_override=chosen_rows,
         events=events,
+        tm_db_path=None if args.force_engine else args.tm_db,
     )
 
     # --- merge: preservar linhas originais nao re-traduzidas ---
@@ -1808,6 +1877,11 @@ def cmd_retry_cli(argv):
             "Status que serao re-traduzidos, separados por virgula "
             "(padrao: failed,needs_review; validos: %s)." % ", ".join(STATUS_ORDER)
         ),
+    )
+    parser.add_argument(
+        "--tm-db",
+        default=None,
+        help="Indice SQLite persistente (path explicito fornecido pelo host).",
     )
     parser.add_argument(
         "--item-ids",
@@ -1884,7 +1958,13 @@ NO_TOKENS_STATUS_ORDER = ("tm_hit", "pending")
 
 
 def cmd_no_tokens(
-    scan_path, out_dir, engine_name, tm_path=None, tm_global_path=None, events=None
+    scan_path,
+    out_dir,
+    engine_name,
+    tm_path=None,
+    tm_global_path=None,
+    events=None,
+    tm_db_path=None,
 ):
     """Gera pacote usando apenas memoria/glossario existente, sem chamar LLM.
 
@@ -1906,7 +1986,13 @@ def cmd_no_tokens(
     # Monta a cadeia de TM (por-jogo + global, mesma logica do translate)
     game_tm = TMStore(tm_path) if tm_path else None
     global_tm = TMStore(tm_global_path) if tm_global_path else None
-    stores = [store for store in (global_tm, game_tm) if store is not None]
+    game_root = derive_root(rows) or scan_path.parent
+    sqlite_tm = (
+        SQLiteTM(tm_db_path, rows, game_root, engine_name) if tm_db_path else None
+    )
+    stores = [
+        store for store in (sqlite_tm, global_tm, game_tm) if store is not None
+    ]
     if len(stores) > 1:
         tm = ChainedTM(stores)
     elif stores:
@@ -2040,7 +2126,11 @@ def cmd_no_tokens(
     print("Relatorio: %s" % md_path)
 
     if pending_count > 0:
+        if sqlite_tm is not None:
+            sqlite_tm.close()
         return 1
+    if sqlite_tm is not None:
+        sqlite_tm.close()
     return 0
 
 
@@ -2070,6 +2160,11 @@ def cmd_no_tokens_cli(argv):
         "--tm-global", default=None,
         help="Arquivo JSONL do cache global entre jogos (opcional).",
     )
+    parser.add_argument(
+        "--tm-db",
+        default=None,
+        help="Indice SQLite persistente (path explicito fornecido pelo host).",
+    )
     add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
     events = writer_from_args(args)
@@ -2081,6 +2176,7 @@ def cmd_no_tokens_cli(argv):
             tm_path=args.tm,
             tm_global_path=args.tm_global,
             events=events,
+            tm_db_path=args.tm_db,
         )
     except CliError as exc:
         print("ERRO: %s" % exc)
@@ -2107,6 +2203,7 @@ def cmd_low_cost(
     tm_path=None,
     tm_global_path=None,
     events=None,
+    tm_db_path=None,
 ):
     """Traduz apenas textos novos, repetidos de alto impacto ou ambiguo.
 
@@ -2128,7 +2225,11 @@ def cmd_low_cost(
     # Monta TM
     game_tm = TMStore(tm_path) if tm_path else None
     global_tm = TMStore(tm_global_path) if tm_global_path else None
-    stores = [store for store in (global_tm, game_tm) if store is not None]
+    game_root = derive_root(rows) or scan_path.parent
+    sqlite_tm = SQLiteTM(tm_db_path, rows, game_root) if tm_db_path else None
+    stores = [
+        store for store in (sqlite_tm, global_tm, game_tm) if store is not None
+    ]
     if len(stores) > 1:
         tm = ChainedTM(stores)
     elif stores:
@@ -2296,6 +2397,8 @@ def cmd_low_cost(
     if new_pairs and global_tm is not None:
         game_id = str(out_dir.name or "").strip() or "jogo"
         global_tm.add_many(with_global_file_prefix(new_pairs, game_id))
+    if new_pairs and sqlite_tm is not None:
+        sqlite_tm.add_many(new_pairs)
 
     print(
         "Resumo: tm_hit=%d llm=%d skip=%d failed=%d"
@@ -2321,6 +2424,8 @@ def cmd_low_cost(
         events.emit("artifact", kind="lowCostReport", path=str(md_path))
         events.emit("summary", outcome="succeeded", counts=dict(status_counts))
 
+    if sqlite_tm is not None:
+        sqlite_tm.close()
     return 0
 
 
@@ -2363,6 +2468,11 @@ def cmd_low_cost_cli(argv):
         "--tm-global", default=None,
         help="Arquivo JSONL do cache global entre jogos (opcional).",
     )
+    parser.add_argument(
+        "--tm-db",
+        default=None,
+        help="Indice SQLite persistente (path explicito fornecido pelo host).",
+    )
     add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
     events = writer_from_args(args)
@@ -2381,6 +2491,7 @@ def cmd_low_cost_cli(argv):
             tm_path=args.tm,
             tm_global_path=args.tm_global,
             events=events,
+            tm_db_path=args.tm_db,
         )
     except CliError as exc:
         print("ERRO: %s" % exc)

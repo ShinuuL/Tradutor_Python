@@ -85,6 +85,11 @@ class TranslationDBTestCase(unittest.TestCase):
 
 
 class EmptyDBTests(TranslationDBTestCase):
+    def test_db_path_is_required_instead_of_falling_back_to_cwd(self):
+        with self.assertRaisesRegex(ValueError, "db_path explicito"):
+            tm_db.TranslationDB()
+        self.assertFalse((TMP / "reports" / "tm" / "tm.sqlite").exists())
+
     def test_empty_db_has_tables_and_zero_entries(self):
         db = tm_db.TranslationDB(self.tmp_db())
         try:

@@ -32,7 +32,7 @@ from pathlib import Path
 
 __all__ = ["TranslationDB", "DEFAULT_DB_PATH", "hash_text"]
 
-DEFAULT_DB_PATH = "reports/tm/tm.sqlite"
+DEFAULT_DB_PATH = None
 
 # Diretorios padrao para lazy seed (TMStore por-jogo e global).
 _DEFAULT_TM_DIR = "reports/tm"
@@ -51,7 +51,7 @@ class TranslationDB:
 
     def __init__(self, db_path=None):
         if db_path is None:
-            db_path = DEFAULT_DB_PATH
+            raise ValueError("db_path explicito e obrigatorio")
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.db_path))

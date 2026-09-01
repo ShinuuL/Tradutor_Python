@@ -312,6 +312,37 @@ pub fn build_restore_args(request: &RestoreRequest) -> SidecarCommand {
     command(SidecarProgram::Translator, args, &["restoreManifest"])
 }
 
+pub fn with_managed_translation_memory(
+    mut command: SidecarCommand,
+    global_tm: &std::path::Path,
+    sqlite_tm: &std::path::Path,
+) -> SidecarCommand {
+    let mut filtered = Vec::with_capacity(command.args.len() + 4);
+    let mut arguments = command.args.into_iter();
+    while let Some(argument) = arguments.next() {
+        if argument == "--tm-global" || argument == "--tm-db" {
+            let _ = arguments.next();
+        } else {
+            filtered.push(argument);
+        }
+    }
+    let events_position = filtered
+        .iter()
+        .position(|argument| argument == "--events-jsonl")
+        .unwrap_or(filtered.len());
+    filtered.splice(
+        events_position..events_position,
+        [
+            OsString::from("--tm-global"),
+            global_tm.as_os_str().to_owned(),
+            OsString::from("--tm-db"),
+            sqlite_tm.as_os_str().to_owned(),
+        ],
+    );
+    command.args = filtered;
+    command
+}
+
 fn command(
     program: SidecarProgram,
     args: Vec<OsString>,
@@ -595,6 +626,53 @@ mod tests {
             low_cost.required_artifact_kinds,
             vec!["lowCostCsv", "lowCostReport"]
         );
+    }
+
+    #[test]
+    fn app_managed_memory_replaces_free_global_path_and_supplies_sqlite_index() {
+        let command = build_retry_args(&RetryRequest {
+            scan_jsonl: PathBuf::from("C:/Projetos/scan.jsonl"),
+            output_dir: PathBuf::from("C:/Projetos/translated"),
+            item_ids: vec!["T0001".into()],
+            chunk_size: 4,
+            force_engine: false,
+            game_tm: Some(PathBuf::from("C:/Projetos/game.jsonl")),
+            global_tm: Some(PathBuf::from("C:/frontend-controlled/global.jsonl")),
+            engine_url: None,
+            engine_model: None,
+        });
+
+        let managed = with_managed_translation_memory(
+            command,
+            &PathBuf::from("C:/AppData/TradutorDGames/translation-memory/global.jsonl"),
+            &PathBuf::from("C:/AppData/TradutorDGames/translation-memory/tm.sqlite"),
+        );
+
+        assert_eq!(
+            managed.args,
+            os(&[
+                "retry",
+                "--scan",
+                "C:/Projetos/scan.jsonl",
+                "--out-dir",
+                "C:/Projetos/translated",
+                "--item-ids",
+                "T0001",
+                "--chunk-size",
+                "4",
+                "--tm",
+                "C:/Projetos/game.jsonl",
+                "--tm-global",
+                "C:/AppData/TradutorDGames/translation-memory/global.jsonl",
+                "--tm-db",
+                "C:/AppData/TradutorDGames/translation-memory/tm.sqlite",
+                "--events-jsonl",
+            ])
+        );
+        assert!(!managed
+            .args
+            .iter()
+            .any(|argument| argument == "C:/frontend-controlled/global.jsonl"));
     }
 
     #[test]

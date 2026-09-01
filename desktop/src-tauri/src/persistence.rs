@@ -1,14 +1,18 @@
 use crate::contracts::{
-    HistoryPageRequest, JobHistoryPage, JobOutcome, PersistedJob, PersistenceHydration,
-    PersistenceSnapshot, RecentProjectReference, RegisteredArtifactReference, SafePreferences,
+    HistoryPageRequest, JobEvent, JobHistoryPage, JobOutcome, Operation, PersistedJob,
+    PersistenceHydration, PersistenceSnapshot, RecentProjectReference, RegisteredArtifactReference,
+    SafePreferences,
 };
+use crate::jobs::supervisor::JobEventSink;
 use crate::paths::AppPaths;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 const SCHEMA_VERSION: u32 = 1;
@@ -42,6 +46,96 @@ pub enum PersistenceError {
 pub struct PersistenceStore {
     paths: AppPaths,
     snapshot_path: PathBuf,
+}
+
+pub struct PersistingJobEventSink<S> {
+    store: Arc<Mutex<PersistenceStore>>,
+    downstream: S,
+    active: Mutex<Option<ActivePersistentJob>>,
+}
+
+struct ActivePersistentJob {
+    job_id: String,
+    operation: Operation,
+    artifact_ids: Vec<String>,
+}
+
+impl<S> PersistingJobEventSink<S> {
+    pub fn new(store: Arc<Mutex<PersistenceStore>>, downstream: S) -> Self {
+        Self {
+            store,
+            downstream,
+            active: Mutex::new(None),
+        }
+    }
+
+    fn observe(&self, event: &JobEvent) {
+        match event {
+            JobEvent::Started { job_id, operation } => {
+                if let Ok(mut active) = self.active.lock() {
+                    *active = Some(ActivePersistentJob {
+                        job_id: job_id.clone(),
+                        operation: *operation,
+                        artifact_ids: Vec::new(),
+                    });
+                }
+            }
+            JobEvent::Artifact { job_id, kind, path } => {
+                let artifact_id = self
+                    .store
+                    .lock()
+                    .ok()
+                    .and_then(|store| store.register_validated_artifact(kind, path).ok());
+                if let (Some(artifact_id), Ok(mut active)) = (artifact_id, self.active.lock()) {
+                    if let Some(active) = active.as_mut().filter(|active| active.job_id == *job_id)
+                    {
+                        active.artifact_ids.push(artifact_id);
+                        deduplicate(&mut active.artifact_ids, |value| value.clone());
+                    }
+                }
+            }
+            JobEvent::Finished {
+                job_id,
+                outcome,
+                exit_code,
+            } => {
+                let active = self.active.lock().ok().and_then(|mut active| {
+                    active
+                        .as_ref()
+                        .is_some_and(|active| active.job_id == *job_id)
+                        .then(|| active.take())
+                        .flatten()
+                });
+                if let Some(active) = active {
+                    let recorded_at_unix_ms = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis()
+                        .try_into()
+                        .unwrap_or(u64::MAX);
+                    if let Ok(store) = self.store.lock() {
+                        let _ = store.record_job(PersistedJob {
+                            job_id: active.job_id,
+                            operation: active.operation,
+                            outcome: Some(*outcome),
+                            exit_code: Some(*exit_code),
+                            interrupted: false,
+                            recorded_at_unix_ms,
+                            artifact_ids: active.artifact_ids,
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl<S: JobEventSink> JobEventSink for PersistingJobEventSink<S> {
+    fn send(&self, event: JobEvent) {
+        self.observe(&event);
+        self.downstream.send(event);
+    }
 }
 
 impl PersistenceStore {
@@ -120,6 +214,71 @@ impl PersistenceStore {
         snapshot.registered_artifacts.push(artifact);
         self.write_snapshot(&snapshot)?;
         Ok(())
+    }
+
+    pub fn register_validated_artifact(
+        &self,
+        kind: &str,
+        path: &Path,
+    ) -> Result<String, PersistenceError> {
+        let managed_root = self
+            .paths
+            .projects_dir
+            .canonicalize()
+            .map_err(|_| PersistenceError::InvalidArtifactReference)?;
+        let path = path
+            .canonicalize()
+            .map_err(|_| PersistenceError::InvalidArtifactReference)?;
+        if kind.trim().is_empty() || !path.is_file() || !path.starts_with(&managed_root) {
+            return Err(PersistenceError::InvalidArtifactReference);
+        }
+        let relative = path
+            .strip_prefix(&managed_root)
+            .map_err(|_| PersistenceError::InvalidArtifactReference)?;
+        let project_component = relative
+            .components()
+            .next()
+            .filter(|component| matches!(component, Component::Normal(_)))
+            .ok_or(PersistenceError::InvalidArtifactReference)?;
+        let project_id = project_component.as_os_str().to_string_lossy().into_owned();
+        let project_directory = managed_root
+            .join(project_component.as_os_str())
+            .canonicalize()
+            .map_err(|_| PersistenceError::InvalidProjectReference)?;
+        let project = self
+            .validate_project_reference(&RecentProjectReference {
+                project_id: project_id.clone(),
+                project_directory,
+            })
+            .ok_or(PersistenceError::InvalidProjectReference)?;
+
+        let mut artifact =
+            RegisteredArtifactReference::from_file("artifact-pending", &project_id, kind, &path)?;
+        let mut digest = Sha256::new();
+        digest.update(project_id.as_bytes());
+        digest.update([0]);
+        digest.update(kind.as_bytes());
+        digest.update([0]);
+        digest.update(relative.to_string_lossy().as_bytes());
+        digest.update([0]);
+        digest.update(artifact.sha256.as_bytes());
+        artifact.artifact_id = format!("artifact-{:x}", digest.finalize());
+        artifact = self
+            .validate_artifact_reference(&artifact)
+            .ok_or(PersistenceError::InvalidArtifactReference)?;
+
+        let artifact_id = artifact.artifact_id.clone();
+        let mut snapshot = self.read_snapshot(false)?;
+        snapshot
+            .recent_projects
+            .retain(|existing| existing.project_id != project.project_id);
+        snapshot.recent_projects.insert(0, project);
+        snapshot
+            .registered_artifacts
+            .retain(|existing| existing.artifact_id != artifact_id);
+        snapshot.registered_artifacts.push(artifact);
+        self.write_snapshot(&snapshot)?;
+        Ok(artifact_id)
     }
 
     pub fn record_job(&self, mut job: PersistedJob) -> Result<(), PersistenceError> {
@@ -446,7 +605,7 @@ where
 
 #[tauri::command]
 pub fn load_persisted_state(
-    store: tauri::State<'_, Mutex<PersistenceStore>>,
+    store: tauri::State<'_, Arc<Mutex<PersistenceStore>>>,
 ) -> Result<PersistenceHydration, String> {
     store
         .lock()
@@ -457,7 +616,7 @@ pub fn load_persisted_state(
 
 #[tauri::command]
 pub fn save_preferences(
-    store: tauri::State<'_, Mutex<PersistenceStore>>,
+    store: tauri::State<'_, Arc<Mutex<PersistenceStore>>>,
     preferences: SafePreferences,
 ) -> Result<PersistenceHydration, String> {
     store
@@ -469,7 +628,7 @@ pub fn save_preferences(
 
 #[tauri::command]
 pub fn register_recent_project(
-    store: tauri::State<'_, Mutex<PersistenceStore>>,
+    store: tauri::State<'_, Arc<Mutex<PersistenceStore>>>,
     project: RecentProjectReference,
 ) -> Result<PersistenceHydration, String> {
     store
@@ -481,7 +640,7 @@ pub fn register_recent_project(
 
 #[tauri::command]
 pub fn load_job_history(
-    store: tauri::State<'_, Mutex<PersistenceStore>>,
+    store: tauri::State<'_, Arc<Mutex<PersistenceStore>>>,
     request: HistoryPageRequest,
 ) -> Result<JobHistoryPage, String> {
     store
@@ -503,8 +662,100 @@ mod tests {
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{mpsc, Arc};
 
     static FIXTURE_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn validated_events_persist_project_artifact_and_terminal_job_only() {
+        let fixture = Fixture::new("event-integration");
+        let project = fixture.project("game-1");
+        let artifact = project.join("reports").join("translation_report.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact directory");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let store = Arc::new(Mutex::new(PersistenceStore::new(fixture.paths.clone())));
+        let (downstream, _events) = mpsc::channel();
+        let sink = PersistingJobEventSink::new(store.clone(), downstream);
+
+        sink.send(crate::contracts::JobEvent::Started {
+            job_id: "job-7".into(),
+            operation: Operation::Translate,
+        });
+        assert!(store
+            .lock()
+            .expect("store lock")
+            .load_snapshot()
+            .expect("load after start")
+            .jobs
+            .is_empty());
+
+        sink.send(crate::contracts::JobEvent::Artifact {
+            job_id: "job-7".into(),
+            kind: "translationCsv".into(),
+            path: artifact.clone(),
+        });
+        sink.send(crate::contracts::JobEvent::Finished {
+            job_id: "job-7".into(),
+            outcome: JobOutcome::Succeeded,
+            exit_code: 0,
+        });
+
+        let snapshot = store
+            .lock()
+            .expect("store lock")
+            .load_snapshot()
+            .expect("load terminal snapshot");
+        assert_eq!(snapshot.recent_projects.len(), 1);
+        assert_eq!(snapshot.recent_projects[0].project_id, "game-1");
+        assert_eq!(snapshot.registered_artifacts.len(), 1);
+        assert_eq!(snapshot.registered_artifacts[0].kind, "translationCsv");
+        assert_eq!(snapshot.jobs.len(), 1);
+        assert_eq!(snapshot.jobs[0].job_id, "job-7");
+        assert_eq!(snapshot.jobs[0].outcome, Some(JobOutcome::Succeeded));
+        assert_eq!(snapshot.jobs[0].artifact_ids.len(), 1);
+
+        fs::write(&artifact, "item_id,status\nT1,changed\n").expect("tamper artifact");
+        let reopened = PersistenceStore::new(fixture.paths.clone())
+            .load_snapshot()
+            .expect("reopen sanitized snapshot");
+        assert!(reopened.registered_artifacts.is_empty());
+        assert!(reopened.jobs[0].artifact_ids.is_empty());
+    }
+
+    #[test]
+    fn unvalidated_artifact_event_is_not_registered() {
+        let fixture = Fixture::new("event-outside-project");
+        let outside = fixture.root.join("outside.csv");
+        fs::write(&outside, "item_id,status\nT1,llm\n").expect("write outside artifact");
+        let store = Arc::new(Mutex::new(PersistenceStore::new(fixture.paths.clone())));
+        let (downstream, _events) = mpsc::channel();
+        let sink = PersistingJobEventSink::new(store.clone(), downstream);
+
+        sink.send(crate::contracts::JobEvent::Started {
+            job_id: "job-8".into(),
+            operation: Operation::Translate,
+        });
+        sink.send(crate::contracts::JobEvent::Artifact {
+            job_id: "job-8".into(),
+            kind: "translationCsv".into(),
+            path: outside,
+        });
+        sink.send(crate::contracts::JobEvent::Finished {
+            job_id: "job-8".into(),
+            outcome: JobOutcome::Failed,
+            exit_code: 1,
+        });
+
+        let snapshot = store
+            .lock()
+            .expect("store lock")
+            .load_snapshot()
+            .expect("load terminal snapshot");
+        assert!(snapshot.recent_projects.is_empty());
+        assert!(snapshot.registered_artifacts.is_empty());
+        assert!(snapshot.jobs[0].artifact_ids.is_empty());
+    }
 
     #[test]
     fn round_trips_only_safe_preferences_in_a_versioned_atomic_snapshot() {

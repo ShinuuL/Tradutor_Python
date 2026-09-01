@@ -19,7 +19,7 @@ pub fn run() {
             let paths = paths::AppPaths::resolve(app.handle())?;
             let persistence = persistence::PersistenceStore::new(paths);
             persistence.recover_on_startup()?;
-            app.manage(std::sync::Mutex::new(persistence));
+            app.manage(std::sync::Arc::new(std::sync::Mutex::new(persistence)));
             app.manage(jobs::supervisor::JobSupervisor::new(std::sync::Arc::new(
                 jobs::runner::ShellRunner::new(app.handle().clone()),
             )));

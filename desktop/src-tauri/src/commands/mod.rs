@@ -2,8 +2,9 @@ pub mod args;
 
 use crate::commands::args::{
     build_apply_args, build_detect_adapter_args, build_low_cost_args, build_no_tokens_args,
-    build_restore_args, build_retry_args, build_scan_args, build_translation_args, LowCostRequest,
-    NoTokensRequest, RetryRequest, ScanBuildOptions, TranslationBuildOptions,
+    build_restore_args, build_retry_args, build_scan_args, build_translation_args,
+    with_managed_translation_memory, LowCostRequest, NoTokensRequest, RetryRequest,
+    ScanBuildOptions, TranslationBuildOptions,
 };
 use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
@@ -15,17 +16,29 @@ use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
 };
 use crate::paths::AppPaths;
+use crate::persistence::{PersistenceStore, PersistingJobEventSink};
 use crate::reports::{
     import_translation_memory, resolve_project, ApplyAuthorization, ArtifactPreview, ReportError,
     ReportState, RestoreSummary, ReviewPage, ReviewRequest,
 };
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
 use thiserror::Error;
 
 const DEFAULT_RETRY_CHUNK_SIZE: u8 = 10;
+
+fn persisted_sink<S: JobEventSink>(
+    app_handle: &tauri::AppHandle,
+    downstream: S,
+) -> PersistingJobEventSink<S> {
+    let store = app_handle
+        .state::<Arc<Mutex<PersistenceStore>>>()
+        .inner()
+        .clone();
+    PersistingJobEventSink::new(store, downstream)
+}
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum CommandError {
@@ -150,6 +163,17 @@ pub fn start_selected_retry_in_project<S: JobEventSink>(
     request: RetrySelectionRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
+    start_selected_retry_with_managed_memory(supervisor, projects_dir, reports, request, None, sink)
+}
+
+fn start_selected_retry_with_managed_memory<S: JobEventSink>(
+    supervisor: &JobSupervisor,
+    projects_dir: &Path,
+    reports: &Mutex<ReportState>,
+    request: RetrySelectionRequest,
+    managed_memory: Option<(std::path::PathBuf, std::path::PathBuf)>,
+    sink: S,
+) -> Result<JobId, CommandError> {
     request.validate()?;
     let project_dir = resolve_project(projects_dir, &request.project_id)?;
     let artifacts = ArtifactValidator::from_project_root(&project_dir)?;
@@ -183,7 +207,13 @@ pub fn start_selected_retry_in_project<S: JobEventSink>(
                 retry.chunk_size,
             )
             .map_err(|error| SupervisorError::Preflight(error.to_string()))?;
-            Ok(build_retry_args(&retry))
+            let command = build_retry_args(&retry);
+            Ok(match &managed_memory {
+                Some((global_tm, sqlite_tm)) => {
+                    with_managed_translation_memory(command, global_tm, sqlite_tm)
+                }
+                None => command,
+            })
         })
         .map_err(CommandError::from)
 }
@@ -261,7 +291,8 @@ pub fn start_scan(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    start_scan_job(supervisor.inner(), &paths.projects_dir, request, channel)
+    let sink = persisted_sink(&app_handle, channel);
+    start_scan_job(supervisor.inner(), &paths.projects_dir, request, sink)
         .map_err(|error| error.to_string())
 }
 
@@ -295,14 +326,30 @@ pub fn start_translation(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    request
+        .validate_in_project(&paths.projects_dir)
+        .map_err(|error| error.to_string())?;
+    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
+        .map_err(|error| error.to_string())?;
+    let command = with_managed_translation_memory(
+        build_translation_args(&request, &TranslationBuildOptions::default()),
+        &paths.global_tm_path(),
+        &paths.sqlite_tm_path(),
+    );
     let sink = TranslationArtifactSink {
-        app_handle,
+        app_handle: app_handle.clone(),
         channel,
         projects_dir: paths.projects_dir.clone(),
         scan_jsonl: request.scan_jsonl.clone(),
         output_dir: request.output_dir.clone(),
     };
-    start_translation_for_project(supervisor.inner(), &paths.projects_dir, request, sink)
+    supervisor
+        .start(
+            Operation::Translate,
+            command,
+            artifacts,
+            persisted_sink(&app_handle, sink),
+        )
         .map_err(|error| error.to_string())
 }
 
@@ -314,7 +361,27 @@ pub fn start_retry(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    start_retry_in_project(supervisor.inner(), &paths.projects_dir, request, channel)
+    validate_translation_inputs(
+        &paths.projects_dir,
+        &request.scan_jsonl,
+        &request.output_dir,
+        request.chunk_size,
+    )
+    .map_err(|error| error.to_string())?;
+    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
+        .map_err(|error| error.to_string())?;
+    let command = with_managed_translation_memory(
+        build_retry_args(&request),
+        &paths.global_tm_path(),
+        &paths.sqlite_tm_path(),
+    );
+    supervisor
+        .start(
+            Operation::Retry,
+            command,
+            artifacts,
+            persisted_sink(&app_handle, channel),
+        )
         .map_err(|error| error.to_string())
 }
 
@@ -327,12 +394,14 @@ pub fn start_selected_retry(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    start_selected_retry_in_project(
+    let sink = persisted_sink(&app_handle, channel);
+    start_selected_retry_with_managed_memory(
         supervisor.inner(),
         &paths.projects_dir,
         reports.inner(),
         request,
-        channel,
+        Some((paths.global_tm_path(), paths.sqlite_tm_path())),
+        sink,
     )
     .map_err(|error| error.to_string())
 }
@@ -345,7 +414,30 @@ pub fn start_no_tokens(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    start_no_tokens_in_project(supervisor.inner(), &paths.projects_dir, request, channel)
+    validate_translation_inputs(
+        &paths.projects_dir,
+        &request.scan_jsonl,
+        &request.output_dir,
+        1,
+    )
+    .map_err(|error| error.to_string())?;
+    if request.engine_name.trim().is_empty() {
+        return Err(CommandError::EmptyEngineName.to_string());
+    }
+    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
+        .map_err(|error| error.to_string())?;
+    let command = with_managed_translation_memory(
+        build_no_tokens_args(&request),
+        &paths.global_tm_path(),
+        &paths.sqlite_tm_path(),
+    );
+    supervisor
+        .start(
+            Operation::NoTokens,
+            command,
+            artifacts,
+            persisted_sink(&app_handle, channel),
+        )
         .map_err(|error| error.to_string())
 }
 
@@ -357,7 +449,30 @@ pub fn start_low_cost(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    start_low_cost_in_project(supervisor.inner(), &paths.projects_dir, request, channel)
+    validate_translation_inputs(
+        &paths.projects_dir,
+        &request.scan_jsonl,
+        &request.output_dir,
+        request.chunk_size,
+    )
+    .map_err(|error| error.to_string())?;
+    if request.threshold == 0 {
+        return Err(CommandError::InvalidLowCostThreshold.to_string());
+    }
+    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
+        .map_err(|error| error.to_string())?;
+    let command = with_managed_translation_memory(
+        build_low_cost_args(&request),
+        &paths.global_tm_path(),
+        &paths.sqlite_tm_path(),
+    );
+    supervisor
+        .start(
+            Operation::LowCost,
+            command,
+            artifacts,
+            persisted_sink(&app_handle, channel),
+        )
         .map_err(|error| error.to_string())
 }
 
@@ -420,16 +535,20 @@ pub fn apply_translation(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    let sink = persisted_sink(
+        &app_handle,
+        ApplyingSink {
+            app_handle: app_handle.clone(),
+            channel,
+            projects_dir: paths.projects_dir.clone(),
+        },
+    );
     start_confirmed_apply(
         supervisor.inner(),
         &paths.projects_dir,
         reports.inner(),
         &authorization_token,
-        ApplyingSink {
-            app_handle,
-            channel,
-            projects_dir: paths.projects_dir.clone(),
-        },
+        sink,
     )
     .map_err(|error| error.to_string())
 }
@@ -474,12 +593,13 @@ pub fn restore_backup(
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
         .map_err(|error| error.to_string())?;
+    let sink = persisted_sink(&app_handle, channel);
     supervisor
         .start(
             Operation::Restore,
             build_restore_args(&request),
             artifacts,
-            channel,
+            sink,
         )
         .map_err(|error| error.to_string())
 }

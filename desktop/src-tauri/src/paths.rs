@@ -52,6 +52,12 @@ impl AppPaths {
             app_data_dir,
         }
     }
+    pub fn global_tm_path(&self) -> PathBuf {
+        self.tm_dir.join("global.jsonl")
+    }
+    pub fn sqlite_tm_path(&self) -> PathBuf {
+        self.tm_dir.join("tm.sqlite")
+    }
     pub fn validate_known_artifact(&self, path: &Path) -> Result<(), AppError> {
         let root = self
             .projects_dir
@@ -101,6 +107,16 @@ mod tests {
             PathBuf::from("C:/Users/Ana/AppData/Local/TradutorDGames/state")
         );
         assert!(paths.tm_dir.ends_with("translation-memory"));
+        assert_eq!(
+            paths.global_tm_path(),
+            PathBuf::from(
+                "C:/Users/Ana/AppData/Local/TradutorDGames/translation-memory/global.jsonl"
+            )
+        );
+        assert_eq!(
+            paths.sqlite_tm_path(),
+            PathBuf::from("C:/Users/Ana/AppData/Local/TradutorDGames/translation-memory/tm.sqlite")
+        );
     }
     #[test]
     fn validates_jsonl_reports_and_rejects_unknown_artifacts() {

@@ -493,6 +493,37 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertTrue((out_dir / translator.NO_TOKENS_CSV).is_file())
             self.assertTrue((out_dir / translator.NO_TOKENS_MD).is_file())
 
+    def test_no_tokens_uses_only_the_explicit_managed_sqlite_path(self):
+        with tempfile.TemporaryDirectory() as raw_work:
+            work = Path(raw_work)
+            _game_root, scan_path, _tm_path = self._write_scan(work)
+            managed_tm = work / "app-data" / "translation-memory"
+            managed_tm.mkdir(parents=True)
+            (managed_tm / "global.jsonl").write_text(
+                json.dumps({"source": "こんにちは", "target": "Hello"}) + "\n",
+                encoding="utf-8",
+            )
+            sqlite_path = managed_tm / "tm.sqlite"
+
+            code, events = self._run_translator(
+                [
+                    "no-tokens",
+                    "--scan",
+                    str(scan_path),
+                    "--out-dir",
+                    str(work / "no-tokens-from-sqlite"),
+                    "--engine-name",
+                    "test-game",
+                    "--tm-db",
+                    str(sqlite_path),
+                    "--events-jsonl",
+                ]
+            )
+
+            self.assertEqual(code, 0)
+            self.assertTrue(sqlite_path.is_file())
+            self.assertEqual(events[-1]["counts"], {"tm_hit": 1, "pending": 0})
+
     def test_successful_apply_and_restore_emit_manifest_artifacts_and_counts(self):
         with tempfile.TemporaryDirectory() as raw_work:
             work = Path(raw_work)
