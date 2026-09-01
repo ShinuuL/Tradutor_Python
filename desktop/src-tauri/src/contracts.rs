@@ -137,12 +137,21 @@ pub struct PersistedJob {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
-pub struct PersistenceSnapshot {
+pub(crate) struct PersistenceSnapshot {
+    pub(crate) schema_version: u32,
+    pub(crate) preferences: SafePreferences,
+    pub(crate) recent_projects: Vec<RecentProjectReference>,
+    pub(crate) registered_artifacts: Vec<RegisteredArtifactReference>,
+    pub(crate) jobs: Vec<PersistedJob>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct PersistenceHydration {
     pub schema_version: u32,
     pub preferences: SafePreferences,
     pub recent_projects: Vec<RecentProjectReference>,
-    pub registered_artifacts: Vec<RegisteredArtifactReference>,
-    pub jobs: Vec<PersistedJob>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

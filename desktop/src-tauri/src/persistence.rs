@@ -1,6 +1,6 @@
 use crate::contracts::{
-    HistoryPageRequest, JobHistoryPage, JobOutcome, PersistedJob, PersistenceSnapshot,
-    RecentProjectReference, RegisteredArtifactReference, SafePreferences,
+    HistoryPageRequest, JobHistoryPage, JobOutcome, PersistedJob, PersistenceHydration,
+    PersistenceSnapshot, RecentProjectReference, RegisteredArtifactReference, SafePreferences,
 };
 use crate::paths::AppPaths;
 use std::collections::HashSet;
@@ -13,6 +13,9 @@ use thiserror::Error;
 
 const SCHEMA_VERSION: u32 = 1;
 const MAX_HISTORY_PAGE_SIZE: u32 = 100;
+const MAX_ENGINE_URL_LENGTH: usize = 2_048;
+const MAX_PERSISTED_ID_LENGTH: usize = 128;
+const MAX_JOB_ARTIFACT_LINKS: usize = 1_024;
 static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Error)]
@@ -54,22 +57,28 @@ impl PersistenceStore {
         &self.snapshot_path
     }
 
-    pub fn load(&self) -> Result<PersistenceSnapshot, PersistenceError> {
-        self.read_snapshot(true)
+    pub fn load(&self) -> Result<PersistenceHydration, PersistenceError> {
+        Ok(hydration_from(&self.load_snapshot()?))
     }
 
     pub fn recover_on_startup(&self) -> Result<(), PersistenceError> {
         if !self.snapshot_path.exists() {
             return Ok(());
         }
-        let recovered = self.load()?;
-        self.write_snapshot(&recovered)
+        match self.load_snapshot() {
+            Ok(recovered) => self.write_snapshot(&recovered),
+            Err(PersistenceError::InvalidSnapshot(_)) => {
+                self.quarantine_invalid_snapshot()?;
+                self.write_snapshot(&empty_snapshot())
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub fn save_preferences(
         &self,
         mut preferences: SafePreferences,
-    ) -> Result<PersistenceSnapshot, PersistenceError> {
+    ) -> Result<PersistenceHydration, PersistenceError> {
         validate_preferences(&preferences)?;
         preferences.last_report_directory = preferences
             .last_report_directory
@@ -78,13 +87,13 @@ impl PersistenceStore {
         let mut snapshot = self.read_snapshot(false)?;
         snapshot.preferences = preferences;
         self.write_snapshot(&snapshot)?;
-        Ok(snapshot)
+        Ok(hydration_from(&snapshot))
     }
 
     pub fn register_recent_project(
         &self,
         mut project: RecentProjectReference,
-    ) -> Result<PersistenceSnapshot, PersistenceError> {
+    ) -> Result<PersistenceHydration, PersistenceError> {
         project = self
             .validate_project_reference(&project)
             .ok_or(PersistenceError::InvalidProjectReference)?;
@@ -94,13 +103,13 @@ impl PersistenceStore {
             .retain(|existing| existing.project_id != project.project_id);
         snapshot.recent_projects.insert(0, project);
         self.write_snapshot(&snapshot)?;
-        Ok(snapshot)
+        Ok(hydration_from(&snapshot))
     }
 
     pub fn register_artifact(
         &self,
         mut artifact: RegisteredArtifactReference,
-    ) -> Result<PersistenceSnapshot, PersistenceError> {
+    ) -> Result<(), PersistenceError> {
         artifact = self
             .validate_artifact_reference(&artifact)
             .ok_or(PersistenceError::InvalidArtifactReference)?;
@@ -110,14 +119,11 @@ impl PersistenceStore {
             .retain(|existing| existing.artifact_id != artifact.artifact_id);
         snapshot.registered_artifacts.push(artifact);
         self.write_snapshot(&snapshot)?;
-        Ok(snapshot)
+        Ok(())
     }
 
-    pub fn record_job(
-        &self,
-        mut job: PersistedJob,
-    ) -> Result<PersistenceSnapshot, PersistenceError> {
-        if job.job_id.trim().is_empty() {
+    pub fn record_job(&self, mut job: PersistedJob) -> Result<(), PersistenceError> {
+        if !valid_persisted_job(&job) {
             return Err(PersistenceError::InvalidJob);
         }
         let mut snapshot = self.read_snapshot(false)?;
@@ -134,7 +140,7 @@ impl PersistenceStore {
             .retain(|existing| existing.job_id != job.job_id);
         snapshot.jobs.push(job);
         self.write_snapshot(&snapshot)?;
-        Ok(snapshot)
+        Ok(())
     }
 
     pub fn job_history(
@@ -144,7 +150,7 @@ impl PersistenceStore {
         if !(1..=MAX_HISTORY_PAGE_SIZE).contains(&request.page_size) {
             return Err(PersistenceError::InvalidHistoryPage);
         }
-        let mut jobs = self.load()?.jobs;
+        let mut jobs = self.load_snapshot()?.jobs;
         jobs.retain(|job| job.outcome.is_some());
         jobs.sort_by(|left, right| {
             right
@@ -194,6 +200,10 @@ impl PersistenceStore {
         Ok(snapshot)
     }
 
+    pub(crate) fn load_snapshot(&self) -> Result<PersistenceSnapshot, PersistenceError> {
+        self.read_snapshot(true)
+    }
+
     fn sanitize_snapshot(&self, snapshot: &mut PersistenceSnapshot, recover_interrupted: bool) {
         if validate_preferences(&snapshot.preferences).is_err() {
             snapshot.preferences = SafePreferences::default();
@@ -227,7 +237,7 @@ impl PersistenceStore {
             .iter()
             .map(|artifact| artifact.artifact_id.as_str())
             .collect::<HashSet<_>>();
-        snapshot.jobs.retain(|job| !job.job_id.trim().is_empty());
+        snapshot.jobs.retain(valid_persisted_job);
         for job in &mut snapshot.jobs {
             job.artifact_ids
                 .retain(|artifact_id| valid_artifacts.contains(artifact_id.as_str()));
@@ -323,6 +333,26 @@ impl PersistenceStore {
         }
         result
     }
+
+    fn quarantine_invalid_snapshot(&self) -> Result<PathBuf, PersistenceError> {
+        for _ in 0..128 {
+            let sequence = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let quarantine = self.paths.state_dir.join(format!(
+                "snapshot-v1.invalid-{}-{sequence}.json",
+                std::process::id()
+            ));
+            if quarantine.exists() {
+                continue;
+            }
+            fs::rename(&self.snapshot_path, &quarantine)?;
+            return Ok(quarantine);
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not allocate a unique invalid snapshot quarantine path",
+        )
+        .into())
+    }
 }
 
 fn empty_snapshot() -> PersistenceSnapshot {
@@ -335,18 +365,19 @@ fn empty_snapshot() -> PersistenceSnapshot {
     }
 }
 
+fn hydration_from(snapshot: &PersistenceSnapshot) -> PersistenceHydration {
+    PersistenceHydration {
+        schema_version: snapshot.schema_version,
+        preferences: snapshot.preferences.clone(),
+        recent_projects: snapshot.recent_projects.clone(),
+    }
+}
+
 fn validate_preferences(preferences: &SafePreferences) -> Result<(), PersistenceError> {
-    let local_engine = preferences.engine_url == "http://localhost"
-        || preferences.engine_url.starts_with("http://localhost:")
-        || preferences.engine_url == "http://127.0.0.1"
-        || preferences.engine_url.starts_with("http://127.0.0.1:")
-        || preferences.engine_url == "http://[::1]"
-        || preferences.engine_url.starts_with("http://[::1]:");
     let safe_text = |value: &str, max_len: usize| {
         value.len() <= max_len && !value.chars().any(char::is_control)
     };
-    if !local_engine
-        || preferences.engine_url.contains(['@', '?', '#'])
+    if !is_safe_engine_url(&preferences.engine_url)
         || !safe_text(&preferences.engine_model, 256)
         || preferences.scan_preset.trim().is_empty()
         || !safe_text(&preferences.scan_preset, 64)
@@ -361,6 +392,50 @@ fn validate_preferences(preferences: &SafePreferences) -> Result<(), Persistence
     Ok(())
 }
 
+fn is_safe_engine_url(value: &str) -> bool {
+    if value.is_empty()
+        || value.len() > MAX_ENGINE_URL_LENGTH
+        || value.trim() != value
+        || value.contains('@')
+    {
+        return false;
+    }
+    let Ok(url) = tauri::Url::parse(value) else {
+        return false;
+    };
+    url.scheme() == "http"
+        && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port() != Some(0)
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
+fn valid_persisted_job(job: &PersistedJob) -> bool {
+    if !is_safe_persisted_id(&job.job_id)
+        || job.artifact_ids.len() > MAX_JOB_ARTIFACT_LINKS
+        || job
+            .artifact_ids
+            .iter()
+            .any(|artifact_id| !is_safe_persisted_id(artifact_id))
+    {
+        return false;
+    }
+    matches!(
+        (job.outcome, job.exit_code, job.interrupted),
+        (None, None, false) | (Some(JobOutcome::Cancelled), None, true) | (Some(_), Some(_), false)
+    )
+}
+
+fn is_safe_persisted_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_PERSISTED_ID_LENGTH
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
 fn deduplicate<T, K>(values: &mut Vec<T>, key: impl Fn(&T) -> K)
 where
     K: Eq + std::hash::Hash,
@@ -372,7 +447,7 @@ where
 #[tauri::command]
 pub fn load_persisted_state(
     store: tauri::State<'_, Mutex<PersistenceStore>>,
-) -> Result<PersistenceSnapshot, String> {
+) -> Result<PersistenceHydration, String> {
     store
         .lock()
         .map_err(|_| PersistenceError::Unavailable.to_string())?
@@ -384,7 +459,7 @@ pub fn load_persisted_state(
 pub fn save_preferences(
     store: tauri::State<'_, Mutex<PersistenceStore>>,
     preferences: SafePreferences,
-) -> Result<PersistenceSnapshot, String> {
+) -> Result<PersistenceHydration, String> {
     store
         .lock()
         .map_err(|_| PersistenceError::Unavailable.to_string())?
@@ -396,7 +471,7 @@ pub fn save_preferences(
 pub fn register_recent_project(
     store: tauri::State<'_, Mutex<PersistenceStore>>,
     project: RecentProjectReference,
-) -> Result<PersistenceSnapshot, String> {
+) -> Result<PersistenceHydration, String> {
     store
         .lock()
         .map_err(|_| PersistenceError::Unavailable.to_string())?
@@ -527,6 +602,48 @@ mod tests {
     }
 
     #[test]
+    fn accepts_only_bounded_parsed_http_loopback_engine_urls() {
+        let fixture = Fixture::new("strict-engine-url");
+        let store = PersistenceStore::new(fixture.paths.clone());
+        for engine_url in [
+            "http://localhost:11434",
+            "http://127.0.0.1:11434/api",
+            "http://[::1]:11434",
+        ] {
+            let preferences = SafePreferences {
+                engine_url: engine_url.into(),
+                ..SafePreferences::default()
+            };
+            store
+                .save_preferences(preferences)
+                .expect("accept parsed loopback URL");
+        }
+
+        let overlong = format!("http://localhost:11434/{}", "a".repeat(2_049));
+        for engine_url in [
+            "https://localhost:11434",
+            "http://example.invalid:11434",
+            "http://user:password@localhost:11434",
+            "http://localhost:not-a-port",
+            "http://localhost:0",
+            "http://localhost:70000",
+            "http://localhost:11434?token=secret",
+            "http://localhost:11434#fragment",
+            " http://localhost:11434",
+            overlong.as_str(),
+        ] {
+            let preferences = SafePreferences {
+                engine_url: engine_url.into(),
+                ..SafePreferences::default()
+            };
+            assert!(matches!(
+                store.save_preferences(preferences),
+                Err(PersistenceError::InvalidPreferences)
+            ));
+        }
+    }
+
+    #[test]
     fn omits_tampered_or_missing_project_and_artifact_references_on_load() {
         let fixture = Fixture::new("tampered-references");
         let valid_project = fixture.project("game-1");
@@ -568,7 +685,7 @@ mod tests {
         )
         .expect("write tampered snapshot");
 
-        let loaded = store.load().expect("load sanitized snapshot");
+        let loaded = store.load_snapshot().expect("load sanitized snapshot");
         assert!(loaded.recent_projects.is_empty());
         assert!(loaded.registered_artifacts.is_empty());
     }
@@ -619,12 +736,99 @@ mod tests {
             .expect("record open job");
         fs::remove_file(removed).expect("remove stale artifact");
 
-        let loaded = store.load().expect("recover snapshot");
+        let loaded = store.load_snapshot().expect("recover snapshot");
         let job = loaded.jobs.first().expect("recovered job");
         assert_eq!(job.outcome, Some(JobOutcome::Cancelled));
         assert!(job.interrupted);
         assert_eq!(job.artifact_ids, vec!["artifact-kept"]);
         assert_eq!(loaded.registered_artifacts.len(), 1);
+    }
+
+    #[test]
+    fn rejects_inconsistent_job_states_before_persisting_them() {
+        let fixture = Fixture::new("invalid-job-input");
+        let store = PersistenceStore::new(fixture.paths.clone());
+        let invalid_jobs = [
+            PersistedJob {
+                job_id: "open-with-exit".into(),
+                operation: Operation::Scan,
+                outcome: None,
+                exit_code: Some(0),
+                interrupted: false,
+                recorded_at_unix_ms: 1,
+                artifact_ids: Vec::new(),
+            },
+            PersistedJob {
+                job_id: "terminal-without-exit".into(),
+                operation: Operation::Scan,
+                outcome: Some(JobOutcome::Succeeded),
+                exit_code: None,
+                interrupted: false,
+                recorded_at_unix_ms: 2,
+                artifact_ids: Vec::new(),
+            },
+            PersistedJob {
+                job_id: "fake-interruption".into(),
+                operation: Operation::Apply,
+                outcome: Some(JobOutcome::Succeeded),
+                exit_code: Some(0),
+                interrupted: true,
+                recorded_at_unix_ms: 3,
+                artifact_ids: Vec::new(),
+            },
+            PersistedJob {
+                job_id: "interrupted-with-exit".into(),
+                operation: Operation::Apply,
+                outcome: Some(JobOutcome::Cancelled),
+                exit_code: Some(1),
+                interrupted: true,
+                recorded_at_unix_ms: 4,
+                artifact_ids: Vec::new(),
+            },
+        ];
+
+        for job in invalid_jobs {
+            assert!(matches!(
+                store.record_job(job),
+                Err(PersistenceError::InvalidJob)
+            ));
+        }
+    }
+
+    #[test]
+    fn omits_job_records_whose_invariants_were_tampered_on_disk() {
+        let fixture = Fixture::new("invalid-job-disk");
+        let store = PersistenceStore::new(fixture.paths.clone());
+        store
+            .record_job(PersistedJob {
+                job_id: "job-valid-before-tamper".into(),
+                operation: Operation::Scan,
+                outcome: Some(JobOutcome::Succeeded),
+                exit_code: Some(0),
+                interrupted: false,
+                recorded_at_unix_ms: 5,
+                artifact_ids: Vec::new(),
+            })
+            .expect("record initially valid job");
+        let mut disk: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.snapshot_path()).expect("read valid snapshot"))
+                .expect("parse valid snapshot");
+        disk["jobs"][0]["interrupted"] = json!(true);
+        fs::write(
+            store.snapshot_path(),
+            serde_json::to_vec_pretty(&disk).expect("serialize tampered job"),
+        )
+        .expect("write tampered job");
+
+        let history = store
+            .job_history(HistoryPageRequest {
+                page: 0,
+                page_size: 25,
+            })
+            .expect("load sanitized history");
+
+        assert_eq!(history.total, 0);
+        assert!(history.entries.is_empty());
     }
 
     #[test]
@@ -660,6 +864,28 @@ mod tests {
     }
 
     #[test]
+    fn hydration_and_mutation_results_never_serialize_jobs_or_artifact_registry() {
+        let fixture = Fixture::new("bounded-hydration");
+        let store = PersistenceStore::new(fixture.paths.clone());
+
+        let hydration = serde_json::to_value(store.load().expect("load hydration"))
+            .expect("serialize hydration");
+        let mutation = serde_json::to_value(
+            store
+                .save_preferences(SafePreferences::default())
+                .expect("save preferences"),
+        )
+        .expect("serialize mutation result");
+
+        for value in [hydration, mutation] {
+            assert!(value.get("registeredArtifacts").is_none());
+            assert!(value.get("jobs").is_none());
+            assert!(value.get("preferences").is_some());
+            assert!(value.get("recentProjects").is_some());
+        }
+    }
+
+    #[test]
     fn startup_recovery_commits_interrupted_terminal_state_to_disk() {
         let fixture = Fixture::new("startup-recovery");
         let store = PersistenceStore::new(fixture.paths.clone());
@@ -683,6 +909,67 @@ mod tests {
         .expect("parse recovered snapshot");
         assert_eq!(disk["jobs"][0]["outcome"], "cancelled");
         assert_eq!(disk["jobs"][0]["interrupted"], true);
+    }
+
+    #[test]
+    fn startup_quarantines_corrupt_snapshot_and_replaces_it_with_safe_defaults() {
+        let fixture = Fixture::new("corrupt-quarantine");
+        let store = PersistenceStore::new(fixture.paths.clone());
+        fs::write(store.snapshot_path(), b"{not-json").expect("write corrupt snapshot");
+
+        store
+            .recover_on_startup()
+            .expect("quarantine optional corrupt state");
+
+        let recovered = store.load_snapshot().expect("load fresh snapshot");
+        assert_eq!(recovered.preferences, SafePreferences::default());
+        assert!(recovered.jobs.is_empty());
+        assert!(recovered.registered_artifacts.is_empty());
+        let quarantined = quarantine_files(&fixture.paths.state_dir);
+        assert_eq!(quarantined.len(), 1);
+        assert_eq!(
+            fs::read(&quarantined[0]).expect("read quarantine"),
+            b"{not-json"
+        );
+    }
+
+    #[test]
+    fn startup_quarantines_unsupported_snapshot_version_inside_managed_state() {
+        let fixture = Fixture::new("version-quarantine");
+        let store = PersistenceStore::new(fixture.paths.clone());
+        fs::write(
+            store.snapshot_path(),
+            serde_json::to_vec_pretty(&json!({
+                "schemaVersion": 99,
+                "preferences": SafePreferences::default(),
+                "recentProjects": [],
+                "registeredArtifacts": [],
+                "jobs": []
+            }))
+            .expect("serialize unsupported snapshot"),
+        )
+        .expect("write unsupported snapshot");
+
+        store
+            .recover_on_startup()
+            .expect("quarantine unsupported state");
+
+        assert_eq!(store.load().expect("load replacement").schema_version, 1);
+        let quarantined = quarantine_files(&fixture.paths.state_dir);
+        assert_eq!(quarantined.len(), 1);
+        assert!(quarantined[0].starts_with(&fixture.paths.state_dir));
+    }
+
+    fn quarantine_files(state_dir: &Path) -> Vec<PathBuf> {
+        fs::read_dir(state_dir)
+            .expect("read state directory")
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("snapshot-v1.invalid-"))
+            })
+            .collect()
     }
 
     struct Fixture {
