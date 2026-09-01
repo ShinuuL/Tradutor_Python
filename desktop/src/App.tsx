@@ -1,7 +1,7 @@
 import { ActivityBar } from "./components/ActivityBar";
 import { LogPanel } from "./components/LogPanel";
 import { StageNavigation } from "./components/StageNavigation";
-import { StatusBanner } from "./components/StatusBanner";
+import { ApplyStage } from "./features/apply/ApplyStage";
 import { PrepareStage } from "./features/prepare/PrepareStage";
 import { ReviewStage } from "./features/review/ReviewStage";
 import { TranslateStage } from "./features/translate/TranslateStage";
@@ -9,12 +9,6 @@ import { cancelJob } from "./ipc/client";
 import { canSelectStage, useWorkflow, WorkflowProvider, type WorkflowStage, type WorkflowStatus } from "./state/workflow";
 
 const stageLabels: Record<WorkflowStage, string> = { prepare: "Preparar", translate: "Traduzir", review: "Revisar", apply: "Aplicar" };
-const stageDescriptions: Record<WorkflowStage, string> = {
-  prepare: "Defina um projeto para iniciar uma varredura somente leitura.",
-  translate: "A tradução será configurada depois que houver um relatório de varredura.",
-  review: "A revisão ficará disponível quando uma tradução produzir itens para análise.",
-  apply: "A aplicação continuará bloqueada até haver uma tradução válida e confirmada.",
-};
 
 function statusForStage(stage: WorkflowStage, activeStage: WorkflowStage, status: WorkflowStatus, selectable: boolean): WorkflowStatus {
   return stage === activeStage ? status : selectable ? "completed" : "blocked";
@@ -33,7 +27,7 @@ function AppShell() {
       ? <TranslateStage />
       : state.activeStage === "review"
         ? <ReviewStage />
-        : <section aria-labelledby="active-stage-title"><h2 id="active-stage-title">{stageLabels[state.activeStage]}</h2><StatusBanner variant="attention" message={stageDescriptions[state.activeStage]} /><p>{stageDescriptions[state.activeStage]}</p></section>;
+        : <ApplyStage />;
   const cancelActiveJob = () => {
     if (!state.job || state.status !== "running") return;
     void cancelJob(state.job.id)

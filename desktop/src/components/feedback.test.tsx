@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { ActivityBar } from "./ActivityBar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { InfoTooltip } from "./InfoTooltip";
@@ -83,14 +84,24 @@ test("opens tooltip when the trigger is hovered", async () => {
 });
 
 test("restores focus to the dialog trigger when dismissed", async () => {
+  function DialogFixture() {
+    const [open, setOpen] = useState(false);
+
+    return (
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        triggerLabel="Cancelar varredura"
+        title="Cancelar a varredura?"
+        description="Os artefatos parciais serão preservados."
+        confirmLabel="Cancelar agora"
+        onConfirm={vi.fn()}
+      />
+    );
+  }
+
   render(
-    <ConfirmDialog
-      triggerLabel="Cancelar varredura"
-      title="Cancelar a varredura?"
-      description="Os artefatos parciais serão preservados."
-      confirmLabel="Cancelar agora"
-      onConfirm={vi.fn()}
-    />,
+    <DialogFixture />,
   );
 
   const trigger = screen.getByRole("button", { name: "Cancelar varredura" });

@@ -155,8 +155,15 @@ export function canSelectStage(state: WorkflowState, stage: WorkflowStage): bool
       return Boolean(state.translate.scanJsonl);
     case "review":
       return state.job?.outcome === "needs_review" || state.job?.outcome === "succeeded";
-    case "apply":
-      return false;
+    case "apply": {
+      const job = state.job;
+      if (!job) return false;
+      return Boolean(state.translate.outputDir.trim())
+        && state.prepare.roots.length > 0
+        && (["apply", "restore"].includes(job.operation)
+          || (job.outcome === "succeeded"
+            && ["translate", "retry", "lowCost"].includes(job.operation)));
+    }
   }
 }
 

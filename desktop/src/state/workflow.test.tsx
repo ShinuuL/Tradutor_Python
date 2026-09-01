@@ -61,6 +61,39 @@ test("only selects stages whose workflow prerequisites are available", () => {
   });
 
   expect(canSelectStage(scanned, "translate")).toBe(true);
+
+  const configuredForApply = workflowReducer(scanned, {
+    type: "formConfigured",
+    prepare: {
+      ...scanned.prepare,
+      roots: ["C:/Games/example"],
+    },
+    translate: {
+      ...scanned.translate,
+      outputDir: "C:/Reports/example/translated",
+    },
+  });
+  const translating = workflowReducer(configuredForApply, {
+    type: "jobStarted",
+    jobId: "translation-ready-for-apply",
+    operation: "translate",
+  });
+  const translated = workflowReducer(translating, {
+    type: "jobFinished",
+    jobId: "translation-ready-for-apply",
+    outcome: "succeeded",
+  });
+
+  expect(canSelectStage(translated, "apply")).toBe(true);
+
+  const applySelected = workflowReducer(translated, { type: "stageSelected", stage: "apply" });
+  const applying = workflowReducer(applySelected, {
+    type: "jobStarted",
+    jobId: "apply-job-kept-visible",
+    operation: "apply",
+  });
+
+  expect(canSelectStage(applying, "apply")).toBe(true);
 });
 
 function WorkflowConsumer() {
