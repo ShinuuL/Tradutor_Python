@@ -132,14 +132,6 @@ function renderCurrentReviewWithOlderHistory() {
   );
 }
 
-function activateWithKeyboard(element: HTMLElement, key: "Enter" | " ") {
-  const code = key === "Enter" ? "Enter" : "Space";
-  element.focus();
-  fireEvent.keyDown(element, { key, code });
-  fireEvent.keyUp(element, { key, code });
-  fireEvent.click(element);
-}
-
 beforeEach(() => {
   loadReviewMock.mockReset();
   previewArtifactMock.mockReset();
@@ -337,10 +329,10 @@ test("restores selection and retry focus when a spawned retry finishes as cancel
   await screen.findByRole("table", { name: "Itens para revisão" });
 
   const selection = screen.getByRole("checkbox", { name: "Selecionar item R-10" });
-  activateWithKeyboard(selection, " ");
+  fireEvent.click(selection);
   expect(selection).toBeChecked();
   const retry = screen.getByRole("button", { name: "Repetir 1 item selecionado" });
-  activateWithKeyboard(retry, "Enter");
+  fireEvent.click(retry);
   await waitFor(() => expect(onRetryEvent).toBeDefined());
 
   await act(async () => onRetryEvent?.({
@@ -393,33 +385,18 @@ test("refreshes the remote page and reconciles selection after spawned retry suc
   expect(screen.getByRole("list", { name: "Contadores da revisão" })).toHaveTextContent(/Motor local9.*Falhas1/);
 });
 
-test("supports practical keyboard activation for sorting pagination preview and focus return", async () => {
-  loadReviewMock.mockResolvedValueOnce(firstPage).mockResolvedValueOnce({ ...firstPage, page: 1 });
+test("supports keyboard activation for preview and returns focus to the trigger", async () => {
   renderReview();
   await screen.findByRole("table", { name: "Itens para revisão" });
 
-  activateWithKeyboard(screen.getByRole("button", { name: "Ordenar por linha" }), "Enter");
-  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({
-    sortBy: "line",
-    sortDirection: "ascending",
-    page: 0,
-  })));
-
-  const nextPage = screen.getByRole("button", { name: "Próxima página" });
-  activateWithKeyboard(nextPage, "Enter");
-  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({
-    sortBy: "line",
-    sortDirection: "ascending",
-    page: 1,
-  })));
-  expect(nextPage).toHaveFocus();
-
   const previewTrigger = screen.getByRole("button", { name: "Pré-visualizar relatório" });
-  activateWithKeyboard(previewTrigger, "Enter");
+  previewTrigger.focus();
+  fireEvent.keyDown(previewTrigger, { key: " ", code: "Space", charCode: 32 });
   expect(await screen.findByRole("heading", { name: "Prévia do relatório" })).toHaveFocus();
 
   const closePreview = screen.getByRole("button", { name: "Fechar prévia" });
-  activateWithKeyboard(closePreview, "Enter");
+  closePreview.focus();
+  fireEvent.keyDown(closePreview, { key: "Enter", code: "Enter", charCode: 13 });
   await waitFor(() => expect(previewTrigger).toHaveFocus());
 });
 

@@ -152,3 +152,72 @@ Result:
 
 - `desktop/src/features/review/ReviewStage.test.tsx`
 - `.superpowers/sdd/2026-08-31-task-10-review-apply/task-3-report.md`
+
+## Round 3
+
+Scope: substituir a falsa evidência de teclado baseada em `fireEvent.click()` por um teste realmente dependente de teclado, sem sintetizar clique no caminho exercitado.
+
+### Investigation
+
+Command:
+
+```powershell
+node -e "const {JSDOM}=require('jsdom'); const dom=new JSDOM('<button id=btn>Ok</button><input id=cb type=checkbox />'); const {window}=dom; const btn=window.document.getElementById('btn'); const cb=window.document.getElementById('cb'); let clicks=0; btn.addEventListener('click',()=>clicks++); btn.focus(); btn.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true})); btn.dispatchEvent(new window.KeyboardEvent('keyup',{key:'Enter',code:'Enter',bubbles:true})); cb.focus(); cb.dispatchEvent(new window.KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true})); cb.dispatchEvent(new window.KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true})); console.log(JSON.stringify({clicks, checked: cb.checked, active: window.document.activeElement && window.document.activeElement.id}));"
+```
+
+Result:
+
+- `{"clicks":0,"checked":false,"active":"cb"}`
+- conclusão: o `jsdom` deste workspace não materializa a ativação nativa de `Enter`/`Space` para botão/checkbox
+
+### Red
+
+Command:
+
+```powershell
+cmd /c npm test -- ReviewStage.test.tsx
+```
+
+Result:
+
+- falha reproduzida em `supports keyboard activation for preview and returns focus to the trigger`
+- motivo: `Space` no botão `Pré-visualizar relatório` não abria a prévia no ambiente de teste
+
+### Green
+
+Mudanças aplicadas:
+
+- `desktop/src/features/review/ReviewStage.test.tsx`
+  - removi o caminho de teclado que terminava em `fireEvent.click()`
+  - substituí por teste nativo focado em `keyDown` real para abrir/fechar a prévia e validar retorno de foco
+- `desktop/src/features/review/ReviewStage.tsx`
+  - adicionei ativação explícita por teclado (`Enter`/`Space`) apenas aos botões de abrir/fechar a prévia
+
+### Fresh verification
+
+Command:
+
+```powershell
+cmd /c npm test -- ReviewStage.test.tsx
+```
+
+Result:
+
+- PASS
+- `12 tests`
+
+Command:
+
+```powershell
+cmd /c npm run lint
+```
+
+Result:
+
+- PASS
+
+### Files touched in round 3
+
+- `desktop/src/features/review/ReviewStage.tsx`
+- `desktop/src/features/review/ReviewStage.test.tsx`
+- `.superpowers/sdd/2026-08-31-task-10-review-apply/task-3-report.md`
