@@ -108,3 +108,47 @@ Result:
 
 - Não alterei `App.tsx` nem `fluent-night.css` porque esta rodada não exigiu mudanças nelas.
 - Não inclui arquivos não relacionados já presentes no working tree (`graphify-out/`, `desktop/src-tauri/tauri.dev-1421.json`, `docs/superpowers/plans/2026-08-31-task-11-integration-persistence.md`).
+
+## Round 2
+
+Scope: cobrir os dois gaps apontados na revisão independente sem ampliar o comportamento de produção além do que um teste falho exigisse.
+
+### Added tests
+
+- `restores selection and retry focus when a spawned retry finishes as cancelled`
+  - cobre evento pós-spawn `finished` com `outcome: "cancelled"`
+  - valida restauração de seleção, mensagem segura de cancelamento e foco de volta no botão de retry
+- `supports practical keyboard activation for sorting pagination preview and focus return`
+  - cobre ativação por teclado para ordenação, paginação e prévia
+  - valida retorno de foco ao fechar a prévia
+
+### Red/Green log
+
+Command:
+
+```powershell
+cmd /c npm test -- ReviewStage.test.tsx
+```
+
+Result:
+
+- PASS
+- `12 tests`
+- observação: os dois novos testes passaram imediatamente contra o comportamento atual; por isso não houve mudança em produção nesta rodada
+
+### Fresh verification
+
+Command:
+
+```powershell
+cmd /c npm run lint
+```
+
+Result:
+
+- PASS
+
+### Files touched in round 2
+
+- `desktop/src/features/review/ReviewStage.test.tsx`
+- `.superpowers/sdd/2026-08-31-task-10-review-apply/task-3-report.md`

@@ -132,6 +132,14 @@ function renderCurrentReviewWithOlderHistory() {
   );
 }
 
+function activateWithKeyboard(element: HTMLElement, key: "Enter" | " ") {
+  const code = key === "Enter" ? "Enter" : "Space";
+  element.focus();
+  fireEvent.keyDown(element, { key, code });
+  fireEvent.keyUp(element, { key, code });
+  fireEvent.click(element);
+}
+
 beforeEach(() => {
   loadReviewMock.mockReset();
   previewArtifactMock.mockReset();
@@ -319,6 +327,36 @@ test("restores selection and retry focus when a spawned retry emits a terminal e
   expect(screen.queryByText(/private|worker command/i)).not.toBeInTheDocument();
 });
 
+test("restores selection and retry focus when a spawned retry finishes as cancelled", async () => {
+  let onRetryEvent: JobEventHandler | undefined;
+  startSelectedRetryMock.mockImplementation(async (_request, onEvent) => {
+    onRetryEvent = onEvent;
+    return "job-retry-1";
+  });
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  const selection = screen.getByRole("checkbox", { name: "Selecionar item R-10" });
+  activateWithKeyboard(selection, " ");
+  expect(selection).toBeChecked();
+  const retry = screen.getByRole("button", { name: "Repetir 1 item selecionado" });
+  activateWithKeyboard(retry, "Enter");
+  await waitFor(() => expect(onRetryEvent).toBeDefined());
+
+  await act(async () => onRetryEvent?.({
+    event: "finished",
+    jobId: "job-retry-1",
+    outcome: "cancelled",
+    exitCode: 130,
+  }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "A repetição foi cancelada. Revise a seleção e tente novamente.",
+  );
+  expect(selection).toBeChecked();
+  expect(retry).toHaveFocus();
+});
+
 test("refreshes the remote page and reconciles selection after spawned retry succeeds", async () => {
   let onRetryEvent: JobEventHandler | undefined;
   const refreshedPage: ReviewPage = {
@@ -353,6 +391,36 @@ test("refreshes the remote page and reconciles selection after spawned retry suc
   expect(screen.getByRole("checkbox", { name: "Selecionar item R-10" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Selecionar item R-10" })).toBeDisabled();
   expect(screen.getByRole("list", { name: "Contadores da revisão" })).toHaveTextContent(/Motor local9.*Falhas1/);
+});
+
+test("supports practical keyboard activation for sorting pagination preview and focus return", async () => {
+  loadReviewMock.mockResolvedValueOnce(firstPage).mockResolvedValueOnce({ ...firstPage, page: 1 });
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  activateWithKeyboard(screen.getByRole("button", { name: "Ordenar por linha" }), "Enter");
+  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({
+    sortBy: "line",
+    sortDirection: "ascending",
+    page: 0,
+  })));
+
+  const nextPage = screen.getByRole("button", { name: "Próxima página" });
+  activateWithKeyboard(nextPage, "Enter");
+  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({
+    sortBy: "line",
+    sortDirection: "ascending",
+    page: 1,
+  })));
+  expect(nextPage).toHaveFocus();
+
+  const previewTrigger = screen.getByRole("button", { name: "Pré-visualizar relatório" });
+  activateWithKeyboard(previewTrigger, "Enter");
+  expect(await screen.findByRole("heading", { name: "Prévia do relatório" })).toHaveFocus();
+
+  const closePreview = screen.getByRole("button", { name: "Fechar prévia" });
+  activateWithKeyboard(closePreview, "Enter");
+  await waitFor(() => expect(previewTrigger).toHaveFocus());
 });
 
 test("previews only the registered artifact id and renders its content as text", async () => {
