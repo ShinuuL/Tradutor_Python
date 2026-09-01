@@ -3,6 +3,7 @@ import { LogPanel } from "./components/LogPanel";
 import { StageNavigation } from "./components/StageNavigation";
 import { StatusBanner } from "./components/StatusBanner";
 import { PrepareStage } from "./features/prepare/PrepareStage";
+import { ReviewStage } from "./features/review/ReviewStage";
 import { TranslateStage } from "./features/translate/TranslateStage";
 import { cancelJob } from "./ipc/client";
 import { canSelectStage, useWorkflow, WorkflowProvider, type WorkflowStage, type WorkflowStatus } from "./state/workflow";
@@ -30,7 +31,9 @@ function AppShell() {
     ? <PrepareStage />
     : state.activeStage === "translate"
       ? <TranslateStage />
-      : <section aria-labelledby="active-stage-title"><h2 id="active-stage-title">{stageLabels[state.activeStage]}</h2><StatusBanner variant="attention" message={stageDescriptions[state.activeStage]} /><p>{stageDescriptions[state.activeStage]}</p></section>;
+      : state.activeStage === "review"
+        ? <ReviewStage />
+        : <section aria-labelledby="active-stage-title"><h2 id="active-stage-title">{stageLabels[state.activeStage]}</h2><StatusBanner variant="attention" message={stageDescriptions[state.activeStage]} /><p>{stageDescriptions[state.activeStage]}</p></section>;
   const cancelActiveJob = () => {
     if (!state.job || state.status !== "running") return;
     void cancelJob(state.job.id)

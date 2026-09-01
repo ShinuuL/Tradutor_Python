@@ -1,0 +1,242 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { ReviewPage } from "../../domain/contracts";
+import { WorkflowProvider, useWorkflow } from "../../state/workflow";
+import { ReviewStage } from "./ReviewStage";
+
+const { loadReviewMock, previewArtifactMock, startSelectedRetryMock } = vi.hoisted(() => ({
+  loadReviewMock: vi.fn(),
+  previewArtifactMock: vi.fn(),
+  startSelectedRetryMock: vi.fn(),
+}));
+
+vi.mock("../../ipc/client", () => ({
+  loadReview: loadReviewMock,
+  previewArtifact: previewArtifactMock,
+  startSelectedRetry: startSelectedRetryMock,
+}));
+
+const firstPage: ReviewPage = {
+  rows: [
+    {
+      itemId: "R-10",
+      status: "failed",
+      file: "dialogue/intro.rpy",
+      line: "10",
+      source: "Olá, {player}!",
+      translated: "",
+      notes: "Placeholder preservado",
+    },
+    {
+      itemId: "R-2",
+      status: "needs_review",
+      file: "dialogue/intro.rpy",
+      line: "2",
+      source: "Escolha uma opção",
+      translated: "Choose an option",
+      notes: "Verificar contexto",
+    },
+    {
+      itemId: "R-3",
+      status: "llm",
+      file: "menu.json",
+      line: "7",
+      source: "Continuar",
+      translated: "Continue",
+      notes: "",
+    },
+  ],
+  counts: {
+    tmHit: 12,
+    llm: 8,
+    pending: 4,
+    needsReview: 3,
+    failed: 2,
+    skip: 1,
+  },
+  total: 28,
+  page: 0,
+  pageSize: 25,
+  totalPages: 2,
+  reportArtifactId: "artifact-report-7",
+};
+
+function SeededReview() {
+  const { dispatch } = useWorkflow();
+  useEffect(() => {
+    dispatch({
+      type: "reviewLoaded",
+      projectId: "game-1",
+      reportArtifactId: "artifact-report-7",
+    });
+  }, [dispatch]);
+  return <ReviewStage />;
+}
+
+function renderReview() {
+  return render(
+    <WorkflowProvider hydrateOnMount={false}>
+      <SeededReview />
+    </WorkflowProvider>,
+  );
+}
+
+beforeEach(() => {
+  loadReviewMock.mockReset();
+  previewArtifactMock.mockReset();
+  startSelectedRetryMock.mockReset();
+  loadReviewMock.mockResolvedValue(firstPage);
+  previewArtifactMock.mockResolvedValue({
+    artifactId: "artifact-report-7",
+    content: "item_id,status\nR-10,failed",
+    truncated: false,
+  });
+  startSelectedRetryMock.mockResolvedValue("job-retry-1");
+});
+
+test("shows global review counts and the semantic server page", async () => {
+  renderReview();
+
+  expect(await screen.findByRole("table", { name: "Itens para revisão" })).toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "Contadores da revisão" })).toHaveTextContent(
+    "Memória12Motor local8Pendentes4Revisar3Falhas2Ignorados1",
+  );
+  expect(screen.getByRole("columnheader", { name: "Status" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "Linha 10" })).toHaveTextContent("10");
+  expect(screen.getByText("Olá, {player}!")).toBeInTheDocument();
+  expect(loadReviewMock).toHaveBeenCalledWith({
+    projectId: "game-1",
+    sortBy: "itemId",
+    sortDirection: "ascending",
+    page: 0,
+    pageSize: 25,
+  });
+});
+
+test("sends filtering, numeric line sorting and pagination to the backend", async () => {
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  fireEvent.change(screen.getByLabelText("Filtrar por status"), {
+    target: { value: "failed" },
+  });
+  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith({
+    projectId: "game-1",
+    status: "failed",
+    sortBy: "itemId",
+    sortDirection: "ascending",
+    page: 0,
+    pageSize: 25,
+  }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Ordenar por linha" }));
+  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({
+    sortBy: "line",
+    sortDirection: "ascending",
+    page: 0,
+  })));
+  fireEvent.click(screen.getByRole("button", { name: "Ordenar por linha, crescente" }));
+  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({
+    sortBy: "line",
+    sortDirection: "descending",
+  })));
+
+  const nextPage = screen.getByRole("button", { name: "Próxima página" });
+  nextPage.focus();
+  fireEvent.click(nextPage);
+  await waitFor(() => expect(loadReviewMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })));
+  expect(nextPage).toHaveFocus();
+});
+
+test("retries only eligible selected rows with managed identifiers", async () => {
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  const failed = screen.getByRole("checkbox", { name: "Selecionar item R-10" });
+  const needsReview = screen.getByRole("checkbox", { name: "Selecionar item R-2" });
+  const completed = screen.getByRole("checkbox", { name: "Selecionar item R-3" });
+  expect(completed).toBeDisabled();
+  fireEvent.click(failed);
+  fireEvent.click(needsReview);
+  fireEvent.click(screen.getByRole("button", { name: "Repetir 2 itens selecionados" }));
+
+  await waitFor(() => expect(startSelectedRetryMock).toHaveBeenCalledOnce());
+  expect(startSelectedRetryMock.mock.calls[0]?.[0]).toEqual({
+    projectId: "game-1",
+    reportArtifactId: "artifact-report-7",
+    itemIds: ["R-10", "R-2"],
+  });
+  expect(JSON.stringify(startSelectedRetryMock.mock.calls[0]?.[0])).not.toMatch(
+    /path|scanJsonl|outputDir|[A-Z]:\\/i,
+  );
+});
+
+test("clears page-scoped selection when the filter or page changes", async () => {
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  const firstSelection = screen.getByRole("checkbox", { name: "Selecionar item R-10" });
+  fireEvent.click(firstSelection);
+  expect(firstSelection).toBeChecked();
+  let resolveFilter!: (page: ReviewPage) => void;
+  loadReviewMock.mockImplementationOnce(() => new Promise<ReviewPage>((resolve) => {
+    resolveFilter = resolve;
+  }));
+  fireEvent.change(screen.getByLabelText("Filtrar por status"), {
+    target: { value: "failed" },
+  });
+  await screen.findByText("Atualizando itens da revisão…");
+  expect(firstSelection).not.toBeChecked();
+  await act(async () => resolveFilter(firstPage));
+  await waitFor(() => expect(screen.queryByText("Atualizando itens da revisão…")).not.toBeInTheDocument());
+
+  fireEvent.click(firstSelection);
+  const nextPage = screen.getByRole("button", { name: "Próxima página" });
+  let resolvePage!: (page: ReviewPage) => void;
+  loadReviewMock.mockImplementationOnce(() => new Promise<ReviewPage>((resolve) => {
+    resolvePage = resolve;
+  }));
+  fireEvent.click(nextPage);
+  await screen.findByText("Atualizando itens da revisão…");
+  expect(firstSelection).not.toBeChecked();
+  await act(async () => resolvePage({ ...firstPage, page: 1 }));
+  await waitFor(() => expect(screen.queryByText("Atualizando itens da revisão…")).not.toBeInTheDocument());
+});
+
+test("preserves selection and directs the next action when retry fails", async () => {
+  startSelectedRetryMock.mockRejectedValue(new Error("internal command and path details"));
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  const selection = screen.getByRole("checkbox", { name: "Selecionar item R-10" });
+  fireEvent.click(selection);
+  const retry = screen.getByRole("button", { name: "Repetir 1 item selecionado" });
+  fireEvent.click(retry);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Revise a seleção e tente novamente",
+  );
+  expect(selection).toBeChecked();
+  expect(retry).toHaveFocus();
+  expect(screen.queryByText(/internal command|path details/i)).not.toBeInTheDocument();
+});
+
+test("previews only the registered artifact id and renders its content as text", async () => {
+  previewArtifactMock.mockResolvedValue({
+    artifactId: "artifact-report-7",
+    content: '<img src="x" onerror="alert(1)">',
+    truncated: true,
+  });
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Pré-visualizar relatório" }));
+
+  expect(await screen.findByRole("heading", { name: "Prévia do relatório" })).toHaveFocus();
+  expect(previewArtifactMock).toHaveBeenCalledWith("artifact-report-7");
+  expect(previewArtifactMock).toHaveBeenCalledOnce();
+  expect(screen.getByText('<img src="x" onerror="alert(1)">')).toBeInTheDocument();
+  expect(document.querySelector("img")).toBeNull();
+  expect(screen.getByRole("status", { name: "Limite da prévia" })).toHaveTextContent("limitada");
+});
