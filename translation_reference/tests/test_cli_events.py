@@ -146,17 +146,155 @@ class CliEventsIntegrationTests(unittest.TestCase):
         return output.getvalue()
 
     def _event_lines(self, output):
-        return [
+        events = [
             json.loads(line)
             for line in output.splitlines()
             if line.startswith('{"schemaVersion":')
         ]
+        for event in events:
+            self._assert_v1_event_schema(event)
+        return events
 
     def _run_translator(self, argv):
         output = io.StringIO()
         with redirect_stdout(output):
             code = translator.main(argv)
         return code, self._event_lines(output.getvalue())
+
+    def _run_translator_raw(self, argv):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = translator.main(argv)
+        return code, output.getvalue()
+
+    def _without_event_lines(self, output):
+        return "".join(
+            line
+            for line in output.splitlines(keepends=True)
+            if not line.startswith('{"schemaVersion":')
+        )
+
+    def _assert_v1_event_schema(self, event):
+        schemas = {
+            "progress": {"schemaVersion", "event", "completed", "total"},
+            "artifact": {"schemaVersion", "event", "kind", "path"},
+            "summary": {"schemaVersion", "event", "outcome", "counts"},
+            "error": {"schemaVersion", "event", "message", "exitCode"},
+            "log": {"schemaVersion", "event", "message", "level"},
+        }
+        self.assertEqual(event.get("schemaVersion"), 1)
+        self.assertIn(event.get("event"), schemas)
+        self.assertEqual(set(event), schemas[event["event"]])
+        if event["event"] == "progress":
+            self.assertIsInstance(event["completed"], int)
+            self.assertIsInstance(event["total"], int)
+            self.assertGreaterEqual(event["completed"], 0)
+            self.assertGreater(event["total"], 0)
+            self.assertLessEqual(event["completed"], event["total"])
+        elif event["event"] == "artifact":
+            self.assertIsInstance(event["kind"], str)
+            self.assertTrue(event["kind"])
+            self.assertIsInstance(event["path"], str)
+            self.assertTrue(event["path"])
+        elif event["event"] == "summary":
+            self.assertIn(
+                event["outcome"],
+                {"succeeded", "needs_review", "failed", "cancelled"},
+            )
+            self.assertIsInstance(event["counts"], dict)
+            self.assertTrue(
+                all(
+                    isinstance(key, str)
+                    and isinstance(value, int)
+                    and value >= 0
+                    for key, value in event["counts"].items()
+                )
+            )
+        elif event["event"] == "error":
+            self.assertIsInstance(event["message"], str)
+            self.assertTrue(event["message"])
+            self.assertIsInstance(event["exitCode"], int)
+        else:
+            self.assertIsInstance(event["message"], str)
+            self.assertIn(event["level"], {"info", "warning", "error"})
+
+    def test_events_jsonl_preserves_legacy_stdout_and_exit_codes_for_every_mode(self):
+        with tempfile.TemporaryDirectory() as raw_work:
+            work = Path(raw_work)
+            game_root, scan_path, tm_path = self._write_scan(work)
+            scanner_args = [
+                str(game_root),
+                "--out",
+                str(work / "scanner-report"),
+            ]
+            legacy_scanner = self._run_scanner(scanner_args)
+            event_scanner = self._run_scanner(scanner_args + ["--events-jsonl"])
+            self.assertEqual(
+                self._without_event_lines(event_scanner), legacy_scanner
+            )
+            self.assertTrue(self._event_lines(event_scanner))
+
+            modes = [
+                [
+                    str(scan_path),
+                    "--out-dir",
+                    str(work / "translate"),
+                    "--tm",
+                    str(tm_path),
+                    "--dry-run",
+                ],
+                [
+                    "retry",
+                    "--scan",
+                    str(scan_path),
+                    "--out-dir",
+                    str(work / "missing-retry"),
+                ],
+                [
+                    "no-tokens",
+                    "--scan",
+                    str(scan_path),
+                    "--out-dir",
+                    str(work / "no-tokens"),
+                    "--engine-name",
+                    "fixture",
+                ],
+                [
+                    "low-cost",
+                    "--scan",
+                    str(scan_path),
+                    "--out-dir",
+                    str(work / "low-cost"),
+                    "--tm",
+                    str(tm_path),
+                ],
+                [
+                    "apply",
+                    "--translated-dir",
+                    str(work / "missing-translated"),
+                    "--game-root",
+                    str(game_root),
+                ],
+                [
+                    "restore",
+                    "--manifest",
+                    str(work / "missing-manifest.json"),
+                ],
+            ]
+
+            for argv in modes:
+                with self.subTest(mode=argv[0]):
+                    legacy_code, legacy_stdout = self._run_translator_raw(argv)
+                    event_code, event_stdout = self._run_translator_raw(
+                        argv + ["--events-jsonl"]
+                    )
+                    events = self._event_lines(event_stdout)
+
+                    self.assertEqual(event_code, legacy_code)
+                    self.assertEqual(
+                        self._without_event_lines(event_stdout), legacy_stdout
+                    )
+                    self.assertTrue(events)
 
     def _write_failed_report(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
