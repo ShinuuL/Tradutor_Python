@@ -73,6 +73,11 @@ function sortLabel(label: string, state: false | "asc" | "desc"): string {
   return `Ordenar por ${label.toLocaleLowerCase("pt-BR")}`;
 }
 
+interface RetryRun {
+  jobId?: string;
+  selection: RowSelectionState;
+}
+
 function SortableHeader({
   label,
   sorted,
@@ -96,8 +101,8 @@ function SortableHeader({
 
 export function ReviewStage() {
   const { state, dispatch } = useWorkflow();
-  const managedProjectId = state.review?.projectId
-    ?? state.persistence.recentProjects[0]?.projectId;
+  const managedProjectId = state.review?.projectId;
+  const managedReportArtifactId = state.review?.reportArtifactId;
   const [reviewPage, setReviewPage] = useState<ReviewPage>(EMPTY_PAGE);
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 });
   const [sorting, setSorting] = useState<SortingState>([{ id: "itemId", desc: false }]);
@@ -110,9 +115,11 @@ export function ReviewStage() {
   const [preview, setPreview] = useState<ArtifactPreview>();
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string>();
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
   const previewHeadingRef = useRef<HTMLHeadingElement>(null);
+  const retryRunRef = useRef<RetryRun | undefined>(undefined);
 
   const columns = useMemo<ColumnDef<ReviewRow>[]>(() => [
     {
@@ -188,7 +195,7 @@ export function ReviewStage() {
     columns,
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => row.itemId,
-    enableRowSelection: (row) => eligibleForRetry(row.original),
+    enableRowSelection: (row) => !retrying && eligibleForRetry(row.original),
     manualFiltering: true,
     manualSorting: true,
     manualPagination: true,
@@ -214,7 +221,7 @@ export function ReviewStage() {
 
   const statusFilter = String(columnFilters.find((filter) => filter.id === "status")?.value ?? "");
   const activeSort = sorting[0];
-  const reportArtifactId = reviewPage.reportArtifactId ?? state.review?.reportArtifactId;
+  const reportArtifactId = managedReportArtifactId;
 
   useEffect(() => {
     if (!managedProjectId) return;
@@ -233,6 +240,11 @@ export function ReviewStage() {
       .then((page) => {
         if (!active) return;
         setReviewPage(page);
+        setRowSelection((previous) => Object.fromEntries(
+          page.rows
+            .filter((row) => previous[row.itemId] && eligibleForRetry(row))
+            .map((row) => [row.itemId, true]),
+        ));
         if (page.reportArtifactId) {
           dispatch({
             type: "reviewLoaded",
@@ -250,7 +262,7 @@ export function ReviewStage() {
     return () => {
       active = false;
     };
-  }, [activeSort?.desc, activeSort?.id, dispatch, managedProjectId, pagination.pageIndex, pagination.pageSize, statusFilter]);
+  }, [activeSort?.desc, activeSort?.id, dispatch, managedProjectId, pagination.pageIndex, pagination.pageSize, refreshVersion, statusFilter]);
 
   useEffect(() => {
     if (preview) previewHeadingRef.current?.focus();
@@ -260,12 +272,43 @@ export function ReviewStage() {
     if (retryError && !retrying) retryButtonRef.current?.focus();
   }, [retryError, retrying]);
 
+  const restoreRetrySelection = (jobId: string, message: string) => {
+    const retryRun = retryRunRef.current;
+    if (!retryRun || (retryRun.jobId && retryRun.jobId !== jobId)) return false;
+    setRowSelection(retryRun.selection);
+    retryRunRef.current = undefined;
+    setRetryError(message);
+    setRetrying(false);
+    return true;
+  };
+
+  const finishRetrySuccessfully = (jobId: string) => {
+    const retryRun = retryRunRef.current;
+    if (!retryRun || (retryRun.jobId && retryRun.jobId !== jobId)) return false;
+    retryRunRef.current = undefined;
+    setRetrying(false);
+    setRefreshVersion((previous) => previous + 1);
+    return true;
+  };
+
   const onJobEvent = (event: JobEvent) => {
     if (event.event === "started") dispatch({ type: "jobStarted", jobId: event.jobId, operation: event.operation });
     if (event.event === "progress") dispatch({ type: "jobProgressed", jobId: event.jobId, completed: event.completed, total: event.total });
     if (event.event === "log") dispatch({ type: "jobEventLogged", jobId: event.jobId, level: event.level, message: event.message });
-    if (event.event === "error") dispatch({ type: "jobFailed", jobId: event.jobId, message: event.message, recoverable: true });
-    if (event.event === "finished") dispatch({ type: "jobFinished", jobId: event.jobId, outcome: event.outcome });
+    if (event.event === "error") {
+      dispatch({ type: "jobFailed", jobId: event.jobId, message: "A repetição falhou.", recoverable: true });
+      restoreRetrySelection(event.jobId, "A repetição falhou. Revise a seleção e tente novamente.");
+    }
+    if (event.event === "finished") {
+      dispatch({ type: "jobFinished", jobId: event.jobId, outcome: event.outcome });
+      if (event.outcome === "succeeded" || event.outcome === "needs_review") {
+        finishRetrySuccessfully(event.jobId);
+      } else if (event.outcome === "cancelled") {
+        restoreRetrySelection(event.jobId, "A repetição foi cancelada. Revise a seleção e tente novamente.");
+      } else {
+        restoreRetrySelection(event.jobId, "A repetição falhou. Revise a seleção e tente novamente.");
+      }
+    }
   };
 
   const selectedItemIds = reviewPage.rows
@@ -274,6 +317,8 @@ export function ReviewStage() {
 
   const retrySelection = async () => {
     if (!managedProjectId || !reportArtifactId || selectedItemIds.length === 0) return;
+    const selection = { ...rowSelection };
+    retryRunRef.current = { selection };
     setRetrying(true);
     setRetryError(undefined);
     try {
@@ -282,11 +327,13 @@ export function ReviewStage() {
         reportArtifactId,
         itemIds: selectedItemIds,
       }, onJobEvent);
+      if (retryRunRef.current) retryRunRef.current.jobId = jobId;
       dispatch({ type: "jobStarted", jobId, operation: "retry" });
-      setRowSelection({});
     } catch {
+      const retryRun = retryRunRef.current;
+      if (retryRun) setRowSelection(retryRun.selection);
+      retryRunRef.current = undefined;
       setRetryError("A repetição não pôde ser iniciada. Revise a seleção e tente novamente.");
-    } finally {
       setRetrying(false);
     }
   };
@@ -313,7 +360,7 @@ export function ReviewStage() {
     return (
       <section aria-labelledby="review-stage-title">
         <h2 id="review-stage-title">Revisar</h2>
-        <p role="status">Nenhum projeto gerenciado está disponível para revisão.</p>
+        <p role="status">Nenhum relatório gerenciado está disponível para revisão.</p>
       </section>
     );
   }

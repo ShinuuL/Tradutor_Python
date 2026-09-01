@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
+import type { JobEventHandler } from "../../ipc/client";
 import type { ReviewPage } from "../../domain/contracts";
 import { WorkflowProvider, useWorkflow } from "../../state/workflow";
 import { ReviewStage } from "./ReviewStage";
@@ -82,6 +83,55 @@ function renderReview() {
   );
 }
 
+function renderUnseededReview() {
+  return render(
+    <WorkflowProvider hydrateOnMount={false}>
+      <ReviewStage />
+    </WorkflowProvider>,
+  );
+}
+
+function CurrentReviewWithOlderHistory() {
+  const { dispatch } = useWorkflow();
+  useEffect(() => {
+    dispatch({
+      type: "persistenceHydrated",
+      payload: {
+        schemaVersion: 1,
+        preferences: {
+          lastReportDirectory: null,
+          engineUrl: "http://localhost:11434",
+          engineModel: "",
+          scanPreset: "completo",
+          maxFileMb: 64,
+          scanContext: 2,
+          scanBatchSize: 16,
+          dedupe: true,
+          skipPluginJs: true,
+          translationMode: "translate",
+          chunkSize: 16,
+          lowCostThreshold: 0.8,
+        },
+        recentProjects: [{ projectId: "older-project", projectDirectory: "C:/Projects/older" }],
+      },
+    });
+    dispatch({
+      type: "reviewLoaded",
+      projectId: "current-project",
+      reportArtifactId: "artifact-current-report",
+    });
+  }, [dispatch]);
+  return <ReviewStage />;
+}
+
+function renderCurrentReviewWithOlderHistory() {
+  return render(
+    <WorkflowProvider hydrateOnMount={false}>
+      <CurrentReviewWithOlderHistory />
+    </WorkflowProvider>,
+  );
+}
+
 beforeEach(() => {
   loadReviewMock.mockReset();
   previewArtifactMock.mockReset();
@@ -112,6 +162,25 @@ test("shows global review counts and the semantic server page", async () => {
     page: 0,
     pageSize: 25,
   });
+});
+
+test("does not load a persisted recent project without a managed review pair", () => {
+  renderUnseededReview();
+
+  expect(screen.getByRole("status")).toHaveTextContent("Nenhum relatório gerenciado");
+  expect(loadReviewMock).not.toHaveBeenCalled();
+});
+
+test("loads the managed current review instead of an older persisted project", async () => {
+  renderCurrentReviewWithOlderHistory();
+
+  await screen.findByRole("table", { name: "Itens para revisão" });
+  expect(loadReviewMock).toHaveBeenCalledWith(expect.objectContaining({
+    projectId: "current-project",
+  }));
+  expect(loadReviewMock).not.toHaveBeenCalledWith(expect.objectContaining({
+    projectId: "older-project",
+  }));
 });
 
 test("sends filtering, numeric line sorting and pagination to the backend", async () => {
@@ -220,6 +289,70 @@ test("preserves selection and directs the next action when retry fails", async (
   expect(selection).toBeChecked();
   expect(retry).toHaveFocus();
   expect(screen.queryByText(/internal command|path details/i)).not.toBeInTheDocument();
+});
+
+test("restores selection and retry focus when a spawned retry emits a terminal error", async () => {
+  let onRetryEvent: JobEventHandler | undefined;
+  startSelectedRetryMock.mockImplementation(async (_request, onEvent) => {
+    onRetryEvent = onEvent;
+    return "job-retry-1";
+  });
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  const selection = screen.getByRole("checkbox", { name: "Selecionar item R-10" });
+  fireEvent.click(selection);
+  const retry = screen.getByRole("button", { name: "Repetir 1 item selecionado" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(onRetryEvent).toBeDefined());
+
+  await act(async () => onRetryEvent?.({
+    event: "error",
+    jobId: "job-retry-1",
+    message: "C:/private/worker command failed",
+    exitCode: 1,
+  }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Revise a seleção e tente novamente");
+  expect(selection).toBeChecked();
+  expect(retry).toHaveFocus();
+  expect(screen.queryByText(/private|worker command/i)).not.toBeInTheDocument();
+});
+
+test("refreshes the remote page and reconciles selection after spawned retry succeeds", async () => {
+  let onRetryEvent: JobEventHandler | undefined;
+  const refreshedPage: ReviewPage = {
+    ...firstPage,
+    rows: [{ ...firstPage.rows[0]!, status: "llm" }],
+    counts: { ...firstPage.counts, llm: 9, failed: 1 },
+    total: 1,
+    totalPages: 1,
+  };
+  loadReviewMock.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(refreshedPage);
+  startSelectedRetryMock.mockImplementation(async (_request, onEvent) => {
+    onRetryEvent = onEvent;
+    return "job-retry-1";
+  });
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  const selection = screen.getByRole("checkbox", { name: "Selecionar item R-10" });
+  fireEvent.click(selection);
+  fireEvent.click(screen.getByRole("button", { name: "Repetir 1 item selecionado" }));
+  await waitFor(() => expect(onRetryEvent).toBeDefined());
+
+  await act(async () => onRetryEvent?.({
+    event: "finished",
+    jobId: "job-retry-1",
+    outcome: "succeeded",
+    exitCode: 0,
+  }));
+
+  await waitFor(() => expect(loadReviewMock).toHaveBeenCalledTimes(2));
+  expect(within(screen.getByRole("table", { name: "Itens para revisão" })).getByText("Motor local")).toBeInTheDocument();
+  expect(screen.getByRole("checkbox", { name: "Selecionar item R-10" })).not.toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Selecionar item R-10" })).toBeDisabled();
+  expect(screen.getByRole("list", { name: "Contadores da revisão" })).toHaveTextContent(/Motor local9.*Falhas1/);
 });
 
 test("previews only the registered artifact id and renders its content as text", async () => {
