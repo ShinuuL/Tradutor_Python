@@ -473,3 +473,69 @@ test("does not hydrate outside the Tauri runtime gate", () => {
 test("exposes only terminal outcomes in public persisted history", () => {
   expectTypeOf<PersistedJob["outcome"]>().toEqualTypeOf<JobOutcome>();
 });
+
+function PreferenceSaveRetryConsumer() {
+  const { state, dispatch } = useWorkflow();
+  return (
+    <>
+      <output aria-label="Estado do salvamento">{JSON.stringify({
+        status: state.status,
+        error: state.error,
+        revision: state.persistence.preferenceRevision,
+        persistedRevision: state.persistence.persistedPreferenceRevision,
+        failedRevision: state.persistence.failedPreferenceRevision,
+      })}</output>
+      <button
+        type="button"
+        onClick={() => dispatch({
+          type: "prepareConfigured",
+          payload: { ...state.prepare, outputBase: "C:/Reports/retry" },
+        })}
+      >
+        Editar destino para salvar
+      </button>
+      <button
+        type="button"
+        onClick={() => dispatch({
+          type: "translationConfigured",
+          payload: { ...state.translate, engineModel: "retry-model" },
+        })}
+      >
+        Editar modelo e tentar novamente
+      </button>
+    </>
+  );
+}
+
+test("keeps a rejected preference revision pending and retries the latest safe edit", async () => {
+  loadPersistedStateMock.mockResolvedValue(hydration);
+  loadJobHistoryMock.mockResolvedValue(initialHistoryPage());
+  savePreferencesMock
+    .mockRejectedValueOnce(new Error("C:/private/state/snapshot-v1.json permission denied"))
+    .mockResolvedValueOnce(hydration);
+  render(<WorkflowProvider hydrateOnMount><PreferenceSaveRetryConsumer /></WorkflowProvider>);
+  await waitFor(() => expect(loadPersistedStateMock).toHaveBeenCalledOnce());
+
+  fireEvent.click(screen.getByRole("button", { name: "Editar destino para salvar" }));
+
+  await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.getByRole("status", { name: "Estado do salvamento" })).toHaveTextContent("Não foi possível salvar as preferências"));
+  const failedState = screen.getByRole("status", { name: "Estado do salvamento" });
+  expect(failedState).toHaveTextContent('"revision":1');
+  expect(failedState).toHaveTextContent('"persistedRevision":0');
+  expect(failedState).toHaveTextContent('"failedRevision":1');
+  expect(failedState).not.toHaveTextContent("snapshot-v1.json");
+
+  fireEvent.click(screen.getByRole("button", { name: "Editar modelo e tentar novamente" }));
+
+  await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.getByRole("status", { name: "Estado do salvamento" })).toHaveTextContent('"persistedRevision":2'));
+  const recoveredState = screen.getByRole("status", { name: "Estado do salvamento" });
+  expect(recoveredState).not.toHaveTextContent("Não foi possível salvar as preferências");
+  expect(recoveredState).not.toHaveTextContent("failedRevision");
+  expect(savePreferencesMock.mock.calls[1]?.[0]).toMatchObject({
+    lastReportDirectory: "C:/Reports/retry",
+    engineModel: "retry-model",
+  });
+  expect(JSON.stringify(savePreferencesMock.mock.calls[1]?.[0])).not.toMatch(/roots|scanJsonl|outputDir|gameTm|globalTm|token|authorization/i);
+});

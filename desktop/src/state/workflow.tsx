@@ -78,6 +78,8 @@ export interface WorkflowPersistenceState {
   history: JobHistoryPage;
   editedPreferenceFields: Partial<Record<keyof SafePreferences, true>>;
   preferenceRevision: number;
+  persistedPreferenceRevision: number;
+  failedPreferenceRevision?: number;
 }
 
 export interface WorkflowState {
@@ -102,6 +104,8 @@ export type WorkflowAction =
   | { type: "reviewLoaded"; projectId: string; reportArtifactId: string }
   | { type: "persistenceHydrated"; payload: PersistenceHydration }
   | { type: "historyLoaded"; payload: JobHistoryPage }
+  | { type: "preferencesPersisted"; revision: number }
+  | { type: "preferencesPersistenceFailed"; revision: number }
   | { type: "stageSelected"; stage: WorkflowStage }
   | { type: "jobStarted"; jobId: string; operation: Operation }
   | { type: "jobProgressed"; jobId: string; completed: number; total: number }
@@ -139,6 +143,7 @@ export const initialWorkflowState: WorkflowState = {
     history: { entries: [], total: 0, page: 0, pageSize: 25, totalPages: 0 },
     editedPreferenceFields: {},
     preferenceRevision: 0,
+    persistedPreferenceRevision: 0,
   },
 };
 
@@ -198,7 +203,15 @@ export function WorkflowProvider({
   hydrateOnMount?: boolean;
 }) {
   const [state, dispatch] = useReducer(workflowReducer, initialWorkflowState);
-  const persistedPreferenceRevision = useRef(0);
+  const savingPreferenceRevision = useRef<number | undefined>(undefined);
+  const providerMounted = useRef(true);
+
+  useEffect(() => {
+    providerMounted.current = true;
+    return () => {
+      providerMounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!hydrateOnMount) return;
@@ -206,10 +219,32 @@ export function WorkflowProvider({
   }, [hydrateOnMount]);
 
   useEffect(() => {
-    const { hydrated, preferenceRevision, preferences } = state.persistence;
-    if (!hydrateOnMount || !hydrated || preferenceRevision <= persistedPreferenceRevision.current) return;
-    persistedPreferenceRevision.current = preferenceRevision;
-    void savePreferences(preferences).catch(() => undefined);
+    const {
+      hydrated,
+      preferenceRevision,
+      persistedPreferenceRevision,
+      failedPreferenceRevision,
+      preferences,
+    } = state.persistence;
+    if (
+      !hydrateOnMount
+      || !hydrated
+      || savingPreferenceRevision.current !== undefined
+      || preferenceRevision <= persistedPreferenceRevision
+      || preferenceRevision === failedPreferenceRevision
+    ) return;
+
+    const revision = preferenceRevision;
+    savingPreferenceRevision.current = revision;
+    void savePreferences(preferences)
+      .then(() => {
+        savingPreferenceRevision.current = undefined;
+        if (providerMounted.current) dispatch({ type: "preferencesPersisted", revision });
+      })
+      .catch(() => {
+        savingPreferenceRevision.current = undefined;
+        if (providerMounted.current) dispatch({ type: "preferencesPersistenceFailed", revision });
+      });
   }, [hydrateOnMount, state.persistence]);
 
   return (
@@ -311,6 +346,32 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
         persistence: {
           ...state.persistence,
           history: historyPageFrom(action.payload),
+        },
+      };
+    case "preferencesPersisted":
+      if (action.revision <= state.persistence.persistedPreferenceRevision) return state;
+      return {
+        ...state,
+        error: state.persistence.failedPreferenceRevision === action.revision
+          ? undefined
+          : state.error,
+        persistence: {
+          ...state.persistence,
+          persistedPreferenceRevision: action.revision,
+          failedPreferenceRevision: undefined,
+        },
+      };
+    case "preferencesPersistenceFailed":
+      if (action.revision <= state.persistence.persistedPreferenceRevision) return state;
+      return {
+        ...state,
+        error: {
+          message: "Não foi possível salvar as preferências.",
+          recoverable: true,
+        },
+        persistence: {
+          ...state.persistence,
+          failedPreferenceRevision: action.revision,
         },
       };
     case "stageSelected":
