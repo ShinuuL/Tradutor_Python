@@ -200,3 +200,113 @@ npm.cmd run build
 
 - The existing typed IPC contract for `prepareApply` still represents the managed translated directory and registered game root as path strings. This task did not widen or redesign that established Rust/IPC boundary; the new UI prevents arbitrary entry by sourcing both values only from workflow-managed state. The actual spawn boundary remains token-only as required.
 - Prettier and an LSP endpoint were not available; verification relied on the repository's configured ESLint, TypeScript compiler and Vite build.
+
+## Review fix round 1/5
+
+Date: 2026-09-01
+
+Scope extension authorized by review: extend only the safe outbound Restore summary/backend validation required to identify the actual restore root. The original note above that no Rust was changed describes the initial implementation; this review round necessarily changes `reports.rs` without changing the token-only spawn boundary or accepting a frontend path.
+
+### Findings addressed
+
+1. **Authoritative restore target**
+   - Added `gameRoot` to the outbound `RestoreSummary` TypeScript/Rust contract.
+   - `prepare_restore` reads `game_root` from the already registered manifest, canonicalizes it and rejects missing/non-directory roots.
+   - Every entry is checked before confirmation:
+     - `file` must be a relative path composed only of normal components;
+     - `bak` must be an existing `.bak` file;
+     - the canonical backup must be inside the canonical game root;
+     - it must equal exactly `gameRoot + file + .bak`;
+     - `sha256_before` must be present and non-empty.
+   - The validated `gameRoot` is included in `summaryHash`.
+   - Both restore dialogs display the actual game root; the second checkbox has the exact accessible name `Confirmo que a restauração gravará em {gameRoot}` and no longer confirms `manifestPath` as the destination.
+   - The frontend still sends only `manifestArtifactId` to preparation, `{ confirmationToken, summaryHash }` to confirmation and the opaque authorization token to spawn.
+
+2. **Outside interaction after failed confirmation**
+   - `ConfirmDialog` now applies the same `busy || submitted` guard to Escape and outside interaction.
+   - A submitted error therefore remains visible under outside pointer/click interaction.
+   - The explicit `Voltar` button remains enabled after the error, while retry with the consumed token remains disabled.
+
+3. **Missing versus invalid/tampered manifest**
+   - `latestManifestArtifact()` failure maps only to `Nenhum manifesto autorizado está disponível para restauração.`
+   - A failure from `prepareRestore()` after an ID was resolved maps separately to `O manifesto autorizado não pôde ser validado. Não restaure; execute uma nova aplicação para gerar outro manifesto.`
+   - Neither message exposes an internal command or backend error.
+
+### Round 1 TDD log
+
+Frontend RED command:
+
+```powershell
+npm.cmd test -- ApplyStage.test.tsx ConfirmDialog.test.tsx
+```
+
+Observed failures before production changes:
+
+- submitted error dialog closed after outside interaction;
+- Restore review did not display `gameRoot` and the checkbox still identified `manifestPath`;
+- rejected `prepareRestore` still displayed the missing-manifest message.
+
+Rust RED command:
+
+```powershell
+cargo test restore_
+```
+
+Observed failure before production changes:
+
+- compile error `no field game_root on type RestoreSummary` from the new contract test.
+
+An existing simplified restore fixture then correctly failed under the new validation and was upgraded to a valid current manifest containing `game_root`, matching `.bak` and `sha256_before`.
+
+### Round 1 verification
+
+Focused React:
+
+```powershell
+npm.cmd test -- ApplyStage.test.tsx ConfirmDialog.test.tsx
+```
+
+- PASS: 2 files, 13 tests.
+
+Full React:
+
+```powershell
+npm.cmd test -- --run
+```
+
+- PASS: 10 files, 70 tests.
+
+Frontend lint/build:
+
+```powershell
+npm.cmd run lint
+npm.cmd run build
+```
+
+- PASS: ESLint without warnings/errors.
+- PASS: `tsc -b` and Vite production build; 111 modules transformed.
+
+Rust formatting/lint:
+
+```powershell
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+- PASS.
+
+Rust full suite:
+
+```powershell
+cargo test
+```
+
+- PASS on the fresh final run: 83 library tests + 4 worker integration tests + doc-tests.
+- The first full run had one unrelated concurrent TM import assertion (`2` versus `1`); it passed immediately in isolation, and the complete rerun passed. No TM code was modified.
+
+Static safety audit:
+
+- `git diff --check`: no whitespace errors; only Windows LF→CRLF notices.
+- No frontend field accepts a restore path.
+- `restoreBackup(authorization.authorizationToken, onJobEvent)` remains unchanged and token-only.
+- No Python write-approval flag was added to frontend or restore contract code.

@@ -97,6 +97,7 @@ pub struct ArtifactPreview {
 pub struct RestoreSummary {
     pub manifest_artifact_id: String,
     pub manifest_path: PathBuf,
+    pub game_root: PathBuf,
     pub entry_count: usize,
     pub summary_hash: String,
     pub confirmation_token: Option<String>,
@@ -545,9 +546,11 @@ impl ReportState {
             .and_then(|object| object.get("entries"))
             .and_then(Value::as_array)
             .ok_or(ReportError::InvalidManifest)?;
+        let game_root = validated_restore_game_root(&document, entries)?;
         let mut summary = RestoreSummary {
             manifest_artifact_id: request.manifest_artifact_id,
             manifest_path,
+            game_root,
             entry_count: entries.len(),
             summary_hash: String::new(),
             confirmation_token: None,
@@ -1128,14 +1131,75 @@ fn restore_summary_hash(summary: &RestoreSummary) -> String {
     struct CanonicalRestore<'a> {
         manifest_artifact_id: &'a str,
         manifest_path: &'a PathBuf,
+        game_root: &'a PathBuf,
         entry_count: usize,
     }
     let canonical = CanonicalRestore {
         manifest_artifact_id: &summary.manifest_artifact_id,
         manifest_path: &summary.manifest_path,
+        game_root: &summary.game_root,
         entry_count: summary.entry_count,
     };
     digest_hex(&serde_json::to_vec(&canonical).expect("canonical restore summary serializes"))
+}
+
+fn validated_restore_game_root(
+    document: &Value,
+    entries: &[Value],
+) -> Result<PathBuf, ReportError> {
+    let game_root = document
+        .as_object()
+        .and_then(|object| object.get("game_root"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from)
+        .ok_or(ReportError::InvalidManifest)?
+        .canonicalize()
+        .map_err(|_| ReportError::InvalidManifest)?;
+    if !game_root.is_dir() || entries.is_empty() {
+        return Err(ReportError::InvalidManifest);
+    }
+
+    for entry in entries {
+        let entry = entry.as_object().ok_or(ReportError::InvalidManifest)?;
+        let relative = entry
+            .get("file")
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+            .map(Path::new)
+            .ok_or(ReportError::InvalidManifest)?;
+        if relative
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err(ReportError::InvalidManifest);
+        }
+        let backup = entry
+            .get("bak")
+            .and_then(Value::as_str)
+            .filter(|value| value.ends_with(".bak"))
+            .map(PathBuf::from)
+            .ok_or(ReportError::InvalidManifest)?
+            .canonicalize()
+            .map_err(|_| ReportError::InvalidManifest)?;
+        let mut expected_backup = game_root.join(relative).into_os_string();
+        expected_backup.push(".bak");
+        let expected_backup = PathBuf::from(expected_backup)
+            .canonicalize()
+            .map_err(|_| ReportError::InvalidManifest)?;
+        if !backup.is_file()
+            || !backup.starts_with(&game_root)
+            || backup != expected_backup
+            || entry
+                .get("sha256_before")
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+        {
+            return Err(ReportError::InvalidManifest);
+        }
+    }
+
+    Ok(game_root)
 }
 
 fn restore_binding_hash(summary: &RestoreSummary) -> String {
@@ -1878,13 +1942,31 @@ mod tests {
         let root = workspace("restore");
         let _cleanup = Cleanup(root.clone());
         let projects = root.join("projects");
+        let game_root = root.join("game");
+        let original = game_root.join("data.txt");
+        let backup = game_root.join("data.txt.bak");
+        fs::create_dir_all(&game_root).expect("create game root");
+        fs::write(&original, "translated").expect("write current game file");
+        fs::write(&backup, "original").expect("write backup");
         let manifest = projects
             .join("game-1")
             .join("apply-snapshot")
             .join("applied_manifest.json");
         fs::create_dir_all(manifest.parent().expect("manifest parent"))
             .expect("create manifest parent");
-        fs::write(&manifest, "{\"entries\":[{\"file\":\"data.txt\"}]}").expect("write manifest");
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&serde_json::json!({
+                "game_root": game_root,
+                "entries": [{
+                    "file": "data.txt",
+                    "bak": backup,
+                    "sha256_before": "original-hash"
+                }]
+            }))
+            .expect("serialize manifest"),
+        )
+        .expect("write manifest");
         let mut state = ReportState::default();
         let manifest_artifact_id = state
             .register_applied_manifest(&projects, &manifest)
@@ -1914,6 +1996,97 @@ mod tests {
             state.consume_approved_restore(&authorization.authorization_token),
             Err(ConfirmationError::UnknownToken)
         ));
+    }
+
+    #[test]
+    fn restore_summary_seals_the_authoritative_game_root_from_the_manifest() {
+        let root = workspace("restore-authoritative-root");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let game_root = root.join("game");
+        let original = game_root.join("data").join("items.json");
+        let backup = game_root.join("data").join("items.json.bak");
+        fs::create_dir_all(original.parent().expect("original parent"))
+            .expect("create game data directory");
+        fs::write(&original, "translated").expect("write current game file");
+        fs::write(&backup, "original").expect("write backup");
+        let manifest = projects
+            .join("game-1")
+            .join("translated")
+            .join("applied_manifest.json");
+        fs::create_dir_all(manifest.parent().expect("manifest parent"))
+            .expect("create manifest parent");
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&serde_json::json!({
+                "game_root": game_root,
+                "entries": [{
+                    "file": "data/items.json",
+                    "bak": backup,
+                    "sha256_before": "original-hash"
+                }]
+            }))
+            .expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let mut state = ReportState::default();
+        let manifest_artifact_id = state
+            .register_applied_manifest(&projects, &manifest)
+            .expect("register manifest");
+
+        let summary = state
+            .prepare_restore(PrepareRestoreRequest {
+                manifest_artifact_id,
+            })
+            .expect("prepare restore");
+
+        assert_eq!(
+            summary.game_root,
+            game_root.canonicalize().expect("canonical game root")
+        );
+    }
+
+    #[test]
+    fn restore_rejects_a_manifest_whose_backup_target_is_outside_the_declared_root() {
+        let root = workspace("restore-outside-root");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let game_root = root.join("game");
+        let outside_backup = root.join("other-game").join("data.txt.bak");
+        fs::create_dir_all(&game_root).expect("create game root");
+        fs::create_dir_all(outside_backup.parent().expect("backup parent"))
+            .expect("create outside directory");
+        fs::write(&outside_backup, "original").expect("write outside backup");
+        let manifest = projects
+            .join("game-1")
+            .join("translated")
+            .join("applied_manifest.json");
+        fs::create_dir_all(manifest.parent().expect("manifest parent"))
+            .expect("create manifest parent");
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&serde_json::json!({
+                "game_root": game_root,
+                "entries": [{
+                    "file": "data.txt",
+                    "bak": outside_backup,
+                    "sha256_before": "original-hash"
+                }]
+            }))
+            .expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let mut state = ReportState::default();
+        let manifest_artifact_id = state
+            .register_applied_manifest(&projects, &manifest)
+            .expect("register manifest");
+
+        assert_eq!(
+            state.prepare_restore(PrepareRestoreRequest {
+                manifest_artifact_id,
+            }),
+            Err(ReportError::InvalidManifest)
+        );
     }
 
     #[test]

@@ -49,6 +49,7 @@ const applySummary: ApplySummary = {
 const restoreSummary: RestoreSummary = {
   manifestArtifactId: "manifest-registered-1",
   manifestPath: "C:/Managed/game-1/manifests/applied_manifest.json",
+  gameRoot: "C:/Games/game-1",
   entryCount: 2,
   summaryHash: "restore-summary-hash",
   confirmationToken: "confirm-restore-once",
@@ -158,6 +159,7 @@ test("shows both restore dialogs and resolves only the latest registered manifes
   fireEvent.click(await screen.findByRole("button", { name: "Revisar restauração" }));
   const reviewDialog = await screen.findByRole("dialog", { name: "Revisar restauração do backup" });
   expect(reviewDialog).toHaveTextContent("manifest-registered-1");
+  expect(reviewDialog).toHaveTextContent("C:/Games/game-1");
   expect(reviewDialog).toHaveTextContent("2 arquivos");
   expect(reviewDialog).toHaveTextContent("restore-summary-hash");
   fireEvent.click(within(reviewDialog).getByRole("button", { name: "Confirmar restauração" }));
@@ -166,9 +168,9 @@ test("shows both restore dialogs and resolves only the latest registered manifes
   expect(confirmDialog).toHaveTextContent("2 arquivos");
   expect(confirmDialog).toHaveTextContent("restore-summary-hash");
 
-  fireEvent.click(within(confirmDialog).getByRole("checkbox", {
-    name: /Confirmo a restauração no destino do manifesto registrado/,
-  }));
+  const targetConfirmation = within(confirmDialog).getByRole("checkbox");
+  expect(targetConfirmation).toHaveAccessibleName("Confirmo que a restauração gravará em C:/Games/game-1");
+  fireEvent.click(targetConfirmation);
   fireEvent.click(within(confirmDialog).getByRole("button", { name: "Restaurar backup" }));
 
   await waitFor(() => expect(restoreBackupMock).toHaveBeenCalledOnce());
@@ -284,6 +286,22 @@ test("reports the absence of an authorized manifest without opening restore dial
   expect(prepareRestoreMock).not.toHaveBeenCalled();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   await waitFor(() => expect(trigger).toHaveFocus());
+});
+
+test("maps an invalid or tampered authorized manifest to a distinct safe action", async () => {
+  prepareRestoreMock.mockRejectedValueOnce(new Error("manifest is not a valid JSON object"));
+  renderStage();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Revisar restauração" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "O manifesto autorizado não pôde ser validado. Não restaure; execute uma nova aplicação para gerar outro manifesto.",
+  );
+  expect(alert).not.toHaveTextContent("Nenhum manifesto autorizado");
+  expect(latestManifestArtifactMock).toHaveBeenCalledOnce();
+  expect(prepareRestoreMock).toHaveBeenCalledWith({ manifestArtifactId: "manifest-registered-1" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("preserves job artifacts and outcome events on the apply stage", async () => {

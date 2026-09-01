@@ -44,6 +44,7 @@ function RestoreSummaryDetails({ summary }: { summary: RestoreSummary }) {
       <dl>
         <div><dt>Manifesto registrado</dt><dd><code>{summary.manifestArtifactId}</code></dd></div>
         <div><dt>Destino do manifesto</dt><dd><code>{summary.manifestPath}</code></dd></div>
+        <div><dt>Raiz real de restauração</dt><dd><code>{summary.gameRoot}</code></dd></div>
         <div><dt>Entradas verificadas</dt><dd>{summary.entryCount} {summary.entryCount === 1 ? "arquivo" : "arquivos"}</dd></div>
         <div><dt>Hash do resumo</dt><dd><code>{summary.summaryHash}</code></dd></div>
       </dl>
@@ -134,14 +135,23 @@ export function ApplyStage() {
     setRestoreConfirmed(false);
     setSubmitted((current) => current === "restore" ? undefined : current);
     try {
-      const manifestArtifactId = await latestManifestArtifact();
-      const summary = await prepareRestore({ manifestArtifactId });
-      if (!summary.confirmationToken) throw new Error("missing confirmation token");
-      setRestoreSummary(summary);
-      setRestoreReviewOpen(true);
-    } catch {
-      setStageError("Nenhum manifesto autorizado está disponível para restauração.");
-      requestAnimationFrame(() => restoreTriggerRef.current?.focus());
+      let manifestArtifactId: string;
+      try {
+        manifestArtifactId = await latestManifestArtifact();
+      } catch {
+        setStageError("Nenhum manifesto autorizado está disponível para restauração.");
+        requestAnimationFrame(() => restoreTriggerRef.current?.focus());
+        return;
+      }
+      try {
+        const summary = await prepareRestore({ manifestArtifactId });
+        if (!summary.confirmationToken) throw new Error("missing confirmation token");
+        setRestoreSummary(summary);
+        setRestoreReviewOpen(true);
+      } catch {
+        setStageError("O manifesto autorizado não pôde ser validado. Não restaure; execute uma nova aplicação para gerar outro manifesto.");
+        requestAnimationFrame(() => restoreTriggerRef.current?.focus());
+      }
     } finally {
       setPreparing(undefined);
     }
@@ -328,7 +338,7 @@ export function ApplyStage() {
               onChange={(event) => setRestoreConfirmed(event.target.checked)}
               disabled={submitting === "restore"}
             />
-            Confirmo a restauração no destino do manifesto registrado {restoreSummary.manifestPath}
+            Confirmo que a restauração gravará em {restoreSummary.gameRoot}
           </label>
         </ConfirmDialog>
       )}

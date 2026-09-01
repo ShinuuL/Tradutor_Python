@@ -197,6 +197,7 @@ export interface ApplySummary {
 export interface RestoreSummary {
   manifestArtifactId: string;
   manifestPath: string;
+  gameRoot: string;
   entryCount: number;
   summaryHash: string;
   confirmationToken?: string;

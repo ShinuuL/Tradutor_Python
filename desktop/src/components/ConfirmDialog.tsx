@@ -38,7 +38,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const internalTriggerRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = restoreFocusRef ?? triggerRef ?? internalTriggerRef;
-  const blockEscape = busy || submitted;
+  const blockDismiss = busy || submitted;
 
   const setOpen = (nextOpen: boolean) => {
     if (!nextOpen && busy) return;
@@ -64,10 +64,10 @@ export function ConfirmDialog({
           className="confirm-dialog"
           aria-busy={busy}
           onEscapeKeyDown={(event) => {
-            if (blockEscape) event.preventDefault();
+            if (blockDismiss) event.preventDefault();
           }}
           onInteractOutside={(event) => {
-            if (busy) event.preventDefault();
+            if (blockDismiss) event.preventDefault();
           }}
           onCloseAutoFocus={(event) => {
             if (!returnFocusRef.current) return;

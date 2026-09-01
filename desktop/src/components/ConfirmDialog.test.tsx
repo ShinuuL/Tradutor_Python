@@ -86,3 +86,18 @@ test("keeps the controlled dialog open while busy and exposes a safe error", asy
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   expect(screen.getByRole("dialog")).toBeInTheDocument();
 });
+
+test("does not dismiss a submitted error through outside interaction", async () => {
+  const { rerender } = render(<ControlledDialog />);
+  const outside = screen.getByRole("button", { name: "Fora do diálogo" });
+  fireEvent.click(screen.getByRole("button", { name: "Revisar operação" }));
+
+  rerender(<ControlledDialog error="A autorização expirou. Gere um novo resumo." submitted />);
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.pointerDown(outside, { button: 0, pointerType: "mouse" });
+  fireEvent.click(outside);
+
+  expect(dialog).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("A autorização expirou. Gere um novo resumo.");
+  expect(screen.getByRole("button", { name: "Voltar" })).toBeEnabled();
+});
