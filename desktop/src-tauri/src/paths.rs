@@ -7,6 +7,7 @@ pub struct AppPaths {
     pub app_data_dir: PathBuf,
     pub config_dir: PathBuf,
     pub logs_dir: PathBuf,
+    pub state_dir: PathBuf,
     pub tm_dir: PathBuf,
     pub projects_dir: PathBuf,
 }
@@ -33,6 +34,7 @@ impl AppPaths {
         for directory in [
             &paths.config_dir,
             &paths.logs_dir,
+            &paths.state_dir,
             &paths.tm_dir,
             &paths.projects_dir,
         ] {
@@ -44,6 +46,7 @@ impl AppPaths {
         Self {
             config_dir: app_data_dir.join("config"),
             logs_dir: app_data_dir.join("logs"),
+            state_dir: app_data_dir.join("state"),
             tm_dir: app_data_dir.join("translation-memory"),
             projects_dir: documents_dir.join("TradutorDGames"),
             app_data_dir,
@@ -92,6 +95,10 @@ mod tests {
         assert_eq!(
             paths.projects_dir,
             PathBuf::from("C:/Users/Ana/Documents/日本語/TradutorDGames")
+        );
+        assert_eq!(
+            paths.state_dir,
+            PathBuf::from("C:/Users/Ana/AppData/Local/TradutorDGames/state")
         );
         assert!(paths.tm_dir.ends_with("translation-memory"));
     }

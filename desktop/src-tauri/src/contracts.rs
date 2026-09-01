@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -22,6 +25,143 @@ pub enum JobOutcome {
     NeedsReview,
     Failed,
     Cancelled,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TranslationModePreference {
+    Translate,
+    NoTokens,
+    LowCost,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct SafePreferences {
+    pub last_report_directory: Option<PathBuf>,
+    pub engine_url: String,
+    pub engine_model: String,
+    pub scan_preset: String,
+    pub max_file_mb: u32,
+    pub scan_context: u32,
+    pub scan_batch_size: u32,
+    pub dedupe: bool,
+    pub skip_plugin_js: bool,
+    pub translation_mode: TranslationModePreference,
+    pub chunk_size: u8,
+    pub low_cost_threshold: f64,
+}
+
+impl Default for SafePreferences {
+    fn default() -> Self {
+        Self {
+            last_report_directory: None,
+            engine_url: "http://localhost:11434".into(),
+            engine_model: String::new(),
+            scan_preset: "completo".into(),
+            max_file_mb: 64,
+            scan_context: 2,
+            scan_batch_size: 16,
+            dedupe: true,
+            skip_plugin_js: true,
+            translation_mode: TranslationModePreference::Translate,
+            chunk_size: 16,
+            low_cost_threshold: 0.8,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct RecentProjectReference {
+    pub project_id: String,
+    pub project_directory: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct RegisteredArtifactReference {
+    pub artifact_id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub path: PathBuf,
+    pub sha256: String,
+}
+
+impl RegisteredArtifactReference {
+    pub fn from_file(
+        artifact_id: impl Into<String>,
+        project_id: impl Into<String>,
+        kind: impl Into<String>,
+        path: &Path,
+    ) -> std::io::Result<Self> {
+        let path = path.canonicalize()?;
+        let mut file = fs::File::open(&path)?;
+        let mut digest = Sha256::new();
+        let mut buffer = [0_u8; 16 * 1024];
+        loop {
+            let read = file.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            digest.update(&buffer[..read]);
+        }
+        Ok(Self {
+            artifact_id: artifact_id.into(),
+            project_id: project_id.into(),
+            kind: kind.into(),
+            path,
+            sha256: format!("{:x}", digest.finalize()),
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct PersistedJob {
+    pub job_id: String,
+    pub operation: Operation,
+    pub outcome: Option<JobOutcome>,
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub interrupted: bool,
+    pub recorded_at_unix_ms: u64,
+    #[serde(default)]
+    pub artifact_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct PersistenceSnapshot {
+    pub schema_version: u32,
+    pub preferences: SafePreferences,
+    pub recent_projects: Vec<RecentProjectReference>,
+    pub registered_artifacts: Vec<RegisteredArtifactReference>,
+    pub jobs: Vec<PersistedJob>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct HistoryPageRequest {
+    pub page: u32,
+    pub page_size: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct JobHistoryPage {
+    pub entries: Vec<PersistedJob>,
+    pub total: u64,
+    pub page: u32,
+    pub page_size: u32,
+    pub total_pages: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

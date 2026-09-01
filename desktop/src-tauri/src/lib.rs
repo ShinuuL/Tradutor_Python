@@ -4,6 +4,7 @@ pub mod contracts;
 pub mod events;
 pub mod jobs;
 pub mod paths;
+pub mod persistence;
 pub mod reports;
 
 use tauri::Manager;
@@ -15,6 +16,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
+            let paths = paths::AppPaths::resolve(app.handle())?;
+            let persistence = persistence::PersistenceStore::new(paths);
+            persistence.recover_on_startup()?;
+            app.manage(std::sync::Mutex::new(persistence));
             app.manage(jobs::supervisor::JobSupervisor::new(std::sync::Arc::new(
                 jobs::runner::ShellRunner::new(app.handle().clone()),
             )));
@@ -40,6 +45,10 @@ pub fn run() {
             commands::open_artifact,
             commands::preview_artifact,
             commands::import_tm,
+            persistence::load_persisted_state,
+            persistence::save_preferences,
+            persistence::register_recent_project,
+            persistence::load_job_history,
         ])
         .run(tauri::generate_context!())
         .expect("erro ao iniciar TradutorDGames");
