@@ -32,7 +32,7 @@ export interface PersistenceHydration {
 export interface PersistedJob {
   jobId: string;
   operation: Operation;
-  outcome: JobOutcome | null;
+  outcome: JobOutcome;
   exitCode: number | null;
   interrupted: boolean;
   recordedAtUnixMs: number;

@@ -4,6 +4,7 @@ import {
   useEffect,
   useContext,
   useReducer,
+  useRef,
   type Dispatch,
   type ReactNode,
 } from "react";
@@ -19,7 +20,7 @@ import type {
   ScanOptions,
   ScanRequest,
 } from "../domain/contracts";
-import { loadJobHistory, loadPersistedState } from "../ipc/client";
+import { loadJobHistory, loadPersistedState, savePreferences } from "../ipc/client";
 
 export type WorkflowStage = "prepare" | "translate" | "review" | "apply";
 export type WorkflowStatus = "blocked" | "ready" | "running" | "completed" | "attention" | "error";
@@ -38,6 +39,7 @@ interface WorkflowError {
 export type TranslationMode = "translate" | "noTokens" | "lowCost";
 
 export interface PrepareFormState extends ScanRequest {
+  scanPreset: string;
   scanOptions: ScanOptions;
 }
 
@@ -74,6 +76,8 @@ export interface WorkflowPersistenceState {
   preferences: SafePreferences;
   recentProjects: RecentProjectReference[];
   history: JobHistoryPage;
+  editedPreferenceFields: Partial<Record<keyof SafePreferences, true>>;
+  preferenceRevision: number;
 }
 
 export interface WorkflowState {
@@ -91,7 +95,7 @@ export interface WorkflowState {
 }
 
 export type WorkflowAction =
-  | { type: "prepareConfigured"; payload: ScanRequest }
+  | { type: "prepareConfigured"; payload: ScanRequest & { scanPreset?: string } }
   | { type: "formConfigured"; prepare: PrepareFormState; translate: TranslationFormState }
   | { type: "translationConfigured"; payload: TranslationFormState }
   | { type: "scanCompleted"; scanJsonl: string }
@@ -110,7 +114,7 @@ export type WorkflowAction =
 export const initialWorkflowState: WorkflowState = {
   activeStage: "prepare",
   status: "blocked",
-  prepare: { roots: [], outputBase: "", maxFileMb: 64, scanOptions: { extensions: [], context: 2, batchSize: 16, dedupe: true, skipPluginJs: true } },
+  prepare: { roots: [], outputBase: "", maxFileMb: 64, scanPreset: "completo", scanOptions: { extensions: [], context: 2, batchSize: 16, dedupe: true, skipPluginJs: true } },
   translate: { mode: "translate", outputDir: "", chunkSize: 16, threshold: 0.8, gameTm: "", globalTm: "", engineUrl: "http://localhost:11434", engineModel: "" },
   logs: [],
   artifacts: [],
@@ -133,6 +137,8 @@ export const initialWorkflowState: WorkflowState = {
     },
     recentProjects: [],
     history: { entries: [], total: 0, page: 0, pageSize: 25, totalPages: 0 },
+    editedPreferenceFields: {},
+    preferenceRevision: 0,
   },
 };
 
@@ -156,6 +162,34 @@ interface WorkflowContextValue {
 
 const WorkflowContext = createContext<WorkflowContextValue | undefined>(undefined);
 
+interface PersistenceLoaders {
+  loadState: () => Promise<PersistenceHydration>;
+  loadHistory: (request: { page: number; pageSize: number }) => Promise<JobHistoryPage>;
+}
+
+export function startPersistenceHydration(
+  dispatch: Dispatch<WorkflowAction>,
+  loaders: PersistenceLoaders = {
+    loadState: loadPersistedState,
+    loadHistory: loadJobHistory,
+  },
+): () => void {
+  let active = true;
+  void loaders.loadState()
+    .then((payload) => {
+      if (active) dispatch({ type: "persistenceHydrated", payload });
+    })
+    .catch(() => undefined);
+  void loaders.loadHistory({ page: 0, pageSize: 25 })
+    .then((payload) => {
+      if (active) dispatch({ type: "historyLoaded", payload });
+    })
+    .catch(() => undefined);
+  return () => {
+    active = false;
+  };
+}
+
 export function WorkflowProvider({
   children,
   hydrateOnMount = isTauri(),
@@ -164,24 +198,19 @@ export function WorkflowProvider({
   hydrateOnMount?: boolean;
 }) {
   const [state, dispatch] = useReducer(workflowReducer, initialWorkflowState);
+  const persistedPreferenceRevision = useRef(0);
 
   useEffect(() => {
     if (!hydrateOnMount) return;
-    let active = true;
-    void loadPersistedState()
-      .then((payload) => {
-        if (active) dispatch({ type: "persistenceHydrated", payload });
-      })
-      .catch(() => undefined);
-    void loadJobHistory({ page: 0, pageSize: 25 })
-      .then((payload) => {
-        if (active) dispatch({ type: "historyLoaded", payload });
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    return startPersistenceHydration(dispatch);
   }, [hydrateOnMount]);
+
+  useEffect(() => {
+    const { hydrated, preferenceRevision, preferences } = state.persistence;
+    if (!hydrateOnMount || !hydrated || preferenceRevision <= persistedPreferenceRevision.current) return;
+    persistedPreferenceRevision.current = preferenceRevision;
+    void savePreferences(preferences).catch(() => undefined);
+  }, [hydrateOnMount, state.persistence]);
 
   return (
     <WorkflowContext.Provider value={{ state, dispatch }}>
@@ -200,12 +229,26 @@ export function useWorkflow(): WorkflowContextValue {
 
 export function workflowReducer(state: WorkflowState, action: WorkflowAction): WorkflowState {
   switch (action.type) {
-    case "prepareConfigured":
-      return { ...state, prepare: { ...state.prepare, ...action.payload }, status: "ready", error: undefined };
+    case "prepareConfigured": {
+      const prepare = {
+        ...state.prepare,
+        ...action.payload,
+        scanPreset: action.payload.scanPreset ?? state.prepare.scanPreset,
+      };
+      return withPreferenceEdits({ ...state, prepare, status: "ready", error: undefined }, prepare, state.translate);
+    }
     case "formConfigured":
-      return { ...state, prepare: action.prepare, translate: action.translate, status: "ready", error: undefined };
+      return withPreferenceEdits(
+        { ...state, prepare: action.prepare, translate: action.translate, status: "ready", error: undefined },
+        action.prepare,
+        action.translate,
+      );
     case "translationConfigured":
-      return { ...state, translate: action.payload, status: "ready", error: undefined };
+      return withPreferenceEdits(
+        { ...state, translate: action.payload, status: "ready", error: undefined },
+        state.prepare,
+        action.payload,
+      );
     case "scanCompleted":
       return {
         ...state,
@@ -222,13 +265,18 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
         },
       };
     case "persistenceHydrated": {
-      const preferences = safePreferencesFrom(action.payload.preferences);
+      const preferences = mergeHydratedPreferences(
+        state.persistence.preferences,
+        safePreferencesFrom(action.payload.preferences),
+        state.persistence.editedPreferenceFields,
+      );
       return {
         ...state,
         prepare: {
           ...state.prepare,
           outputBase: preferences.lastReportDirectory ?? state.prepare.outputBase,
           maxFileMb: preferences.maxFileMb,
+          scanPreset: preferences.scanPreset,
           scanOptions: {
             ...state.prepare.scanOptions,
             context: preferences.scanContext,
@@ -337,6 +385,61 @@ function safePreferencesFrom(preferences: SafePreferences): SafePreferences {
     chunkSize: preferences.chunkSize,
     lowCostThreshold: preferences.lowCostThreshold,
   };
+}
+
+function preferencesFromForms(prepare: PrepareFormState, translate: TranslationFormState): SafePreferences {
+  return {
+    lastReportDirectory: prepare.outputBase.trim() ? prepare.outputBase : null,
+    engineUrl: translate.engineUrl,
+    engineModel: translate.engineModel,
+    scanPreset: prepare.scanPreset,
+    maxFileMb: prepare.maxFileMb,
+    scanContext: prepare.scanOptions.context,
+    scanBatchSize: prepare.scanOptions.batchSize,
+    dedupe: prepare.scanOptions.dedupe,
+    skipPluginJs: prepare.scanOptions.skipPluginJs,
+    translationMode: translate.mode,
+    chunkSize: translate.chunkSize,
+    lowCostThreshold: translate.threshold,
+  };
+}
+
+function withPreferenceEdits(
+  state: WorkflowState,
+  prepare: PrepareFormState,
+  translate: TranslationFormState,
+): WorkflowState {
+  const preferences = preferencesFromForms(prepare, translate);
+  const editedPreferenceFields = { ...state.persistence.editedPreferenceFields };
+  let changed = false;
+  for (const key of Object.keys(preferences) as (keyof SafePreferences)[]) {
+    if (!Object.is(preferences[key], state.persistence.preferences[key])) {
+      editedPreferenceFields[key] = true;
+      changed = true;
+    }
+  }
+  if (!changed) return state;
+  return {
+    ...state,
+    persistence: {
+      ...state.persistence,
+      preferences,
+      editedPreferenceFields,
+      preferenceRevision: state.persistence.preferenceRevision + 1,
+    },
+  };
+}
+
+function mergeHydratedPreferences(
+  local: SafePreferences,
+  hydrated: SafePreferences,
+  edited: Partial<Record<keyof SafePreferences, true>>,
+): SafePreferences {
+  const merged = { ...hydrated };
+  for (const key of Object.keys(edited) as (keyof SafePreferences)[]) {
+    if (edited[key]) Object.assign(merged, { [key]: local[key] });
+  }
+  return merged;
 }
 
 function historyPageFrom(page: JobHistoryPage): JobHistoryPage {

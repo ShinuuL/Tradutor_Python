@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { PersistenceHydration } from "../domain/contracts";
-import { loadJobHistory, loadPersistedState } from "../ipc/client";
+import type { JobOutcome, PersistedJob, PersistenceHydration } from "../domain/contracts";
+import { PrepareStage } from "../features/prepare/PrepareStage";
+import { loadJobHistory, loadPersistedState, savePreferences } from "../ipc/client";
 import {
   canSelectStage,
+  startPersistenceHydration,
   initialWorkflowState,
   useWorkflow,
   WorkflowProvider,
@@ -12,10 +14,12 @@ import {
 vi.mock("../ipc/client", () => ({
   loadJobHistory: vi.fn(),
   loadPersistedState: vi.fn(),
+  savePreferences: vi.fn(),
 }));
 
 const loadJobHistoryMock = vi.mocked(loadJobHistory);
 const loadPersistedStateMock = vi.mocked(loadPersistedState);
+const savePreferencesMock = vi.mocked(savePreferences);
 
 const hydration: PersistenceHydration = {
   schemaVersion: 1,
@@ -23,7 +27,7 @@ const hydration: PersistenceHydration = {
     lastReportDirectory: "C:/Reports/recent",
     engineUrl: "http://127.0.0.1:11434",
     engineModel: "qwen2.5",
-    scanPreset: "auditoria",
+    scanPreset: "completo",
     maxFileMb: 32,
     scanContext: 8,
     scanBatchSize: 12,
@@ -39,8 +43,10 @@ const hydration: PersistenceHydration = {
 beforeEach(() => {
   loadPersistedStateMock.mockReset();
   loadJobHistoryMock.mockReset();
+  savePreferencesMock.mockReset();
   loadPersistedStateMock.mockReturnValue(new Promise(() => undefined));
   loadJobHistoryMock.mockReturnValue(new Promise(() => undefined));
+  savePreferencesMock.mockResolvedValue(hydration);
 });
 
 test("only selects stages whose workflow prerequisites are available", () => {
@@ -209,6 +215,7 @@ test("retains configurable prepare and translation fields while stages change", 
       roots: ["C:/Games/example"],
       outputBase: "C:/Reports/example",
       maxFileMb: 24,
+      scanPreset: "completo",
       scanOptions: {
         extensions: [".rpy", ".json"],
         context: 4,
@@ -358,4 +365,111 @@ test("loads persisted hydration and the first bounded history page on mount", as
   expect(loadPersistedStateMock).toHaveBeenCalledTimes(1);
   expect(loadJobHistoryMock).toHaveBeenCalledWith({ page: 0, pageSize: 25 });
   expect(screen.getByRole("status", { name: "Persistência" })).toHaveTextContent('"pageSize":25');
+});
+
+test("persists the selected scan preset through a whitelisted preference DTO", async () => {
+  loadPersistedStateMock.mockResolvedValue(hydration);
+  loadJobHistoryMock.mockResolvedValue({ entries: [], total: 0, page: 0, pageSize: 25, totalPages: 0 });
+
+  render(
+    <WorkflowProvider hydrateOnMount>
+      <PrepareStage />
+      <PersistenceConsumer />
+    </WorkflowProvider>,
+  );
+  await waitFor(() => expect(screen.getByRole("status", { name: "Persistência" })).toHaveTextContent('"hydrated":true'));
+
+  fireEvent.click(screen.getByRole("button", { name: "Auditoria" }));
+
+  await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledTimes(1));
+  const saved = savePreferencesMock.mock.calls[0]?.[0];
+  expect(saved).toMatchObject({
+    scanPreset: "auditoria",
+    scanContext: 8,
+    scanBatchSize: 8,
+    dedupe: false,
+    skipPluginJs: false,
+  });
+  expect(JSON.stringify(saved)).not.toMatch(/roots|scanJsonl|outputDir|gameTm|globalTm|token|authorization/i);
+});
+
+function LocalPreferenceEditor() {
+  const { state, dispatch } = useWorkflow();
+  return (
+    <>
+      <output aria-label="Preferências editáveis">{JSON.stringify({
+        outputBase: state.prepare.outputBase,
+        engineModel: state.translate.engineModel,
+      })}</output>
+      <button
+        type="button"
+        onClick={() => dispatch({
+          type: "prepareConfigured",
+          payload: { ...state.prepare, outputBase: "C:/Reports/local" },
+        })}
+      >
+        Editar destino local
+      </button>
+    </>
+  );
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((resolver) => {
+    resolve = resolver;
+  });
+  return { promise, resolve };
+}
+
+test("keeps locally edited fields when hydration resolves late", async () => {
+  const pendingHydration = deferred<PersistenceHydration>();
+  loadPersistedStateMock.mockReturnValue(pendingHydration.promise);
+  loadJobHistoryMock.mockResolvedValue({ entries: [], total: 0, page: 0, pageSize: 25, totalPages: 0 });
+  render(<WorkflowProvider hydrateOnMount><LocalPreferenceEditor /></WorkflowProvider>);
+
+  fireEvent.click(screen.getByRole("button", { name: "Editar destino local" }));
+  pendingHydration.resolve(hydration);
+
+  await waitFor(() => expect(screen.getByRole("status", { name: "Preferências editáveis" })).toHaveTextContent("C:/Reports/local"));
+  expect(screen.getByRole("status", { name: "Preferências editáveis" })).toHaveTextContent("qwen2.5");
+  await waitFor(() => expect(savePreferencesMock).toHaveBeenCalledTimes(1));
+  expect(savePreferencesMock.mock.calls[0]?.[0]).toMatchObject({
+    lastReportDirectory: "C:/Reports/local",
+    engineModel: "qwen2.5",
+  });
+});
+
+test("cleanup prevents pending hydration from dispatching after unmount", async () => {
+  const pendingHydration = deferred<PersistenceHydration>();
+  const pendingHistory = deferred<ReturnType<typeof initialHistoryPage>>();
+  const dispatch = vi.fn();
+  const cleanup = startPersistenceHydration(dispatch, {
+    loadState: () => pendingHydration.promise,
+    loadHistory: () => pendingHistory.promise,
+  });
+
+  cleanup();
+  pendingHydration.resolve(hydration);
+  pendingHistory.resolve(initialHistoryPage());
+  await Promise.all([pendingHydration.promise, pendingHistory.promise]);
+  await Promise.resolve();
+
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+function initialHistoryPage() {
+  return { entries: [], total: 0, page: 0, pageSize: 25, totalPages: 0 };
+}
+
+test("does not hydrate outside the Tauri runtime gate", () => {
+  render(<WorkflowProvider><PersistenceConsumer /></WorkflowProvider>);
+
+  expect(loadPersistedStateMock).not.toHaveBeenCalled();
+  expect(loadJobHistoryMock).not.toHaveBeenCalled();
+  expect(savePreferencesMock).not.toHaveBeenCalled();
+});
+
+test("exposes only terminal outcomes in public persisted history", () => {
+  expectTypeOf<PersistedJob["outcome"]>().toEqualTypeOf<JobOutcome>();
 });

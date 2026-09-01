@@ -32,6 +32,7 @@ test("keeps the read-only scan warning and starts a configured scan", async () =
 
   await waitFor(() => expect(startScanMock).toHaveBeenCalledOnce());
   expect(startScanMock.mock.calls[0]?.[0]).toMatchObject({ roots: ["C:/Games/example"], outputBase: "C:/Reports/example", maxFileMb: 64 });
+  expect(startScanMock.mock.calls[0]?.[0]).not.toHaveProperty("scanPreset");
 });
 
 test("shows an explicit fallback when the adapter detector cannot identify an engine", async () => {

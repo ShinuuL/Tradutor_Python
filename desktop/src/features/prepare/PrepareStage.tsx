@@ -72,7 +72,12 @@ export function PrepareStage() {
     }
     setValidationMessage("");
     try {
-      const jobId = await startScan(prepare, onEvent);
+      const jobId = await startScan({
+        roots: prepare.roots,
+        outputBase: prepare.outputBase,
+        maxFileMb: prepare.maxFileMb,
+        scanOptions: prepare.scanOptions,
+      }, onEvent);
       dispatch({ type: "jobStarted", jobId, operation: "scan" });
     } catch {
       setValidationMessage("Não foi possível iniciar a varredura. Tente novamente.");
@@ -98,7 +103,7 @@ export function PrepareStage() {
         <button type="button" onClick={selectOutputBase} disabled={state.status === "running"}>Selecionar destino do relatório</button>
       </div>
       <div className="preset-row" aria-label="Presets da varredura">
-        {Object.entries(presets).map(([name, options]) => <button key={name} type="button" onClick={() => configureOptions(options)}>{name[0]?.toUpperCase()}{name.slice(1)}</button>)}
+        {Object.entries(presets).map(([name, options]) => <button key={name} type="button" onClick={() => configure({ scanPreset: name, scanOptions: options })}>{name[0]?.toUpperCase()}{name.slice(1)}</button>)}
       </div>
       <details>
         <summary>Opções avançadas</summary>
