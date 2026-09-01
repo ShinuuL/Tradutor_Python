@@ -221,3 +221,96 @@ Result:
 - `desktop/src/features/review/ReviewStage.tsx`
 - `desktop/src/features/review/ReviewStage.test.tsx`
 - `.superpowers/sdd/2026-08-31-task-10-review-apply/task-3-report.md`
+
+## Round 4
+
+Scope: remover a duplicação de ativação introduzida na rodada 3 sem perder evidência auditável de semântica e foco por teclado.
+
+### Finding
+
+- `ReviewStage.tsx` combinava `onClick` com `onKeyDown` manual para `Enter`/`Space` nos botões nativos de abrir e fechar a prévia.
+- Em navegador/Tauri, o botão nativo já converte essas teclas em ativação/click. O handler manual executaria a ação no `keydown` e o `onClick` novamente na ativação nativa.
+- O `jsdom` 26 do workspace não sintetiza essa ativação. Portanto, o teste não pode afirmar que apenas despachar `keydown` abre ou fecha a prévia.
+
+### Strategy
+
+- Manter `<button type="button">` e `onClick`, deixando Enter/Espaço a cargo do agente de usuário nativo.
+- Verificar em teste que os controles são botões nativos, recebem foco e não cancelam nem executam ação ao receber o `keydown` isolado que o jsdom sabe despachar.
+- Modelar separadamente, com `HTMLElement.click()` e sem `fireEvent.click`/pointer no caminho de teclado, o click que um navegador produz após a ativação; conferir foco no título da prévia e retorno ao gatilho ao fechar.
+- Não adicionar dependências.
+
+### Red
+
+Command:
+
+```powershell
+cmd /c npm test -- ReviewStage.test.tsx
+```
+
+Result:
+
+- FAIL: `leaves preview keyboard activation to native buttons without duplicate handlers`
+- `previewTrigger.dispatchEvent(openKey)` retornou `false`, pois o handler manual cancelou o evento com `preventDefault()`.
+- 11 testes passaram; 1 falhou pelo motivo esperado.
+
+### Green
+
+Production change:
+
+- removido `activateOnKeyboard`, seu type import e os dois `onKeyDown` de `ReviewStage.tsx`
+- preservados os `onClick`, a semântica nativa e o gerenciamento de foco existente
+
+Focused command:
+
+```powershell
+cmd /c npm test -- ReviewStage.test.tsx
+```
+
+Result:
+
+- PASS
+- `12 tests`
+
+### Verification
+
+Command:
+
+```powershell
+cmd /c npm test -- App.test.tsx
+```
+
+Result:
+
+- PASS
+- `2 tests`
+
+Command:
+
+```powershell
+cmd /c npm run lint
+```
+
+Result:
+
+- PASS
+
+Command:
+
+```powershell
+cmd /c npm run build
+```
+
+Result:
+
+- PASS
+- TypeScript e Vite production build concluídos
+
+Formatting note:
+
+- Prettier não está instalado no workspace (`PRETTIER_NOT_INSTALLED`); o lint configurado passou sem erros.
+
+### Files touched in round 4
+
+- `desktop/src/features/review/ReviewStage.tsx`
+- `desktop/src/features/review/ReviewStage.test.tsx`
+- `.superpowers/sdd/2026-08-31-task-10-review-apply/task-3-report.md`

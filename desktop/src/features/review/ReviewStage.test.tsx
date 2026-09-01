@@ -385,18 +385,50 @@ test("refreshes the remote page and reconciles selection after spawned retry suc
   expect(screen.getByRole("list", { name: "Contadores da revisão" })).toHaveTextContent(/Motor local9.*Falhas1/);
 });
 
-test("supports keyboard activation for preview and returns focus to the trigger", async () => {
+test("leaves preview keyboard activation to native buttons without duplicate handlers", async () => {
   renderReview();
   await screen.findByRole("table", { name: "Itens para revisão" });
 
   const previewTrigger = screen.getByRole("button", { name: "Pré-visualizar relatório" });
+  expect(previewTrigger.tagName).toBe("BUTTON");
   previewTrigger.focus();
-  fireEvent.keyDown(previewTrigger, { key: " ", code: "Space", charCode: 32 });
+  expect(previewTrigger).toHaveFocus();
+
+  const openKey = new KeyboardEvent("keydown", {
+    key: " ",
+    code: "Space",
+    bubbles: true,
+    cancelable: true,
+  });
+  let openKeyNotCancelled = false;
+  await act(async () => {
+    openKeyNotCancelled = previewTrigger.dispatchEvent(openKey);
+  });
+  expect(openKeyNotCancelled).toBe(true);
+  expect(openKey.defaultPrevented).toBe(false);
+  expect(previewArtifactMock).not.toHaveBeenCalled();
+
+  await act(async () => previewTrigger.click());
   expect(await screen.findByRole("heading", { name: "Prévia do relatório" })).toHaveFocus();
 
   const closePreview = screen.getByRole("button", { name: "Fechar prévia" });
+  expect(closePreview.tagName).toBe("BUTTON");
   closePreview.focus();
-  fireEvent.keyDown(closePreview, { key: "Enter", code: "Enter", charCode: 13 });
+  const closeKey = new KeyboardEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    bubbles: true,
+    cancelable: true,
+  });
+  let closeKeyNotCancelled = false;
+  await act(async () => {
+    closeKeyNotCancelled = closePreview.dispatchEvent(closeKey);
+  });
+  expect(closeKeyNotCancelled).toBe(true);
+  expect(closeKey.defaultPrevented).toBe(false);
+  expect(screen.getByRole("heading", { name: "Prévia do relatório" })).toBeInTheDocument();
+
+  act(() => closePreview.click());
   await waitFor(() => expect(previewTrigger).toHaveFocus());
 });
 

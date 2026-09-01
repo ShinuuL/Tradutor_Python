@@ -3,7 +3,6 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
-  type KeyboardEvent as ReactKeyboardEvent,
   type ColumnFiltersState,
   type PaginationState,
   type RowSelectionState,
@@ -72,12 +71,6 @@ function sortLabel(label: string, state: false | "asc" | "desc"): string {
   if (state === "asc") return `Ordenar por ${label.toLocaleLowerCase("pt-BR")}, crescente`;
   if (state === "desc") return `Ordenar por ${label.toLocaleLowerCase("pt-BR")}, decrescente`;
   return `Ordenar por ${label.toLocaleLowerCase("pt-BR")}`;
-}
-
-function activateOnKeyboard(event: ReactKeyboardEvent<HTMLElement>, action: () => void) {
-  if (event.key !== "Enter" && event.key !== " ") return;
-  event.preventDefault();
-  action();
 }
 
 interface RetryRun {
@@ -384,9 +377,6 @@ export function ReviewStage() {
           ref={previewButtonRef}
           type="button"
           onClick={showPreview}
-          onKeyDown={(event) => activateOnKeyboard(event, () => {
-            void showPreview();
-          })}
           disabled={!reportArtifactId || previewLoading}
         >
           {previewLoading ? "Carregando prévia…" : "Pré-visualizar relatório"}
@@ -517,7 +507,6 @@ export function ReviewStage() {
             <button
               type="button"
               onClick={closePreview}
-              onKeyDown={(event) => activateOnKeyboard(event, closePreview)}
             >
               Fechar prévia
             </button>
