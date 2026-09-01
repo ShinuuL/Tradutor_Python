@@ -64,7 +64,7 @@ const firstPage: ReviewPage = {
 };
 
 function SeededReview() {
-  const { dispatch } = useWorkflow();
+  const { state, dispatch } = useWorkflow();
   useEffect(() => {
     dispatch({
       type: "reviewLoaded",
@@ -72,7 +72,7 @@ function SeededReview() {
       reportArtifactId: "artifact-report-7",
     });
   }, [dispatch]);
-  return <ReviewStage />;
+  return <><output aria-label="Relatório registrado atual">{state.review?.reportArtifactId ?? ""}</output><ReviewStage /></>;
 }
 
 function renderReview() {
@@ -357,6 +357,7 @@ test("refreshes the remote page and reconciles selection after spawned retry suc
     counts: { ...firstPage.counts, llm: 9, failed: 1 },
     total: 1,
     totalPages: 1,
+    reportArtifactId: "artifact-report-8",
   };
   loadReviewMock.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(refreshedPage);
   startSelectedRetryMock.mockImplementation(async (_request, onEvent) => {
@@ -383,6 +384,7 @@ test("refreshes the remote page and reconciles selection after spawned retry suc
   expect(screen.getByRole("checkbox", { name: "Selecionar item R-10" })).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Selecionar item R-10" })).toBeDisabled();
   expect(screen.getByRole("list", { name: "Contadores da revisão" })).toHaveTextContent(/Motor local9.*Falhas1/);
+  expect(screen.getByRole("status", { name: "Relatório registrado atual" })).toHaveTextContent("artifact-report-8");
 });
 
 test("leaves preview keyboard activation to native buttons without duplicate handlers", async () => {

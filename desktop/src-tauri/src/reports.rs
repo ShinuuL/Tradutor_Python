@@ -252,11 +252,32 @@ impl ReportState {
     ) -> Result<ReviewPage, ReportError> {
         let mut page = load_review(projects_dir, request.clone())?;
         let (project_dir, report) = review_report_path(projects_dir, &request.project_id)?;
-        page.report_artifact_id = Some(self.artifacts.register_or_reuse(
+        let report_artifact_id = self.artifacts.register_or_reuse(
             &project_dir,
             &report,
             ArtifactKind::ReviewCsv,
-        )?);
+        )?;
+        if !self.retry_associations.contains_key(&report_artifact_id) {
+            let output_dir = report
+                .parent()
+                .ok_or(ReportError::MissingReviewReport)?
+                .canonicalize()
+                .map_err(|_| ReportError::MissingReviewReport)?;
+            if let Some(association) = self
+                .retry_associations
+                .values()
+                .find(|association| {
+                    association.canonical_project == project_dir
+                        && association.canonical_output_dir == output_dir
+                })
+                .cloned()
+            {
+                if self.artifacts.resolve(&association.scan_artifact_id).is_ok() {
+                    self.retry_associations.insert(report_artifact_id.clone(), association);
+                }
+            }
+        }
+        page.report_artifact_id = Some(report_artifact_id);
         Ok(page)
     }
 
@@ -1805,8 +1826,8 @@ mod tests {
                 },
             )
             .expect("load changed report for review");
-        assert!(matches!(
-            state.authorize_retry_selection(
+        let changed_selection = state
+            .authorize_retry_selection(
                 &projects,
                 crate::contracts::RetrySelectionRequest {
                     project_id: "game-1".into(),
@@ -1815,9 +1836,10 @@ mod tests {
                         .expect("changed report artifact id"),
                     item_ids: vec!["1".into()],
                 },
-            ),
-            Err(ReportError::MissingRetryAssociation)
-        ));
+            )
+            .expect("reuse the registered scan/output association after report refresh");
+        assert_eq!(changed_selection.scan_jsonl, scan.canonicalize().expect("canonical scan"));
+        assert_eq!(changed_selection.output_dir, report.parent().expect("output parent").canonicalize().expect("canonical output"));
     }
 
     #[test]
@@ -1980,6 +2002,123 @@ mod tests {
                 },
             ),
             Err(ReportError::UnknownArtifact)
+        ));
+    }
+
+    #[test]
+    fn reloaded_retry_report_keeps_its_managed_apply_association() {
+        let root = workspace("retry-report-reassociation");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let output = project.join("reports");
+        let report = output.join(REVIEW_REPORT_NAME);
+        let scan = project.join("scans").join("run-1.jsonl");
+        let game = root.join("game");
+        fs::create_dir_all(&output).expect("create output");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
+        fs::create_dir_all(&game).expect("create game");
+        fs::write(output.join("data.txt"), "approved translation").expect("write translation");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,data.txt,1,ola,,\n",
+        )
+        .expect("write original report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
+        let mut state = ReportState::default();
+        let original_report_id = state
+            .register_retry_association(&projects, &scan, &output, &report)
+            .expect("register original report");
+
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,llm,data.txt,1,ola,hello,\n",
+        )
+        .expect("rewrite report after retry");
+        let reloaded = state
+            .load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::ItemId,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 25,
+                },
+            )
+            .expect("reload retry report");
+        let refreshed_report_id = reloaded.report_artifact_id.expect("refreshed report id");
+
+        assert_ne!(refreshed_report_id, original_report_id);
+        assert!(state
+            .prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: refreshed_report_id,
+                },
+            )
+            .is_ok());
+    }
+
+    #[test]
+    fn prepare_apply_rejects_a_known_report_without_a_managed_association() {
+        let root = workspace("apply-missing-association");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let report = project.join("reports").join(REVIEW_REPORT_NAME);
+        fs::create_dir_all(report.parent().expect("report parent")).expect("create report parent");
+        fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
+        let mut state = ReportState::default();
+        let report_artifact_id = state
+            .artifacts
+            .register(&project, &report, ArtifactKind::ReviewCsv)
+            .expect("register report only");
+
+        assert!(matches!(
+            state.prepare_apply(
+                &projects,
+                PrepareApplyRequest { report_artifact_id },
+            ),
+            Err(ReportError::MissingApplyAssociation)
+        ));
+    }
+
+    #[test]
+    fn registered_game_root_rejects_malformed_empty_and_multiple_canonical_roots() {
+        let root = workspace("apply-invalid-registered-roots");
+        let _cleanup = Cleanup(root.clone());
+        let game_one = root.join("game-one");
+        let game_two = root.join("game-two");
+        fs::create_dir_all(&game_one).expect("create first game");
+        fs::create_dir_all(&game_two).expect("create second game");
+        let malformed = root.join("malformed.jsonl");
+        let empty = root.join("empty.jsonl");
+        let multiple = root.join("multiple.jsonl");
+        fs::write(&malformed, "not-json\n").expect("write malformed scan");
+        fs::write(&empty, "{\"root\":\"\"}\n").expect("write empty-root scan");
+        fs::write(
+            &multiple,
+            format!(
+                "{{\"root\":{}}}\n{{\"root\":{}}}\n",
+                serde_json::to_string(&game_one).expect("serialize first root"),
+                serde_json::to_string(&game_two).expect("serialize second root"),
+            ),
+        )
+        .expect("write multi-root scan");
+
+        assert!(matches!(
+            registered_game_root(&malformed),
+            Err(ReportError::InvalidRegisteredGameRoot)
+        ));
+        assert!(matches!(
+            registered_game_root(&empty),
+            Err(ReportError::InvalidRegisteredGameRoot)
+        ));
+        assert!(matches!(
+            registered_game_root(&multiple),
+            Err(ReportError::AmbiguousApplyGameRoots)
         ));
     }
 
