@@ -505,8 +505,9 @@ def main():
 
     write_summary(summary_path, rows, original_count, plugin_js_ignored)
 
-    events.emit("progress", completed=0, total=len(rows))
-    events.emit("progress", completed=len(rows), total=len(rows))
+    if rows:
+        events.emit("progress", completed=0, total=len(rows))
+        events.emit("progress", completed=len(rows), total=len(rows))
     events.emit("artifact", kind="scanJsonl", path=str(jsonl_path))
     events.emit(
         "summary",

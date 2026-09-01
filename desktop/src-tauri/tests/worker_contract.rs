@@ -12,7 +12,7 @@ use std::time::Duration;
 use tradutordgames_desktop_lib::commands::args::{SidecarCommand, SidecarProgram};
 use tradutordgames_desktop_lib::contracts::{JobEvent, JobOutcome, LogLevel, Operation};
 use tradutordgames_desktop_lib::jobs::supervisor::{
-    ArtifactValidator, CancelResult, JobSupervisor,
+    ArtifactValidator, CancelResult, JobSupervisor, SupervisorError,
 };
 
 static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(1);
@@ -20,6 +20,7 @@ static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(1);
 #[test]
 fn fake_worker_streams_every_v1_channel_and_malformed_stdout() {
     let fixture = ProjectFixture::new("full-stream");
+    assert!(fixture.root.starts_with(project_root()));
     let artifact = fixture.write_project_file("reports/scan.jsonl", "{}\n");
     let supervisor = JobSupervisor::new(Arc::new(DeterministicFakeWorker::successful_scan(
         artifact.clone(),
@@ -29,7 +30,7 @@ fn fake_worker_streams_every_v1_channel_and_malformed_stdout() {
     supervisor
         .start(
             Operation::Scan,
-            command(&["scanJsonl"]),
+            command(Operation::Scan, &["scanJsonl"]),
             ArtifactValidator::from_project_root(&fixture.project).expect("project validator"),
             sender,
         )
@@ -116,7 +117,7 @@ fn fake_worker_rejects_out_of_scope_artifacts() {
     supervisor
         .start(
             Operation::Scan,
-            command(&["scanJsonl"]),
+            command(Operation::Scan, &["scanJsonl"]),
             ArtifactValidator::from_project_root(&fixture.project).expect("project validator"),
             sender,
         )
@@ -155,6 +156,14 @@ fn fake_worker_maps_needs_review_failed_and_cancelled_outcomes() {
         &needs_review_fixture.project,
         DeterministicFakeWorker::needs_review(csv, report),
     );
+    assert!(needs_review.iter().any(|event| matches!(
+        event,
+        JobEvent::Summary {
+            outcome: JobOutcome::NeedsReview,
+            counts,
+            ..
+        } if counts == &BTreeMap::from([("pending".to_owned(), 1)])
+    )));
     assert!(matches!(
         needs_review.last(),
         Some(JobEvent::Finished {
@@ -179,6 +188,14 @@ fn fake_worker_maps_needs_review_failed_and_cancelled_outcomes() {
             ..
         } if message == "fixture failure"
     )));
+    assert!(failed.iter().any(|event| matches!(
+        event,
+        JobEvent::Summary {
+            outcome: JobOutcome::Failed,
+            counts,
+            ..
+        } if counts.is_empty()
+    )));
     assert!(matches!(
         failed.last(),
         Some(JobEvent::Finished {
@@ -194,7 +211,7 @@ fn fake_worker_maps_needs_review_failed_and_cancelled_outcomes() {
     let job_id = supervisor
         .start(
             Operation::Translate,
-            command(&[]),
+            command(Operation::Translate, &[]),
             ArtifactValidator::from_project_root(&cancelled_fixture.project)
                 .expect("project validator"),
             sender,
@@ -206,6 +223,14 @@ fn fake_worker_maps_needs_review_failed_and_cancelled_outcomes() {
     ));
     assert_eq!(supervisor.cancel(&job_id), CancelResult::Cancelled);
     let events = collect_until_finished(&receiver);
+    assert!(events.iter().any(|event| matches!(
+        event,
+        JobEvent::Summary {
+            outcome: JobOutcome::Cancelled,
+            counts,
+            ..
+        } if counts.is_empty()
+    )));
     assert!(matches!(
         events.last(),
         Some(JobEvent::Finished {
@@ -214,6 +239,66 @@ fn fake_worker_maps_needs_review_failed_and_cancelled_outcomes() {
             ..
         })
     ));
+}
+
+#[test]
+fn fake_worker_rejects_commands_outside_its_declared_contract() {
+    let fixture = ProjectFixture::new("command-contract");
+    let artifact = fixture.write_project_file("reports/scan.jsonl", "{}\n");
+    let invalid_commands = [
+        SidecarCommand {
+            program: SidecarProgram::Translator,
+            args: vec![
+                OsString::from("fixture-root"),
+                OsString::from("--out"),
+                OsString::from("fixture-output"),
+                OsString::from("--events-jsonl"),
+            ],
+            required_artifact_kinds: vec!["scanJsonl"],
+        },
+        SidecarCommand {
+            program: SidecarProgram::Extractor,
+            args: vec![
+                OsString::from("fixture-root"),
+                OsString::from("--events-jsonl"),
+            ],
+            required_artifact_kinds: vec!["scanJsonl"],
+        },
+        SidecarCommand {
+            program: SidecarProgram::Extractor,
+            args: vec![
+                OsString::from("fixture-root"),
+                OsString::from("--out"),
+                OsString::from("--events-jsonl"),
+            ],
+            required_artifact_kinds: vec!["scanJsonl"],
+        },
+        SidecarCommand {
+            program: SidecarProgram::Extractor,
+            args: vec![
+                OsString::from("fixture-root"),
+                OsString::from("--out"),
+                OsString::from("fixture-output"),
+            ],
+            required_artifact_kinds: vec!["scanJsonl"],
+        },
+    ];
+
+    for invalid_command in invalid_commands {
+        let supervisor = JobSupervisor::new(Arc::new(DeterministicFakeWorker::successful_scan(
+            artifact.clone(),
+        )));
+        let (sender, _receiver) = mpsc::channel();
+        assert!(matches!(
+            supervisor.start(
+                Operation::Scan,
+                invalid_command,
+                ArtifactValidator::from_project_root(&fixture.project).expect("project validator"),
+                sender,
+            ),
+            Err(SupervisorError::Spawn(_))
+        ));
+    }
 }
 
 fn run_to_completion(
@@ -227,7 +312,7 @@ fn run_to_completion(
     supervisor
         .start(
             operation,
-            command(required_artifacts),
+            command(operation, required_artifacts),
             ArtifactValidator::from_project_root(project).expect("project validator"),
             sender,
         )
@@ -235,12 +320,45 @@ fn run_to_completion(
     collect_until_finished(&receiver)
 }
 
-fn command(required_artifact_kinds: &[&'static str]) -> SidecarCommand {
+fn command(operation: Operation, required_artifact_kinds: &[&'static str]) -> SidecarCommand {
+    let (program, args) = match operation {
+        Operation::Scan => (
+            SidecarProgram::Extractor,
+            vec!["fixture-root", "--out", "fixture-output", "--events-jsonl"],
+        ),
+        Operation::NoTokens => (
+            SidecarProgram::Translator,
+            vec![
+                "no-tokens",
+                "--scan",
+                "fixture-scan",
+                "--out-dir",
+                "fixture-output",
+                "--events-jsonl",
+            ],
+        ),
+        _ => (
+            SidecarProgram::Translator,
+            vec![
+                "fixture-scan",
+                "--out-dir",
+                "fixture-output",
+                "--events-jsonl",
+            ],
+        ),
+    };
     SidecarCommand {
-        program: SidecarProgram::Translator,
-        args: vec![OsString::from("--events-jsonl")],
+        program,
+        args: args.into_iter().map(OsString::from).collect(),
         required_artifact_kinds: required_artifact_kinds.to_vec(),
     }
+}
+
+fn project_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("canonical project root")
 }
 
 fn collect_until_finished(receiver: &mpsc::Receiver<JobEvent>) -> Vec<JobEvent> {
@@ -264,10 +382,15 @@ struct ProjectFixture {
 impl ProjectFixture {
     fn new(label: &str) -> Self {
         let id = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
-        let root = std::env::temp_dir().join(format!(
-            "tradutordgames-task11-worker-{label}-{}-{id}",
-            std::process::id()
-        ));
+        let fixture_base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target");
+        fs::create_dir_all(&fixture_base).expect("create fixture base");
+        let root = fixture_base
+            .canonicalize()
+            .expect("canonical fixture base")
+            .join(format!(
+                "tradutordgames-task11-worker-{label}-{}-{id}",
+                std::process::id()
+            ));
         let project = root.join("managed-project");
         fs::create_dir_all(&project).expect("create managed project fixture");
         Self { root, project }

@@ -83,8 +83,16 @@ class CliEventWriterTests(unittest.TestCase):
 
 
 class CliEventsIntegrationTests(unittest.TestCase):
+    def _project_temporary_directory(self):
+        return tempfile.TemporaryDirectory(dir=HERE)
+
+    def test_managed_temporary_directory_stays_inside_the_project(self):
+        with self._project_temporary_directory() as raw_work:
+            work = Path(raw_work).resolve()
+            self.assertTrue(work.is_relative_to(HERE.parent.parent.resolve()))
+
     def test_sqlite_tm_marks_new_translations_as_llm_origin(self):
-        with tempfile.TemporaryDirectory() as temp:
+        with self._project_temporary_directory() as temp:
             work = Path(temp)
             database = work / "tm.sqlite"
             game = work / "game"
@@ -219,7 +227,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertIn(event["level"], {"info", "warning", "error"})
 
     def test_events_jsonl_preserves_legacy_stdout_and_exit_codes_for_every_mode(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             game_root, scan_path, tm_path = self._write_scan(work)
             scanner_args = [
@@ -296,6 +304,91 @@ class CliEventsIntegrationTests(unittest.TestCase):
                     )
                     self.assertTrue(events)
 
+    def test_empty_scanner_omits_progress_and_keeps_a_valid_v1_summary(self):
+        with self._project_temporary_directory() as raw_work:
+            work = Path(raw_work)
+            empty_game = work / "empty-game"
+            empty_game.mkdir()
+            output = self._run_scanner(
+                [
+                    str(empty_game),
+                    "--out",
+                    str(work / "empty-report"),
+                    "--events-jsonl",
+                ]
+            )
+
+            events = self._event_lines(output)
+            self.assertEqual(
+                [event["event"] for event in events],
+                ["artifact", "summary"],
+            )
+            self.assertEqual(events[-1]["outcome"], "succeeded")
+            self.assertEqual(events[-1]["counts"], {"entries": 0, "rawEntries": 0})
+
+    def test_successful_apply_and_restore_preserve_legacy_stdout_and_exit_codes(self):
+        with self._project_temporary_directory() as raw_work:
+            work = Path(raw_work)
+            results = {}
+            for events_jsonl in (False, True):
+                label = "events" if events_jsonl else "legacy"
+                fixture = work / label
+                game_root = fixture / "game"
+                translated_dir = fixture / "translated"
+                game_root.mkdir(parents=True)
+                translated_dir.mkdir(parents=True)
+                (game_root / "story.txt").write_text("original\n", encoding="utf-8")
+                (translated_dir / "story.txt").write_text(
+                    "translated\n", encoding="utf-8"
+                )
+                apply_args = [
+                    "apply",
+                    "--translated-dir",
+                    str(translated_dir),
+                    "--game-root",
+                    str(game_root),
+                    "--i-approve-write-game-files",
+                ]
+                if events_jsonl:
+                    apply_args.append("--events-jsonl")
+                apply_code, apply_stdout = self._run_translator_raw(apply_args)
+
+                manifest = translated_dir / translator.MANIFEST_NAME
+                restore_args = ["restore", "--manifest", str(manifest)]
+                if events_jsonl:
+                    restore_args.append("--events-jsonl")
+                restore_code, restore_stdout = self._run_translator_raw(restore_args)
+                results[label] = {
+                    "root": str(fixture),
+                    "applyCode": apply_code,
+                    "applyStdout": apply_stdout,
+                    "restoreCode": restore_code,
+                    "restoreStdout": restore_stdout,
+                }
+
+            self.assertEqual(results["legacy"]["applyCode"], 0)
+            self.assertEqual(results["events"]["applyCode"], 0)
+            self.assertEqual(results["legacy"]["restoreCode"], 0)
+            self.assertEqual(results["events"]["restoreCode"], 0)
+            self.assertEqual(
+                results["legacy"]["applyStdout"].replace(
+                    results["legacy"]["root"], "<fixture>"
+                ),
+                self._without_event_lines(results["events"]["applyStdout"]).replace(
+                    results["events"]["root"], "<fixture>"
+                ),
+            )
+            self.assertEqual(
+                results["legacy"]["restoreStdout"].replace(
+                    results["legacy"]["root"], "<fixture>"
+                ),
+                self._without_event_lines(results["events"]["restoreStdout"]).replace(
+                    results["events"]["root"], "<fixture>"
+                ),
+            )
+            self.assertTrue(self._event_lines(results["events"]["applyStdout"]))
+            self.assertTrue(self._event_lines(results["events"]["restoreStdout"]))
+
     def _write_failed_report(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("w", newline="", encoding="utf-8-sig") as handle:
@@ -369,7 +462,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
         self.assertIn(message_fragment, event["message"].lower())
 
     def test_events_flag_is_opt_in_for_scanner_and_legacy_translator_modes(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             game_root, scan_path, tm_path = self._write_scan(work)
 
@@ -499,7 +592,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
                     self.assertEqual(self._event_lines(legacy_output.getvalue()), [])
 
     def test_successful_translation_emits_complete_jsonl_contract(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             _game_root, scan_path, tm_path = self._write_scan(work)
             out_dir = work / "translated-output"
@@ -529,7 +622,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertTrue((out_dir / translator.REPORT_MD).is_file())
 
     def test_successful_low_cost_emits_complete_jsonl_contract(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             _game_root, scan_path, tm_path = self._write_scan(work)
             out_dir = work / "low-cost-output"
@@ -561,7 +654,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertTrue((out_dir / translator.LOW_COST_MD).is_file())
 
     def test_successful_retry_emits_final_artifacts_and_merged_counts(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             _game_root, scan_path, tm_path = self._write_scan(work)
             out_dir = work / "retry-output"
@@ -594,7 +687,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertTrue((out_dir / translator.REPORT_MD).is_file())
 
     def test_no_tokens_pending_emits_needs_review_summary_with_paths(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             _game_root, scan_path, _tm_path = self._write_scan(work)
             out_dir = work / "no-tokens-output"
@@ -659,7 +752,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertTrue((out_dir / translator.NO_TOKENS_MD).is_file())
 
     def test_no_tokens_uses_only_the_explicit_managed_sqlite_path(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             _game_root, scan_path, _tm_path = self._write_scan(work)
             managed_tm = work / "app-data" / "translation-memory"
@@ -690,7 +783,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertEqual(events[-1]["counts"], {"tm_hit": 1, "pending": 0})
 
     def test_successful_apply_and_restore_emit_manifest_artifacts_and_counts(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             game_root = work / "game"
             game_root.mkdir()
@@ -741,7 +834,7 @@ class CliEventsIntegrationTests(unittest.TestCase):
             self.assertEqual(game_file.read_text(encoding="utf-8"), "original\n")
 
     def test_apply_and_restore_errors_include_structured_messages(self):
-        with tempfile.TemporaryDirectory() as raw_work:
+        with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)
             apply_code, apply_events = self._run_translator(
                 [
