@@ -83,6 +83,33 @@ class CliEventWriterTests(unittest.TestCase):
 
 
 class CliEventsIntegrationTests(unittest.TestCase):
+    def test_sqlite_tm_marks_new_translations_as_llm_origin(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            database = work / "tm.sqlite"
+            game = work / "game"
+            game.mkdir()
+            tm = translator.SQLiteTM(
+                database,
+                [{"engine": "renpy"}],
+                game,
+            )
+
+            tm.add_many(
+                [
+                    {
+                        "item_id": "T000001",
+                        "file": "story.rpy",
+                        "source": "こんにちは",
+                        "target": "Hello",
+                    }
+                ]
+            )
+            rows = tm._db.lookup(translator.tm_hash_text("こんにちは"))
+            tm.close()
+
+            self.assertEqual(rows[0]["status"], "llm")
+
     def _write_scan(self, work):
         game_root = work / "game"
         game_root.mkdir()

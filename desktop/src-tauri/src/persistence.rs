@@ -1,5 +1,5 @@
 use crate::contracts::{
-    HistoryPageRequest, JobEvent, JobHistoryPage, JobOutcome, Operation, PersistedJob,
+    HistoryPageRequest, JobEvent, JobHistoryPage, JobOutcome, LogLevel, Operation, PersistedJob,
     PersistenceHydration, PersistenceSnapshot, RecentProjectReference, RegisteredArtifactReference,
     SafePreferences,
 };
@@ -50,6 +50,7 @@ pub struct PersistenceStore {
 
 pub struct PersistingJobEventSink<S> {
     store: Arc<Mutex<PersistenceStore>>,
+    project_root: Option<PathBuf>,
     downstream: S,
     active: Mutex<Option<ActivePersistentJob>>,
 }
@@ -64,34 +65,61 @@ impl<S> PersistingJobEventSink<S> {
     pub fn new(store: Arc<Mutex<PersistenceStore>>, downstream: S) -> Self {
         Self {
             store,
+            project_root: None,
             downstream,
             active: Mutex::new(None),
         }
     }
 
-    fn observe(&self, event: &JobEvent) {
+    pub fn new_for_project(
+        store: Arc<Mutex<PersistenceStore>>,
+        project_root: &Path,
+        downstream: S,
+    ) -> Result<Self, PersistenceError> {
+        let project_root = project_root
+            .canonicalize()
+            .map_err(|_| PersistenceError::InvalidProjectReference)?;
+        if !project_root.is_dir() {
+            return Err(PersistenceError::InvalidProjectReference);
+        }
+        Ok(Self {
+            store,
+            project_root: Some(project_root),
+            downstream,
+            active: Mutex::new(None),
+        })
+    }
+
+    fn observe(&self, event: &JobEvent) -> Result<(), PersistenceError> {
         match event {
             JobEvent::Started { job_id, operation } => {
-                if let Ok(mut active) = self.active.lock() {
-                    *active = Some(ActivePersistentJob {
-                        job_id: job_id.clone(),
-                        operation: *operation,
-                        artifact_ids: Vec::new(),
-                    });
-                }
+                let mut active = self
+                    .active
+                    .lock()
+                    .map_err(|_| PersistenceError::Unavailable)?;
+                *active = Some(ActivePersistentJob {
+                    job_id: job_id.clone(),
+                    operation: *operation,
+                    artifact_ids: Vec::new(),
+                });
             }
             JobEvent::Artifact { job_id, kind, path } => {
                 let artifact_id = self
                     .store
                     .lock()
-                    .ok()
-                    .and_then(|store| store.register_validated_artifact(kind, path).ok());
-                if let (Some(artifact_id), Ok(mut active)) = (artifact_id, self.active.lock()) {
-                    if let Some(active) = active.as_mut().filter(|active| active.job_id == *job_id)
-                    {
-                        active.artifact_ids.push(artifact_id);
-                        deduplicate(&mut active.artifact_ids, |value| value.clone());
-                    }
+                    .map_err(|_| PersistenceError::Unavailable)?
+                    .register_validated_artifact_in_scope(
+                        self.project_root.as_deref(),
+                        kind,
+                        path,
+                    )?;
+                let mut active = self
+                    .active
+                    .lock()
+                    .map_err(|_| PersistenceError::Unavailable)?;
+                if let Some(active) = active.as_mut().filter(|active| active.job_id == *job_id) {
+                    active.artifact_ids.push(artifact_id);
+                    deduplicate(&mut active.artifact_ids, |value| value.clone());
                 }
             }
             JobEvent::Finished {
@@ -99,13 +127,17 @@ impl<S> PersistingJobEventSink<S> {
                 outcome,
                 exit_code,
             } => {
-                let active = self.active.lock().ok().and_then(|mut active| {
-                    active
-                        .as_ref()
-                        .is_some_and(|active| active.job_id == *job_id)
-                        .then(|| active.take())
-                        .flatten()
-                });
+                let active = self
+                    .active
+                    .lock()
+                    .map_err(|_| PersistenceError::Unavailable)
+                    .map(|mut active| {
+                        active
+                            .as_ref()
+                            .is_some_and(|active| active.job_id == *job_id)
+                            .then(|| active.take())
+                            .flatten()
+                    })?;
                 if let Some(active) = active {
                     let recorded_at_unix_ms = SystemTime::now()
                         .duration_since(UNIX_EPOCH)
@@ -113,8 +145,10 @@ impl<S> PersistingJobEventSink<S> {
                         .as_millis()
                         .try_into()
                         .unwrap_or(u64::MAX);
-                    if let Ok(store) = self.store.lock() {
-                        let _ = store.record_job(PersistedJob {
+                    self.store
+                        .lock()
+                        .map_err(|_| PersistenceError::Unavailable)?
+                        .record_job(PersistedJob {
                             job_id: active.job_id,
                             operation: active.operation,
                             outcome: Some(*outcome),
@@ -122,18 +156,25 @@ impl<S> PersistingJobEventSink<S> {
                             interrupted: false,
                             recorded_at_unix_ms,
                             artifact_ids: active.artifact_ids,
-                        });
-                    }
+                        })?;
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 }
 
 impl<S: JobEventSink> JobEventSink for PersistingJobEventSink<S> {
     fn send(&self, event: JobEvent) {
-        self.observe(&event);
+        if self.observe(&event).is_err() {
+            self.downstream.send(JobEvent::Log {
+                job_id: event.job_id().to_owned(),
+                message: "O estado persistido não pôde ser atualizado; o job continuará sem histórico garantido."
+                    .into(),
+                level: LogLevel::Warning,
+            });
+        }
         self.downstream.send(event);
     }
 }
@@ -221,6 +262,15 @@ impl PersistenceStore {
         kind: &str,
         path: &Path,
     ) -> Result<String, PersistenceError> {
+        self.register_validated_artifact_in_scope(None, kind, path)
+    }
+
+    fn register_validated_artifact_in_scope(
+        &self,
+        expected_project_root: Option<&Path>,
+        kind: &str,
+        path: &Path,
+    ) -> Result<String, PersistenceError> {
         let managed_root = self
             .paths
             .projects_dir
@@ -245,6 +295,9 @@ impl PersistenceStore {
             .join(project_component.as_os_str())
             .canonicalize()
             .map_err(|_| PersistenceError::InvalidProjectReference)?;
+        if expected_project_root.is_some_and(|expected| project_directory != expected) {
+            return Err(PersistenceError::InvalidArtifactReference);
+        }
         let project = self
             .validate_project_reference(&RecentProjectReference {
                 project_id: project_id.clone(),
@@ -729,7 +782,7 @@ mod tests {
         let outside = fixture.root.join("outside.csv");
         fs::write(&outside, "item_id,status\nT1,llm\n").expect("write outside artifact");
         let store = Arc::new(Mutex::new(PersistenceStore::new(fixture.paths.clone())));
-        let (downstream, _events) = mpsc::channel();
+        let (downstream, events) = mpsc::channel();
         let sink = PersistingJobEventSink::new(store.clone(), downstream);
 
         sink.send(crate::contracts::JobEvent::Started {
@@ -741,6 +794,29 @@ mod tests {
             kind: "translationCsv".into(),
             path: outside,
         });
+        let emitted = [
+            events
+                .recv_timeout(std::time::Duration::from_secs(1))
+                .expect("started event"),
+            events
+                .recv_timeout(std::time::Duration::from_secs(1))
+                .expect("recoverable persistence warning"),
+            events
+                .recv_timeout(std::time::Duration::from_secs(1))
+                .expect("original artifact event"),
+        ];
+        assert!(matches!(
+            &emitted[1],
+            crate::contracts::JobEvent::Log {
+                job_id,
+                level: crate::contracts::LogLevel::Warning,
+                message,
+            } if job_id == "job-8" && message.contains("persist")
+        ));
+        assert!(matches!(
+            &emitted[2],
+            crate::contracts::JobEvent::Artifact { job_id, .. } if job_id == "job-8"
+        ));
         sink.send(crate::contracts::JobEvent::Finished {
             job_id: "job-8".into(),
             outcome: JobOutcome::Failed,
@@ -755,6 +831,124 @@ mod tests {
         assert!(snapshot.recent_projects.is_empty());
         assert!(snapshot.registered_artifacts.is_empty());
         assert!(snapshot.jobs[0].artifact_ids.is_empty());
+    }
+
+    #[test]
+    fn scoped_sink_rejects_an_artifact_from_another_managed_project() {
+        let fixture = Fixture::new("event-other-project");
+        let expected_project = fixture.project("game-1");
+        let other_project = fixture.project("game-2");
+        let artifact = other_project.join("reports").join("translation.csv");
+        fs::create_dir_all(&expected_project).expect("create expected project");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact parent");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let store = Arc::new(Mutex::new(PersistenceStore::new(fixture.paths.clone())));
+        let (downstream, events) = mpsc::channel();
+        let sink =
+            PersistingJobEventSink::new_for_project(store.clone(), &expected_project, downstream)
+                .expect("scoped sink");
+
+        sink.send(crate::contracts::JobEvent::Started {
+            job_id: "job-9".into(),
+            operation: Operation::Translate,
+        });
+        sink.send(crate::contracts::JobEvent::Artifact {
+            job_id: "job-9".into(),
+            kind: "translationCsv".into(),
+            path: artifact,
+        });
+        let emitted = [
+            events.recv().expect("started"),
+            events.recv().expect("warning"),
+            events.recv().expect("original artifact"),
+        ];
+        assert!(matches!(
+            &emitted[1],
+            crate::contracts::JobEvent::Log {
+                level: LogLevel::Warning,
+                ..
+            }
+        ));
+        assert!(store
+            .lock()
+            .expect("store")
+            .load_snapshot()
+            .expect("snapshot")
+            .registered_artifacts
+            .is_empty());
+    }
+
+    #[test]
+    fn poisoned_persistence_lock_emits_a_recoverable_warning_and_original_event() {
+        let fixture = Fixture::new("event-poisoned-store");
+        let project = fixture.project("game-1");
+        let artifact = project.join("reports").join("translation.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact parent");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let store = Arc::new(Mutex::new(PersistenceStore::new(fixture.paths.clone())));
+        let poisoned = store.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = poisoned.lock().expect("initial lock");
+            panic!("poison persistence lock");
+        })
+        .join();
+        let (downstream, events) = mpsc::channel();
+        let sink = PersistingJobEventSink::new(store, downstream);
+
+        sink.send(crate::contracts::JobEvent::Artifact {
+            job_id: "job-lock".into(),
+            kind: "translationCsv".into(),
+            path: artifact,
+        });
+
+        assert_warning_then_original_artifact(&events, "job-lock");
+    }
+
+    #[test]
+    fn persistence_io_failure_emits_a_recoverable_warning_and_original_event() {
+        let fixture = Fixture::new("event-io-failure");
+        let project = fixture.project("game-1");
+        let artifact = project.join("reports").join("translation.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact parent");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let blocked_parent = fixture.root.join("blocked-state-parent");
+        fs::write(&blocked_parent, "not a directory").expect("write blocking file");
+        let mut failing_store = PersistenceStore::new(fixture.paths.clone());
+        failing_store.snapshot_path = blocked_parent.join("snapshot-v1.json");
+        let store = Arc::new(Mutex::new(failing_store));
+        let (downstream, events) = mpsc::channel();
+        let sink = PersistingJobEventSink::new_for_project(store, &project, downstream)
+            .expect("scoped sink");
+
+        sink.send(crate::contracts::JobEvent::Artifact {
+            job_id: "job-io".into(),
+            kind: "translationCsv".into(),
+            path: artifact,
+        });
+
+        assert_warning_then_original_artifact(&events, "job-io");
+    }
+
+    fn assert_warning_then_original_artifact(
+        events: &mpsc::Receiver<crate::contracts::JobEvent>,
+        expected_job_id: &str,
+    ) {
+        assert!(matches!(
+            events.recv().expect("recoverable warning"),
+            crate::contracts::JobEvent::Log {
+                job_id,
+                level: LogLevel::Warning,
+                ..
+            } if job_id == expected_job_id
+        ));
+        assert!(matches!(
+            events.recv().expect("original artifact"),
+            crate::contracts::JobEvent::Artifact { job_id, .. }
+                if job_id == expected_job_id
+        ));
     }
 
     #[test]

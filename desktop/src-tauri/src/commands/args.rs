@@ -320,7 +320,7 @@ pub fn with_managed_translation_memory(
     let mut filtered = Vec::with_capacity(command.args.len() + 4);
     let mut arguments = command.args.into_iter();
     while let Some(argument) = arguments.next() {
-        if argument == "--tm-global" || argument == "--tm-db" {
+        if argument == "--tm" || argument == "--tm-global" || argument == "--tm-db" {
             let _ = arguments.next();
         } else {
             filtered.push(argument);
@@ -660,8 +660,6 @@ mod tests {
                 "T0001",
                 "--chunk-size",
                 "4",
-                "--tm",
-                "C:/Projetos/game.jsonl",
                 "--tm-global",
                 "C:/AppData/TradutorDGames/translation-memory/global.jsonl",
                 "--tm-db",
@@ -673,6 +671,10 @@ mod tests {
             .args
             .iter()
             .any(|argument| argument == "C:/frontend-controlled/global.jsonl"));
+        assert!(!managed
+            .args
+            .iter()
+            .any(|argument| argument == "C:/Projetos/game.jsonl"));
     }
 
     #[test]

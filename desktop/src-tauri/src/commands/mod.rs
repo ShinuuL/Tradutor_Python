@@ -21,7 +21,7 @@ use crate::reports::{
     import_translation_memory, resolve_project, ApplyAuthorization, ArtifactPreview, ReportError,
     ReportState, RestoreSummary, ReviewPage, ReviewRequest,
 };
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
@@ -38,6 +38,19 @@ fn persisted_sink<S: JobEventSink>(
         .inner()
         .clone();
     PersistingJobEventSink::new(store, downstream)
+}
+
+fn persisted_sink_for_project<S: JobEventSink>(
+    app_handle: &tauri::AppHandle,
+    project_dir: &Path,
+    downstream: S,
+) -> Result<PersistingJobEventSink<S>, String> {
+    let store = app_handle
+        .state::<Arc<Mutex<PersistenceStore>>>()
+        .inner()
+        .clone();
+    PersistingJobEventSink::new_for_project(store, project_dir, downstream)
+        .map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -60,6 +73,47 @@ pub enum CommandError {
     Report(#[from] ReportError),
     #[error("apply confirmation is invalid: {0}")]
     Confirmation(#[from] ConfirmationError),
+}
+
+fn managed_project_for_path(
+    projects_dir: &Path,
+    managed_path: &Path,
+) -> Result<PathBuf, CommandError> {
+    let projects_dir = projects_dir
+        .canonicalize()
+        .map_err(|_| ContractError::OutsideProject)?;
+    let existing = std::iter::successors(Some(managed_path), |candidate| candidate.parent())
+        .find(|candidate| candidate.exists())
+        .ok_or(ContractError::OutsideProject)?
+        .canonicalize()
+        .map_err(|_| ContractError::OutsideProject)?;
+    let relative = existing
+        .strip_prefix(&projects_dir)
+        .map_err(|_| ContractError::OutsideProject)?;
+    let project_component = relative
+        .components()
+        .next()
+        .filter(|component| matches!(component, Component::Normal(_)))
+        .ok_or(ContractError::OutsideProject)?;
+    let project = projects_dir
+        .join(project_component.as_os_str())
+        .canonicalize()
+        .map_err(|_| ContractError::OutsideProject)?;
+    if !project.is_dir() {
+        return Err(ContractError::OutsideProject.into());
+    }
+    Ok(project)
+}
+
+fn translation_project(
+    projects_dir: &Path,
+    scan_jsonl: &Path,
+    output_dir: &Path,
+    chunk_size: u8,
+) -> Result<PathBuf, CommandError> {
+    let project = managed_project_for_path(projects_dir, scan_jsonl)?;
+    validate_translation_inputs(&project, scan_jsonl, output_dir, chunk_size)?;
+    Ok(project)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -291,9 +345,10 @@ pub fn start_scan(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    let sink = persisted_sink(&app_handle, channel);
-    start_scan_job(supervisor.inner(), &paths.projects_dir, request, sink)
-        .map_err(|error| error.to_string())
+    let project = managed_project_for_path(&paths.projects_dir, &request.output_base)
+        .map_err(|error| error.to_string())?;
+    let sink = persisted_sink_for_project(&app_handle, &project, channel)?;
+    start_scan_job(supervisor.inner(), &project, request, sink).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -326,11 +381,18 @@ pub fn start_translation(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    let project = translation_project(
+        &paths.projects_dir,
+        &request.scan_jsonl,
+        &request.output_dir,
+        request.chunk_size,
+    )
+    .map_err(|error| error.to_string())?;
     request
-        .validate_in_project(&paths.projects_dir)
+        .validate_in_project(&project)
         .map_err(|error| error.to_string())?;
-    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
-        .map_err(|error| error.to_string())?;
+    let artifacts =
+        ArtifactValidator::from_project_root(&project).map_err(|error| error.to_string())?;
     let command = with_managed_translation_memory(
         build_translation_args(&request, &TranslationBuildOptions::default()),
         &paths.global_tm_path(),
@@ -348,7 +410,7 @@ pub fn start_translation(
             Operation::Translate,
             command,
             artifacts,
-            persisted_sink(&app_handle, sink),
+            persisted_sink_for_project(&app_handle, &project, sink)?,
         )
         .map_err(|error| error.to_string())
 }
@@ -361,15 +423,15 @@ pub fn start_retry(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    validate_translation_inputs(
+    let project = translation_project(
         &paths.projects_dir,
         &request.scan_jsonl,
         &request.output_dir,
         request.chunk_size,
     )
     .map_err(|error| error.to_string())?;
-    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
-        .map_err(|error| error.to_string())?;
+    let artifacts =
+        ArtifactValidator::from_project_root(&project).map_err(|error| error.to_string())?;
     let command = with_managed_translation_memory(
         build_retry_args(&request),
         &paths.global_tm_path(),
@@ -380,7 +442,7 @@ pub fn start_retry(
             Operation::Retry,
             command,
             artifacts,
-            persisted_sink(&app_handle, channel),
+            persisted_sink_for_project(&app_handle, &project, channel)?,
         )
         .map_err(|error| error.to_string())
 }
@@ -394,7 +456,9 @@ pub fn start_selected_retry(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    let sink = persisted_sink(&app_handle, channel);
+    let project = resolve_project(&paths.projects_dir, &request.project_id)
+        .map_err(|error| error.to_string())?;
+    let sink = persisted_sink_for_project(&app_handle, &project, channel)?;
     start_selected_retry_with_managed_memory(
         supervisor.inner(),
         &paths.projects_dir,
@@ -414,7 +478,7 @@ pub fn start_no_tokens(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    validate_translation_inputs(
+    let project = translation_project(
         &paths.projects_dir,
         &request.scan_jsonl,
         &request.output_dir,
@@ -424,8 +488,8 @@ pub fn start_no_tokens(
     if request.engine_name.trim().is_empty() {
         return Err(CommandError::EmptyEngineName.to_string());
     }
-    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
-        .map_err(|error| error.to_string())?;
+    let artifacts =
+        ArtifactValidator::from_project_root(&project).map_err(|error| error.to_string())?;
     let command = with_managed_translation_memory(
         build_no_tokens_args(&request),
         &paths.global_tm_path(),
@@ -436,7 +500,7 @@ pub fn start_no_tokens(
             Operation::NoTokens,
             command,
             artifacts,
-            persisted_sink(&app_handle, channel),
+            persisted_sink_for_project(&app_handle, &project, channel)?,
         )
         .map_err(|error| error.to_string())
 }
@@ -449,7 +513,7 @@ pub fn start_low_cost(
     channel: tauri::ipc::Channel<JobEvent>,
 ) -> Result<JobId, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
-    validate_translation_inputs(
+    let project = translation_project(
         &paths.projects_dir,
         &request.scan_jsonl,
         &request.output_dir,
@@ -459,8 +523,8 @@ pub fn start_low_cost(
     if request.threshold == 0 {
         return Err(CommandError::InvalidLowCostThreshold.to_string());
     }
-    let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
-        .map_err(|error| error.to_string())?;
+    let artifacts =
+        ArtifactValidator::from_project_root(&project).map_err(|error| error.to_string())?;
     let command = with_managed_translation_memory(
         build_low_cost_args(&request),
         &paths.global_tm_path(),
@@ -471,7 +535,7 @@ pub fn start_low_cost(
             Operation::LowCost,
             command,
             artifacts,
-            persisted_sink(&app_handle, channel),
+            persisted_sink_for_project(&app_handle, &project, channel)?,
         )
         .map_err(|error| error.to_string())
 }
@@ -728,7 +792,8 @@ mod tests {
     use super::{
         detect_adapter_from_sidecar, start_confirmed_apply, start_low_cost_in_project,
         start_no_tokens_in_project, start_retry_in_project, start_selected_retry_in_project,
-        start_translation_for_project, AdapterDetectionSidecarOutput, CommandError,
+        start_translation_for_project, translation_project, AdapterDetectionSidecarOutput,
+        CommandError,
     };
     use crate::commands::args::{
         ApplyRequest, LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
@@ -863,6 +928,29 @@ mod tests {
             Err(CommandError::Request(ContractError::OutsideProject))
         );
         assert_eq!(starts.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn managed_translation_scope_is_the_scan_project_and_rejects_cross_project_output() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-11-tests")
+            .join(format!("project-scope-{}", std::process::id()));
+        let _cleanup = TestWorkspaceCleanup(root.clone());
+        let projects = root.join("projects");
+        let first = projects.join("game-1");
+        let second = projects.join("game-2");
+        let scan = first.join("scans").join("run.jsonl");
+        let output = first.join("reports");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
+        fs::create_dir_all(&output).expect("create output");
+        fs::create_dir_all(&second).expect("create second project");
+        fs::write(&scan, "{}\n").expect("write scan");
+
+        assert_eq!(
+            translation_project(&projects, &scan, &output, 1).expect("same project"),
+            first.canonicalize().expect("canonical project")
+        );
+        assert!(translation_project(&projects, &scan, &second, 1).is_err());
     }
 
     #[test]

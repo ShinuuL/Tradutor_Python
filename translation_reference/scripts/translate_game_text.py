@@ -192,7 +192,7 @@ class SQLiteTM:
                     ),
                     "original": source,
                     "translated": record.get("target"),
-                    "status": "tm_hit" if record.get("target") else "pending",
+                    "status": "llm" if record.get("target") else "pending",
                 }
             )
 

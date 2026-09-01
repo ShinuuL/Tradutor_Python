@@ -243,9 +243,14 @@ fn supervise<S: JobEventSink>(
     let mut exit_code = 1;
     while let Some(event) = process.next_event() {
         match event {
-            RunnerEvent::Stdout(line) => {
-                emit_worker_line(&sink, &job_id, &artifact_validator, &mut artifacts, line)
-            }
+            RunnerEvent::Stdout(line) => emit_worker_line(
+                &sink,
+                &job_id,
+                &artifact_validator,
+                &command.required_artifact_kinds,
+                &mut artifacts,
+                line,
+            ),
             RunnerEvent::Stderr(message) => sink.send(JobEvent::Log {
                 job_id: job_id.as_str().into(),
                 message,
@@ -289,6 +294,7 @@ fn emit_worker_line<S: JobEventSink>(
     sink: &S,
     job_id: &JobId,
     artifact_validator: &ArtifactValidator,
+    allowed_artifact_kinds: &[&str],
     artifacts: &mut HashSet<String>,
     line: String,
 ) {
@@ -300,7 +306,9 @@ fn emit_worker_line<S: JobEventSink>(
         }),
         ParsedWorkerLine::Artifact { kind, path } => {
             let artifact = PathBuf::from(&path);
-            if artifact_validator.accepts(&artifact) {
+            if allowed_artifact_kinds.contains(&kind.as_str())
+                && artifact_validator.accepts(&artifact)
+            {
                 artifacts.insert(kind.clone());
                 sink.send(JobEvent::Artifact {
                     job_id: job_id.as_str().into(),
@@ -308,9 +316,14 @@ fn emit_worker_line<S: JobEventSink>(
                     path: artifact,
                 });
             } else {
+                let reason = if allowed_artifact_kinds.contains(&kind.as_str()) {
+                    "artifact path"
+                } else {
+                    "artifact kind"
+                };
                 sink.send(JobEvent::Log {
                     job_id: job_id.as_str().into(),
-                    message: format!("ignored invalid worker artifact: {path}"),
+                    message: format!("ignored invalid worker {reason}: {path}"),
                     level: LogLevel::Warning,
                 });
             }
@@ -603,6 +616,33 @@ mod tests {
                 }
             )));
         }
+    }
+
+    #[test]
+    fn artifact_kinds_not_declared_by_the_operation_are_ignored() {
+        let supervisor = JobSupervisor::new(Arc::new(FakeRunner::scripted(vec![
+            artifact_event("translationCsv"),
+            RunnerEvent::Exited(0),
+        ])));
+        let (sender, receiver) = mpsc::channel();
+        supervisor
+            .start(
+                Operation::Scan,
+                command(&["scanJsonl"]),
+                validator(),
+                sender,
+            )
+            .expect("start");
+
+        let events = collect(&receiver);
+        assert!(!events
+            .iter()
+            .any(|event| matches!(event, JobEvent::Artifact { .. })));
+        assert!(events.iter().any(|event| matches!(
+            event,
+            JobEvent::Log { level: LogLevel::Warning, message, .. }
+                if message.contains("artifact kind")
+        )));
     }
 
     #[test]
