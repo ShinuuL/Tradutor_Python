@@ -67,7 +67,7 @@ export interface WorkflowArtifact {
 
 export interface WorkflowReview {
   projectId: string;
-  reportArtifactId: string;
+  reportArtifactId?: string;
 }
 
 export interface WorkflowPersistenceState {
@@ -400,6 +400,9 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
       return { ...state, progress: { completed: action.completed, total: action.total } };
     case "jobFinished": {
       if (state.job?.id !== action.jobId) return state;
+      const reviewProject = action.outcome === "needs_review" && state.job.operation === "noTokens" && !state.review
+        ? state.persistence.recentProjects.find((project) => project.projectDirectory === state.prepare.outputBase)
+        : undefined;
       const status = action.outcome === "needs_review"
         ? "attention"
         : action.outcome === "succeeded"
@@ -412,6 +415,7 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
         activeStage: action.outcome === "needs_review" ? "review" : state.activeStage,
         status,
         job: { ...state.job, outcome: action.outcome },
+        review: reviewProject ? { projectId: reviewProject.projectId } : state.review,
         error: action.outcome === "failed"
           ? state.error ?? { message: "A operação falhou.", recoverable: true }
           : state.error,
