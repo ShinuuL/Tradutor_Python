@@ -184,6 +184,7 @@ pub enum ReportError {
 pub struct ReportState {
     artifacts: ArtifactRegistry,
     retry_associations: BTreeMap<String, RetryAssociation>,
+    current_review_artifact_ids: BTreeMap<PathBuf, String>,
     confirmations: ConfirmationStore,
     pending_apply: BTreeMap<String, PendingApply>,
     approved_apply: BTreeMap<String, ApprovedApply>,
@@ -252,32 +253,7 @@ impl ReportState {
     ) -> Result<ReviewPage, ReportError> {
         let mut page = load_review(projects_dir, request.clone())?;
         let (project_dir, report) = review_report_path(projects_dir, &request.project_id)?;
-        let report_artifact_id = self.artifacts.register_or_reuse(
-            &project_dir,
-            &report,
-            ArtifactKind::ReviewCsv,
-        )?;
-        if !self.retry_associations.contains_key(&report_artifact_id) {
-            let output_dir = report
-                .parent()
-                .ok_or(ReportError::MissingReviewReport)?
-                .canonicalize()
-                .map_err(|_| ReportError::MissingReviewReport)?;
-            if let Some(association) = self
-                .retry_associations
-                .values()
-                .find(|association| {
-                    association.canonical_project == project_dir
-                        && association.canonical_output_dir == output_dir
-                })
-                .cloned()
-            {
-                if self.artifacts.resolve(&association.scan_artifact_id).is_ok() {
-                    self.retry_associations.insert(report_artifact_id.clone(), association);
-                }
-            }
-        }
-        page.report_artifact_id = Some(report_artifact_id);
+        page.report_artifact_id = Some(self.current_review_artifact_id(&project_dir, &report)?);
         Ok(page)
     }
 
@@ -356,11 +332,13 @@ impl ReportState {
             &canonical_scan,
             ArtifactKind::ScanJsonl,
         )?;
-        let report_artifact_id = self.artifacts.register_or_reuse(
+        let report_artifact_id = self.artifacts.register(
             &canonical_project,
             &canonical_report,
             ArtifactKind::ReviewCsv,
         )?;
+        self.current_review_artifact_ids
+            .insert(canonical_report, report_artifact_id.clone());
         self.retry_associations.insert(
             report_artifact_id.clone(),
             RetryAssociation {
@@ -369,6 +347,44 @@ impl ReportState {
                 canonical_output_dir: canonical_output,
             },
         );
+        Ok(report_artifact_id)
+    }
+
+    pub fn register_retry_report_from_source(
+        &mut self,
+        source_report_artifact_id: &str,
+        report: &Path,
+    ) -> Result<String, ReportError> {
+        let source_report = self
+            .artifacts
+            .entries
+            .get(source_report_artifact_id)
+            .ok_or(ReportError::UnknownArtifact)?;
+        let association = self
+            .retry_associations
+            .get(source_report_artifact_id)
+            .cloned()
+            .ok_or(ReportError::MissingRetryAssociation)?;
+        let canonical_report = report
+            .canonicalize()
+            .map_err(|_| ReportError::MissingReviewReport)?;
+        if source_report.kind != ArtifactKind::ReviewCsv
+            || source_report.canonical_project != association.canonical_project
+            || source_report.canonical_path != canonical_report
+            || canonical_report != association.canonical_output_dir.join(REVIEW_REPORT_NAME)
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        self.artifacts.resolve(&association.scan_artifact_id)?;
+        let report_artifact_id = self.artifacts.register(
+            &association.canonical_project,
+            &canonical_report,
+            ArtifactKind::ReviewCsv,
+        )?;
+        self.current_review_artifact_ids
+            .insert(canonical_report, report_artifact_id.clone());
+        self.retry_associations
+            .insert(report_artifact_id.clone(), association);
         Ok(report_artifact_id)
     }
 
@@ -686,6 +702,48 @@ impl ReportState {
             }
         }
         Ok(())
+    }
+
+    fn current_review_artifact_id(
+        &mut self,
+        project_dir: &Path,
+        report: &Path,
+    ) -> Result<String, ReportError> {
+        let canonical_project = project_dir
+            .canonicalize()
+            .map_err(|_| ReportError::UnknownProject)?;
+        let canonical_report = report
+            .canonicalize()
+            .map_err(|_| ReportError::MissingReviewReport)?;
+        if let Some(artifact_id) = self
+            .current_review_artifact_ids
+            .get(&canonical_report)
+            .cloned()
+        {
+            if self
+                .artifacts
+                .entries
+                .get(&artifact_id)
+                .is_some_and(|registered| {
+                    registered.kind == ArtifactKind::ReviewCsv
+                        && registered.canonical_project == canonical_project
+                })
+                && self
+                    .artifacts
+                    .resolve(&artifact_id)
+                    .ok()
+                    .as_deref()
+                    == Some(canonical_report.as_path())
+            {
+                return Ok(artifact_id);
+            }
+        }
+        let artifact_id =
+            self.artifacts
+                .register_or_reuse(&canonical_project, &canonical_report, ArtifactKind::ReviewCsv)?;
+        self.current_review_artifact_ids
+            .insert(canonical_report, artifact_id.clone());
+        Ok(artifact_id)
     }
 }
 
@@ -1826,8 +1884,8 @@ mod tests {
                 },
             )
             .expect("load changed report for review");
-        let changed_selection = state
-            .authorize_retry_selection(
+        assert!(matches!(
+            state.authorize_retry_selection(
                 &projects,
                 crate::contracts::RetrySelectionRequest {
                     project_id: "game-1".into(),
@@ -1836,10 +1894,9 @@ mod tests {
                         .expect("changed report artifact id"),
                     item_ids: vec!["1".into()],
                 },
-            )
-            .expect("reuse the registered scan/output association after report refresh");
-        assert_eq!(changed_selection.scan_jsonl, scan.canonicalize().expect("canonical scan"));
-        assert_eq!(changed_selection.output_dir, report.parent().expect("output parent").canonicalize().expect("canonical output"));
+            ),
+            Err(ReportError::MissingRetryAssociation)
+        ));
     }
 
     #[test]
@@ -2006,35 +2063,58 @@ mod tests {
     }
 
     #[test]
-    fn reloaded_retry_report_keeps_its_managed_apply_association() {
-        let root = workspace("retry-report-reassociation");
+    fn refreshed_retry_report_keeps_its_exact_originating_scan_association() {
+        let root = workspace("retry-report-exact-reassociation");
         let _cleanup = Cleanup(root.clone());
         let projects = root.join("projects");
         let project = projects.join("game-1");
         let output = project.join("reports");
         let report = output.join(REVIEW_REPORT_NAME);
-        let scan = project.join("scans").join("run-1.jsonl");
-        let game = root.join("game");
+        let scan_one = project.join("scans").join("run-1.jsonl");
+        let scan_two = project.join("scans").join("run-2.jsonl");
+        let game_one = root.join("game-one");
+        let game_two = root.join("game-two");
         fs::create_dir_all(&output).expect("create output");
-        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
-        fs::create_dir_all(&game).expect("create game");
+        fs::create_dir_all(scan_one.parent().expect("scan parent")).expect("create scan parent");
+        fs::create_dir_all(&game_one).expect("create first game");
+        fs::create_dir_all(&game_two).expect("create second game");
         fs::write(output.join("data.txt"), "approved translation").expect("write translation");
         fs::write(
             &report,
             "item_id,status,file,line,source,translated,notes\n1,failed,data.txt,1,ola,,\n",
         )
         .expect("write original report");
-        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
+        fs::write(&scan_one, serde_json::json!({ "root": game_one }).to_string()).expect("write first scan");
+        fs::write(&scan_two, serde_json::json!({ "root": game_two }).to_string()).expect("write second scan");
         let mut state = ReportState::default();
-        let original_report_id = state
-            .register_retry_association(&projects, &scan, &output, &report)
-            .expect("register original report");
+        let originating_report_id = state
+            .register_retry_association(&projects, &scan_one, &output, &report)
+            .expect("register originating report");
 
         fs::write(
             &report,
             "item_id,status,file,line,source,translated,notes\n1,llm,data.txt,1,ola,hello,\n",
         )
-        .expect("rewrite report after retry");
+        .expect("rewrite second managed report");
+        let other_report_id = state
+            .register_retry_association(&projects, &scan_two, &output, &report)
+            .expect("register second managed report");
+        let competing_summary = state
+            .prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: other_report_id.clone(),
+                },
+            )
+            .expect("prepare apply from second managed report");
+        assert_eq!(
+            competing_summary.game_root,
+            game_two.canonicalize().expect("canonical second game")
+        );
+
+        let refreshed_report_id = state
+            .register_retry_report_from_source(&originating_report_id, &report)
+            .expect("register retry output with its exact source association");
         let reloaded = state
             .load_review(
                 &projects,
@@ -2048,17 +2128,31 @@ mod tests {
                 },
             )
             .expect("reload retry report");
-        let refreshed_report_id = reloaded.report_artifact_id.expect("refreshed report id");
 
-        assert_ne!(refreshed_report_id, original_report_id);
-        assert!(state
+        assert_ne!(refreshed_report_id, originating_report_id);
+        assert_ne!(refreshed_report_id, other_report_id);
+        assert_eq!(reloaded.report_artifact_id, Some(refreshed_report_id.clone()));
+        let summary = state
             .prepare_apply(
                 &projects,
                 PrepareApplyRequest {
                     report_artifact_id: refreshed_report_id,
                 },
             )
-            .is_ok());
+            .expect("prepare apply from originating retry output");
+        assert_eq!(summary.game_root, game_one.canonicalize().expect("canonical first game"));
+        let unchanged_competing_summary = state
+            .prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: other_report_id,
+                },
+            )
+            .expect("preserve second managed report association");
+        assert_eq!(
+            unchanged_competing_summary.game_root,
+            game_two.canonicalize().expect("canonical second game")
+        );
     }
 
     #[test]

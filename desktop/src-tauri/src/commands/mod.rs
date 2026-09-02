@@ -403,8 +403,10 @@ pub fn start_translation(
         app_handle: app_handle.clone(),
         channel,
         projects_dir: paths.projects_dir.clone(),
-        scan_jsonl: request.scan_jsonl.clone(),
-        output_dir: request.output_dir.clone(),
+        registration: TranslationArtifactRegistration::ManagedOutput {
+            scan_jsonl: request.scan_jsonl.clone(),
+            output_dir: request.output_dir.clone(),
+        },
     };
     supervisor
         .start(
@@ -459,14 +461,21 @@ pub fn start_selected_retry(
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     let project = resolve_project(&paths.projects_dir, &request.project_id)
         .map_err(|error| error.to_string())?;
-    let sink = persisted_sink_for_project(&app_handle, &project, channel)?;
+    let sink = TranslationArtifactSink {
+        app_handle: app_handle.clone(),
+        channel,
+        projects_dir: paths.projects_dir.clone(),
+        registration: TranslationArtifactRegistration::RetrySource {
+            report_artifact_id: request.report_artifact_id.clone(),
+        },
+    };
     start_selected_retry_with_managed_memory(
         supervisor.inner(),
         &paths.projects_dir,
         reports.inner(),
         request,
         Some((paths.global_tm_path(), paths.sqlite_tm_path())),
-        sink,
+        persisted_sink_for_project(&app_handle, &project, sink)?,
     )
     .map_err(|error| error.to_string())
 }
@@ -726,8 +735,18 @@ struct TranslationArtifactSink {
     app_handle: tauri::AppHandle,
     channel: tauri::ipc::Channel<JobEvent>,
     projects_dir: std::path::PathBuf,
-    scan_jsonl: std::path::PathBuf,
-    output_dir: std::path::PathBuf,
+    registration: TranslationArtifactRegistration,
+}
+
+#[derive(Clone)]
+enum TranslationArtifactRegistration {
+    ManagedOutput {
+        scan_jsonl: std::path::PathBuf,
+        output_dir: std::path::PathBuf,
+    },
+    RetrySource {
+        report_artifact_id: String,
+    },
 }
 
 impl JobEventSink for TranslationArtifactSink {
@@ -736,14 +755,24 @@ impl JobEventSink for TranslationArtifactSink {
             if kind == "translationCsv" {
                 let reports = self.app_handle.state::<Mutex<ReportState>>();
                 let registered = reports.lock().ok().and_then(|mut reports| {
-                    reports
-                        .register_retry_association(
-                            &self.projects_dir,
-                            &self.scan_jsonl,
-                            &self.output_dir,
-                            path,
-                        )
-                        .ok()
+                    match &self.registration {
+                        TranslationArtifactRegistration::ManagedOutput {
+                            scan_jsonl,
+                            output_dir,
+                        } => reports
+                            .register_retry_association(
+                                &self.projects_dir,
+                                scan_jsonl,
+                                output_dir,
+                                path,
+                            )
+                            .ok(),
+                        TranslationArtifactRegistration::RetrySource {
+                            report_artifact_id,
+                        } => reports
+                            .register_retry_report_from_source(report_artifact_id, path)
+                            .ok(),
+                    }
                 });
                 if registered.is_none() {
                     let _ = self.channel.send(JobEvent::Log {
