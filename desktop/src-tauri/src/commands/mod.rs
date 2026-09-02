@@ -749,30 +749,36 @@ enum TranslationArtifactRegistration {
     },
 }
 
+fn register_translation_csv_artifact(
+    reports: &mut ReportState,
+    projects_dir: &Path,
+    registration: &TranslationArtifactRegistration,
+    path: &Path,
+) -> Result<String, ReportError> {
+    match registration {
+        TranslationArtifactRegistration::ManagedOutput {
+            scan_jsonl,
+            output_dir,
+        } => reports.register_retry_association(projects_dir, scan_jsonl, output_dir, path),
+        TranslationArtifactRegistration::RetrySource { report_artifact_id } => {
+            reports.register_retry_report_from_source(report_artifact_id, path)
+        }
+    }
+}
+
 impl JobEventSink for TranslationArtifactSink {
     fn send(&self, event: JobEvent) {
         if let JobEvent::Artifact { job_id, kind, path } = &event {
             if kind == "translationCsv" {
                 let reports = self.app_handle.state::<Mutex<ReportState>>();
                 let registered = reports.lock().ok().and_then(|mut reports| {
-                    match &self.registration {
-                        TranslationArtifactRegistration::ManagedOutput {
-                            scan_jsonl,
-                            output_dir,
-                        } => reports
-                            .register_retry_association(
-                                &self.projects_dir,
-                                scan_jsonl,
-                                output_dir,
-                                path,
-                            )
-                            .ok(),
-                        TranslationArtifactRegistration::RetrySource {
-                            report_artifact_id,
-                        } => reports
-                            .register_retry_report_from_source(report_artifact_id, path)
-                            .ok(),
-                    }
+                    register_translation_csv_artifact(
+                        &mut reports,
+                        &self.projects_dir,
+                        &self.registration,
+                        path,
+                    )
+                    .ok()
                 });
                 if registered.is_none() {
                     let _ = self.channel.send(JobEvent::Log {
@@ -821,21 +827,24 @@ fn validate_translation_inputs(
 mod tests {
     use super::{
         detect_adapter_from_sidecar, start_confirmed_apply, start_low_cost_in_project,
+        register_translation_csv_artifact,
         start_no_tokens_in_project, start_retry_in_project, start_selected_retry_in_project,
         start_translation_for_project, translation_project, AdapterDetectionSidecarOutput,
-        CommandError,
+        CommandError, TranslationArtifactRegistration,
     };
     use crate::commands::args::{
         LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
     };
-    use crate::contracts::{ContractError, Operation, TranslationRequest};
+    use crate::contracts::{
+        ContractError, Operation, PrepareApplyRequest, RetrySelectionRequest, TranslationRequest,
+    };
     use crate::jobs::runner::{
         JobControl, JobRunner, RunnerError, RunnerEvent, RunningJob, SpawnedJob,
     };
-    use crate::jobs::supervisor::{JobSupervisor, SupervisorError};
-    use crate::reports::ReportState;
+    use crate::jobs::supervisor::{JobEventSink, JobSupervisor, SupervisorError};
+    use crate::reports::{ReportState, ReviewRequest, ReviewSort, SortDirection};
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{mpsc, Arc, Mutex};
 
@@ -1218,6 +1227,114 @@ mod tests {
         assert_eq!(starts.load(Ordering::SeqCst), 0);
     }
 
+    #[test]
+    fn selected_retry_refreshes_review_with_exact_source_association_end_to_end() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-10-tests")
+            .join(format!("selected-retry-refresh-{}", std::process::id()));
+        let _cleanup = TestWorkspaceCleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let output = project.join("reports");
+        let report = output.join("translation_report.csv");
+        let scan_one = project.join("scans").join("run-1.jsonl");
+        let scan_two = project.join("scans").join("run-2.jsonl");
+        let game_one = root.join("game-one");
+        let game_two = root.join("game-two");
+        fs::create_dir_all(scan_one.parent().expect("scan parent")).expect("create scans");
+        fs::create_dir_all(&output).expect("create output");
+        fs::create_dir_all(&game_one).expect("create first game");
+        fs::create_dir_all(&game_two).expect("create second game");
+        fs::write(output.join("data.txt"), "approved translation").expect("write translation");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,data.txt,1,ola,,\n",
+        )
+        .expect("write original report");
+        fs::write(&scan_one, serde_json::json!({ "root": game_one }).to_string())
+            .expect("write first scan");
+        fs::write(&scan_two, serde_json::json!({ "root": game_two }).to_string())
+            .expect("write second scan");
+
+        let mut state = ReportState::default();
+        let originating_report_id = state
+            .register_retry_association(&projects, &scan_one, &output, &report)
+            .expect("register originating report");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,llm,data.txt,1,ola,hello,\n",
+        )
+        .expect("write competing report bytes");
+        let competing_report_id = state
+            .register_retry_association(&projects, &scan_two, &output, &report)
+            .expect("register competing report");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,data.txt,1,ola,,\n",
+        )
+        .expect("restore originating report bytes before retry");
+        let current_origin_report_id = state
+            .register_retry_report_from_source(&originating_report_id, &report)
+            .expect("register current originating report");
+        let request = RetrySelectionRequest {
+            project_id: "game-1".into(),
+            report_artifact_id: current_origin_report_id.clone(),
+            item_ids: vec!["1".into()],
+        };
+        let reports = Arc::new(Mutex::new(state));
+        let (finished_sender, finished_receiver) = mpsc::channel();
+        let sink = RetrySourceRegisteringSink {
+            reports: reports.clone(),
+            projects_dir: projects.clone(),
+            registration: TranslationArtifactRegistration::RetrySource {
+                report_artifact_id: current_origin_report_id.clone(),
+            },
+            finished_sender,
+        };
+        let runner = MutatingRunner::new(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,llm,data.txt,1,ola,hello,\n",
+            vec![artifact_event("translationCsv", &report), RunnerEvent::Exited(0)],
+        );
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+
+        start_selected_retry_in_project(&supervisor, &projects, reports.as_ref(), request, sink)
+            .expect("start selected retry");
+        finished_receiver
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("wait for selected retry completion");
+
+        let mut reports = reports.lock().expect("reports lock");
+        let refreshed_page = reports
+            .load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::ItemId,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 25,
+                },
+            )
+            .expect("load refreshed review");
+        let refreshed_report_id = refreshed_page
+            .report_artifact_id
+            .expect("refreshed report artifact id");
+
+        assert_ne!(refreshed_report_id, current_origin_report_id);
+        assert_ne!(refreshed_report_id, competing_report_id);
+        let summary = reports
+            .prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: refreshed_report_id,
+                },
+            )
+            .expect("prepare apply from refreshed retry report");
+        assert_eq!(summary.game_root, game_one.canonicalize().expect("canonical first game"));
+    }
+
     #[derive(Clone, Default)]
     struct CountingRunner {
         starts: Arc<AtomicUsize>,
@@ -1257,12 +1374,60 @@ mod tests {
         }
     }
 
+    #[derive(Clone)]
+    struct MutatingRunner {
+        report_path: PathBuf,
+        report_contents: String,
+        events: Arc<Mutex<Vec<RunnerEvent>>>,
+    }
+
+    impl MutatingRunner {
+        fn new(report_path: &Path, report_contents: &str, events: Vec<RunnerEvent>) -> Self {
+            Self {
+                report_path: report_path.to_path_buf(),
+                report_contents: report_contents.to_owned(),
+                events: Arc::new(Mutex::new(events)),
+            }
+        }
+    }
+
+    impl JobRunner for MutatingRunner {
+        fn spawn(&self, _command: SidecarCommand) -> Result<SpawnedJob, RunnerError> {
+            Ok(SpawnedJob::new(
+                Box::new(MutatingJob {
+                    report_path: self.report_path.clone(),
+                    report_contents: self.report_contents.clone(),
+                    mutated: false,
+                    events: self.events.lock().expect("events lock").drain(..).collect(),
+                }),
+                Arc::new(NoopControl),
+            ))
+        }
+    }
+
     struct CapturedJob {
         events: std::collections::VecDeque<RunnerEvent>,
     }
 
     impl RunningJob for CapturedJob {
         fn next_event(&mut self) -> Option<RunnerEvent> {
+            self.events.pop_front()
+        }
+    }
+
+    struct MutatingJob {
+        report_path: PathBuf,
+        report_contents: String,
+        mutated: bool,
+        events: std::collections::VecDeque<RunnerEvent>,
+    }
+
+    impl RunningJob for MutatingJob {
+        fn next_event(&mut self) -> Option<RunnerEvent> {
+            if !self.mutated {
+                fs::write(&self.report_path, &self.report_contents).expect("mutate report");
+                self.mutated = true;
+            }
             self.events.pop_front()
         }
     }
@@ -1285,6 +1450,33 @@ mod tests {
             })
             .to_string(),
         )
+    }
+
+    #[derive(Clone)]
+    struct RetrySourceRegisteringSink {
+        reports: Arc<Mutex<ReportState>>,
+        projects_dir: PathBuf,
+        registration: TranslationArtifactRegistration,
+        finished_sender: mpsc::Sender<()>,
+    }
+
+    impl JobEventSink for RetrySourceRegisteringSink {
+        fn send(&self, event: crate::contracts::JobEvent) {
+            if let crate::contracts::JobEvent::Artifact { kind, path, .. } = &event {
+                if kind == "translationCsv" {
+                    register_translation_csv_artifact(
+                        &mut self.reports.lock().expect("reports lock"),
+                        &self.projects_dir,
+                        &self.registration,
+                        Path::new(path),
+                    )
+                    .expect("register retry-source report");
+                }
+            }
+            if matches!(event, crate::contracts::JobEvent::Finished { .. }) {
+                let _ = self.finished_sender.send(());
+            }
+        }
     }
 
     fn collect_until_finished(

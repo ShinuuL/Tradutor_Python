@@ -126,3 +126,32 @@ The retry refresh path now keeps explicit provenance instead of rediscovering it
 | `cargo test review_authorizes_only_registered_scan_output_associations` | PASS after updating the contract expectation: a plain changed report without registered retry provenance now returns `MissingRetryAssociation`. |
 | `cargo test prepare_apply_resolves_only_the_registered_report_association` | PASS. |
 | `git diff --check` | No whitespace errors; only existing Windows LF-to-CRLF warnings. |
+
+## Fix round 3/5 — current review refresh never revives stale association
+
+### Finding and safe behavior
+
+`current_review_artifact_id()` still had a fallback through `register_or_reuse()`. After an unmanaged rewrite changed `translation_report.csv` and then changed it back to an old hash, `load_review()` could resurrect a historical review artifact ID that still carried an old retry/apply association. That let current report state inherit stale managed provenance instead of forcing a fresh authorization boundary.
+
+The safe behavior is now explicit: when the currently tracked review artifact is missing or no longer matches the file on disk, `load_review()` registers a brand-new current review artifact and gives it no retry/apply association unless a managed retry path explicitly re-registers that provenance. Returning to old bytes no longer revives historical associations.
+
+### Red and green evidence
+
+- RED: `cargo test unmanaged_report_rewrite_back_to_old_hash_does_not_revive_stale_retry_association` failed with `assertion left != right failed` because `load_review()` reused the original associated artifact ID after an unmanaged rewrite returned to the old hash.
+- GREEN: after replacing the fallback with a fresh artifact registration, the same test passes and both the changed and reverted unmanaged reports require a new managed association before `prepare_apply`.
+
+### Added end-to-end coverage
+
+- Added an integration-level test for `start_selected_retry_in_project` with a RetrySource-style artifact sink: preflight authorizes the current source report, the running job rewrites `translation_report.csv`, the sink registers the refreshed CSV through the source report provenance, `load_review()` returns the new current review artifact, and `prepare_apply()` still resolves the original game root even when another managed scan previously registered the same output path and final CSV bytes.
+
+### Focused verification
+
+| Command | Result |
+| --- | --- |
+| `cargo test unmanaged_report_rewrite_back_to_old_hash_does_not_revive_stale_retry_association` | RED first: FAIL with reused historical artifact ID after reverting to the old hash. GREEN after correction: PASS. |
+| `cargo test selected_retry_refreshes_review_with_exact_source_association_end_to_end` | PASS. |
+| `cargo test review_authorizes_only_registered_scan_output_associations` | PASS. |
+| `cargo test prepare_apply_resolves_only_the_registered_report_association` | PASS. |
+| `cargo test refreshed_retry_report_keeps_its_exact_originating_scan_association` | PASS. |
+| `cargo test review_authorizes_only_registered_scan_output_associations prepare_apply_resolves_only_the_registered_report_association refreshed_retry_report_keeps_its_exact_originating_scan_association` | Command rejected by Cargo syntax because it accepts one filter argument; reran the affected tests individually and all passed. |
+| `git diff --check` | No whitespace errors; only existing Windows LF-to-CRLF warnings. |

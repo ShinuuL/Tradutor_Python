@@ -740,7 +740,7 @@ impl ReportState {
         }
         let artifact_id =
             self.artifacts
-                .register_or_reuse(&canonical_project, &canonical_report, ArtifactKind::ReviewCsv)?;
+                .register(&canonical_project, &canonical_report, ArtifactKind::ReviewCsv)?;
         self.current_review_artifact_ids
             .insert(canonical_report, artifact_id.clone());
         Ok(artifact_id)
@@ -2153,6 +2153,105 @@ mod tests {
             unchanged_competing_summary.game_root,
             game_two.canonicalize().expect("canonical second game")
         );
+    }
+
+    #[test]
+    fn unmanaged_report_rewrite_back_to_old_hash_does_not_revive_stale_retry_association() {
+        let root = workspace("review-stale-association-revival");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let output = project.join("reports");
+        let report = output.join(REVIEW_REPORT_NAME);
+        let scan = project.join("scans").join("run-1.jsonl");
+        let game = root.join("game");
+        fs::create_dir_all(&output).expect("create output");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
+        fs::create_dir_all(&game).expect("create game directory");
+        fs::write(output.join("data.txt"), "approved translation").expect("write translation");
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,llm,data.txt,1,ola,hello,\n",
+        )
+        .expect("write original managed report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
+
+        let mut state = ReportState::default();
+        let original_report_id = state
+            .register_retry_association(&projects, &scan, &output, &report)
+            .expect("register managed report");
+        let original_summary = state
+            .prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: original_report_id.clone(),
+                },
+            )
+            .expect("prepare apply from original report");
+        assert_eq!(original_summary.game_root, game.canonicalize().expect("canonical game"));
+
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,failed,data.txt,1,ola,,\n",
+        )
+        .expect("rewrite report outside managed retry flow");
+        let changed_page = state
+            .load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::ItemId,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 25,
+                },
+            )
+            .expect("load unmanaged rewrite");
+        let changed_report_id = changed_page.report_artifact_id.expect("changed report artifact id");
+        assert_ne!(changed_report_id, original_report_id);
+        assert!(matches!(
+            state.prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: changed_report_id,
+                },
+            ),
+            Err(ReportError::MissingApplyAssociation)
+        ));
+
+        fs::write(
+            &report,
+            "item_id,status,file,line,source,translated,notes\n1,llm,data.txt,1,ola,hello,\n",
+        )
+        .expect("rewrite report back to original bytes");
+        let reverted_page = state
+            .load_review(
+                &projects,
+                ReviewRequest {
+                    project_id: "game-1".into(),
+                    status: None,
+                    sort_by: ReviewSort::ItemId,
+                    sort_direction: SortDirection::Ascending,
+                    page: 0,
+                    page_size: 25,
+                },
+            )
+            .expect("load reverted unmanaged report");
+        let reverted_report_id = reverted_page
+            .report_artifact_id
+            .expect("reverted report artifact id");
+
+        assert_ne!(reverted_report_id, original_report_id);
+        assert!(matches!(
+            state.prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: reverted_report_id,
+                },
+            ),
+            Err(ReportError::MissingApplyAssociation)
+        ));
     }
 
     #[test]
