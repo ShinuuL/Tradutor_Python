@@ -833,6 +833,57 @@ class CliEventsIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(game_file.read_text(encoding="utf-8"), "original\n")
 
+    def test_failed_apply_emits_the_recovery_manifest_before_the_first_game_write(self):
+        with self._project_temporary_directory() as raw_work:
+            work = Path(raw_work)
+            game_root = work / "game"
+            game_root.mkdir()
+            game_file = game_root / "story.txt"
+            game_file.write_text("original\n", encoding="utf-8")
+            translated_dir = work / "translated"
+            translated_dir.mkdir()
+            (translated_dir / "story.txt").write_text("translated\n", encoding="utf-8")
+            manifest_path = translated_dir / translator.MANIFEST_NAME
+            output = io.StringIO()
+            artifact_seen_before_write = False
+            real_write_bytes = Path.write_bytes
+
+            def fail_first_game_write(path, data):
+                nonlocal artifact_seen_before_write
+                if Path(path) == game_file:
+                    artifact_seen_before_write = any(
+                        event["event"] == "artifact"
+                        and event["kind"] == "appliedManifest"
+                        for event in self._event_lines(output.getvalue())
+                    )
+                    raise OSError("controlled game write failure")
+                return real_write_bytes(path, data)
+
+            with mock.patch.object(Path, "write_bytes", new=fail_first_game_write):
+                with redirect_stdout(output):
+                    code = translator.main(
+                        [
+                            "apply",
+                            "--translated-dir",
+                            str(translated_dir),
+                            "--game-root",
+                            str(game_root),
+                            "--i-approve-write-game-files",
+                            "--events-jsonl",
+                        ]
+                    )
+
+            events = self._event_lines(output.getvalue())
+            self.assertEqual(code, 2)
+            self.assertTrue(manifest_path.is_file())
+            self.assertTrue((game_root / "story.txt.bak").is_file())
+            self.assertTrue(artifact_seen_before_write)
+            self.assertEqual(
+                [event["event"] for event in events],
+                ["artifact", "error"],
+            )
+            self.assertEqual(events[0]["path"], str(manifest_path))
+
     def test_apply_and_restore_errors_include_structured_messages(self):
         with self._project_temporary_directory() as raw_work:
             work = Path(raw_work)

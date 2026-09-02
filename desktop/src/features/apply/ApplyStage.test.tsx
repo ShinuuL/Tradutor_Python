@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { useEffect, type ReactNode } from "react";
 import type { ApplySummary, JobEvent, RestoreSummary } from "../../domain/contracts";
 import {
+  AppError,
   applyTranslation,
   confirmApply,
   confirmRestore,
@@ -13,7 +14,8 @@ import {
 import { useWorkflow, WorkflowProvider } from "../../state/workflow";
 import { ApplyStage } from "./ApplyStage";
 
-vi.mock("../../ipc/client", () => ({
+vi.mock("../../ipc/client", async () => ({
+  ...(await vi.importActual<typeof import("../../ipc/client")>("../../ipc/client")),
   applyTranslation: vi.fn(),
   confirmApply: vi.fn(),
   confirmRestore: vi.fn(),
@@ -37,7 +39,7 @@ const restoreBackupMock = vi.mocked(restoreBackup);
 const applySummary: ApplySummary = {
   translatedDir: "C:/Managed/game-1/translated",
   gameRoot: "C:/Games/game-1",
-  manifestPath: "C:/Managed/game-1/translated/applied_manifest.json",
+  manifestPath: "C:/Managed/.apply-snapshots/snapshot-1/applied_manifest.json",
   affectedFiles: [
     { artifactId: "artifact-script", relativePath: "game/script.rpy", sha256: "file-hash-1" },
     { artifactId: "artifact-ui", relativePath: "game/ui.rpy", sha256: "file-hash-2" },
@@ -119,6 +121,28 @@ async function openApplyConfirmation() {
   fireEvent.click(within(reviewDialog).getByRole("button", { name: "Confirmar destino" }));
   return screen.findByRole("dialog", { name: "Confirmar destino da aplicação" });
 }
+
+async function openRestoreConfirmation() {
+  fireEvent.click(await screen.findByRole("button", { name: "Revisar restauração" }));
+  const reviewDialog = await screen.findByRole("dialog", { name: "Revisar restauração do backup" });
+  fireEvent.click(within(reviewDialog).getByRole("button", { name: "Confirmar restauração" }));
+  return screen.findByRole("dialog", { name: "Confirmar destino da restauração" });
+}
+
+test("identifies the sealed manifest as authoritative in both apply dialogs", async () => {
+  renderStage();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Revisar aplicação" }));
+  const reviewDialog = await screen.findByRole("dialog", { name: "Revisar aplicação da tradução" });
+  expect(reviewDialog).toHaveTextContent("Manifesto autoritativo");
+  expect(reviewDialog).toHaveTextContent(applySummary.manifestPath);
+  expect(reviewDialog).not.toHaveTextContent("Manifesto previsto");
+
+  fireEvent.click(within(reviewDialog).getByRole("button", { name: "Confirmar destino" }));
+  const confirmDialog = await screen.findByRole("dialog", { name: "Confirmar destino da aplicação" });
+  expect(confirmDialog).toHaveTextContent("Manifesto autoritativo");
+  expect(confirmDialog).toHaveTextContent(applySummary.manifestPath);
+});
 
 test("shows both apply dialogs and spawns with one opaque authorization token only", async () => {
   renderStage();
@@ -296,6 +320,35 @@ test("maps an invalid or tampered authorized manifest to a distinct safe action"
   expect(latestManifestArtifactMock).toHaveBeenCalledOnce();
   expect(prepareRestoreMock).toHaveBeenCalledWith({ manifestArtifactId: "manifest-registered-1" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("preserves the restore confirmation dialog and shows the safe validation issue", async () => {
+  confirmRestoreMock.mockRejectedValueOnce(new AppError({
+    message: "A autorização não foi concluída.",
+    validationIssue: {
+      fileIdentifier: "txt/story.txt",
+      rule: "o backup congelado não corresponde mais ao hash selado",
+      nextAction: "Feche este diálogo e gere um novo resumo de restauração.",
+    },
+  }));
+  renderStage();
+
+  const confirmDialog = await openRestoreConfirmation();
+  fireEvent.click(within(confirmDialog).getByRole("checkbox"));
+  fireEvent.click(within(confirmDialog).getByRole("button", { name: "Restaurar backup" }));
+
+  expect(await within(confirmDialog).findByRole("alert")).toHaveTextContent(
+    "Arquivo: txt/story.txt.",
+  );
+  expect(confirmDialog).toHaveTextContent(
+    "Regra violada: o backup congelado não corresponde mais ao hash selado.",
+  );
+  expect(confirmDialog).toHaveTextContent(
+    "Próxima ação: Feche este diálogo e gere um novo resumo de restauração.",
+  );
+  expect(confirmDialog).toBeInTheDocument();
+  expect(confirmDialog).not.toHaveTextContent(/C:\/private|internal command/i);
+  expect(restoreBackupMock).not.toHaveBeenCalled();
 });
 
 test("preserves job artifacts and outcome events on the apply stage", async () => {

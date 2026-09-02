@@ -1,5 +1,5 @@
 use crate::commands::args::SidecarCommand;
-use crate::contracts::{JobEvent, JobOutcome, LogLevel, Operation};
+use crate::contracts::{JobEvent, JobOutcome, LogLevel, Operation, SafeCommandError};
 use crate::events::{parse_worker_line, ParsedWorkerLine};
 use crate::jobs::runner::{JobControl, JobRunner, RunnerEvent};
 use serde::Serialize;
@@ -44,6 +44,8 @@ pub enum SupervisorError {
     InvalidArtifactRoot,
     #[error("pre-spawn validation rejected the job: {0}")]
     Preflight(String),
+    #[error("{0}")]
+    SafePreflight(SafeCommandError),
 }
 
 pub trait JobEventSink: Send + 'static {

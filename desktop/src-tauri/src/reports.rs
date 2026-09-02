@@ -2,7 +2,9 @@ use crate::commands::args::{ApplyRequest, ConfirmedApply, RestoreRequest};
 use crate::confirmation::{
     secure_id, AffectedArtifact, ApplySummary, ConfirmationError, ConfirmationStore,
 };
-use crate::contracts::{PrepareApplyRequest, PrepareRestoreRequest, RetrySelectionRequest};
+use crate::contracts::{
+    PrepareApplyRequest, PrepareRestoreRequest, RetrySelectionRequest, SafeValidationIssue,
+};
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +22,8 @@ const REVIEW_REPORT_NAME: &str = "translation_report.csv";
 const MAX_ARTIFACT_PREVIEW_BYTES: usize = 8 * 1024;
 const ALLOWED_STATUSES: &[&str] = &["tm_hit", "llm", "needs_review", "failed", "pending", "skip"];
 static TM_IMPORT_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
+const APPLY_REAUTHORIZE_ACTION: &str = "Feche este diálogo e gere um novo resumo de aplicação.";
+const RESTORE_REAUTHORIZE_ACTION: &str = "Feche este diálogo e gere um novo resumo de restauração.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -180,6 +184,35 @@ pub enum ReportError {
     MissingRetryAssociation,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum ApprovedActionError {
+    Confirmation(ConfirmationError),
+    Validation(SafeValidationIssue),
+}
+
+impl std::fmt::Display for ApprovedActionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Confirmation(error) => error.fmt(f),
+            Self::Validation(issue) => write!(f, "{}", issue.rule),
+        }
+    }
+}
+
+impl std::error::Error for ApprovedActionError {}
+
+impl From<ConfirmationError> for ApprovedActionError {
+    fn from(value: ConfirmationError) -> Self {
+        Self::Confirmation(value)
+    }
+}
+
+impl From<SafeValidationIssue> for ApprovedActionError {
+    fn from(value: SafeValidationIssue) -> Self {
+        Self::Validation(value)
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct ReportState {
     artifacts: ArtifactRegistry,
@@ -188,8 +221,8 @@ pub struct ReportState {
     confirmations: ConfirmationStore,
     pending_apply: BTreeMap<String, PendingApply>,
     approved_apply: BTreeMap<String, ApprovedApply>,
-    pending_restore: BTreeMap<String, RestoreSummary>,
-    approved_restore: BTreeMap<String, String>,
+    pending_restore: BTreeMap<String, PendingRestore>,
+    approved_restore: BTreeMap<String, ApprovedRestore>,
     latest_manifest_artifact_id: Option<String>,
 }
 
@@ -212,6 +245,7 @@ struct RetryAssociation {
 struct PendingApply {
     summary: ApplySummary,
     projects_dir: PathBuf,
+    snapshot_id: String,
 }
 
 #[derive(Debug)]
@@ -231,6 +265,37 @@ struct FrozenApplySnapshot {
     expected_files: BTreeMap<PathBuf, String>,
 }
 
+#[derive(Debug)]
+struct PendingRestore {
+    summary: RestoreSummary,
+    projects_dir: PathBuf,
+    source_manifest_sha256: String,
+    inputs: ValidatedRestoreInputs,
+}
+
+#[derive(Debug)]
+struct ApprovedRestore {
+    request: RestoreRequest,
+    snapshot_dir: PathBuf,
+    manifest_path: PathBuf,
+    manifest_sha256: String,
+    expected_files: BTreeMap<PathBuf, String>,
+    source_manifest_path: PathBuf,
+    source_manifest_sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ValidatedRestoreInputs {
+    game_root: PathBuf,
+    backups: BTreeMap<PathBuf, ValidatedRestoreBackup>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ValidatedRestoreBackup {
+    path: PathBuf,
+    sha256: String,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SnapshotManifest {
@@ -242,6 +307,23 @@ struct SnapshotManifest {
 #[serde(rename_all = "camelCase")]
 struct SnapshotManifestFile {
     relative_path: String,
+    sha256: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RestoreSnapshotManifest {
+    schema_version: u8,
+    source_manifest_sha256: String,
+    game_root: PathBuf,
+    files: Vec<RestoreSnapshotManifestFile>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RestoreSnapshotManifestFile {
+    relative_path: String,
+    backup_relative_path: String,
     sha256: String,
 }
 
@@ -503,7 +585,12 @@ impl ReportState {
         let game_root = registered_game_root(&scan_jsonl)?;
         let affected_files =
             register_translation_artifacts(&mut self.artifacts, &projects_dir, &translated_dir)?;
-        let manifest_path = translated_dir.join("applied_manifest.json");
+        let snapshot_id =
+            secure_id("snapshot").map_err(|error| ReportError::Confirmation(error.to_string()))?;
+        let manifest_path = projects_dir
+            .join(".apply-snapshots")
+            .join(&snapshot_id)
+            .join("applied_manifest.json");
         let mut summary = ApplySummary::new(
             ApplyRequest {
                 translated_dir,
@@ -522,6 +609,7 @@ impl ReportState {
             PendingApply {
                 summary: summary.clone(),
                 projects_dir,
+                snapshot_id,
             },
         );
         Ok(summary)
@@ -552,7 +640,7 @@ impl ReportState {
         let authorization_token = secure_id("apply")?;
         let snapshot = freeze_apply_snapshot(
             &pending.projects_dir,
-            &authorization_token,
+            &pending.snapshot_id,
             &summary,
             &self.artifacts,
         )?;
@@ -582,11 +670,22 @@ impl ReportState {
         &mut self,
         authorization_token: &str,
     ) -> Result<ConfirmedApply, ConfirmationError> {
+        self.consume_approved_apply_for_command(authorization_token)
+            .map_err(|error| match error {
+                ApprovedActionError::Confirmation(error) => error,
+                ApprovedActionError::Validation(_) => ConfirmationError::Expired,
+            })
+    }
+
+    pub fn consume_approved_apply_for_command(
+        &mut self,
+        authorization_token: &str,
+    ) -> Result<ConfirmedApply, ApprovedActionError> {
         let approved = self
             .approved_apply
             .remove(authorization_token)
             .ok_or(ConfirmationError::UnknownToken)?;
-        validate_frozen_snapshot(&approved)?;
+        validate_frozen_snapshot_detailed(&approved)?;
         Ok(approved.confirmed)
     }
 
@@ -595,20 +694,27 @@ impl ReportState {
         request: PrepareRestoreRequest,
     ) -> Result<RestoreSummary, ReportError> {
         let manifest_path = self.artifacts.resolve(&request.manifest_artifact_id)?;
-        let document: Value = serde_json::from_slice(
-            &fs::read(&manifest_path).map_err(|_| ReportError::InvalidManifest)?,
-        )
-        .map_err(|_| ReportError::InvalidManifest)?;
+        let registered_manifest = self
+            .artifacts
+            .entries
+            .get(&request.manifest_artifact_id)
+            .ok_or(ReportError::UnknownArtifact)?;
+        if registered_manifest.kind != ArtifactKind::Manifest {
+            return Err(ReportError::InvalidManifest);
+        }
+        let manifest_bytes = fs::read(&manifest_path).map_err(|_| ReportError::InvalidManifest)?;
+        let document: Value =
+            serde_json::from_slice(&manifest_bytes).map_err(|_| ReportError::InvalidManifest)?;
         let entries = document
             .as_object()
             .and_then(|object| object.get("entries"))
             .and_then(Value::as_array)
             .ok_or(ReportError::InvalidManifest)?;
-        let game_root = validated_restore_game_root(&document, entries)?;
+        let inputs = validated_restore_inputs(&document, entries)?;
         let mut summary = RestoreSummary {
             manifest_artifact_id: request.manifest_artifact_id,
             manifest_path,
-            game_root,
+            game_root: inputs.game_root.clone(),
             entry_count: entries.len(),
             summary_hash: String::new(),
             confirmation_token: None,
@@ -620,7 +726,15 @@ impl ReportState {
             .issue_bound(&binding)
             .map_err(|error| ReportError::Confirmation(error.to_string()))?;
         summary.confirmation_token = Some(token.clone());
-        self.pending_restore.insert(token, summary.clone());
+        self.pending_restore.insert(
+            token,
+            PendingRestore {
+                summary: summary.clone(),
+                projects_dir: registered_manifest.canonical_project.clone(),
+                source_manifest_sha256: digest_hex(&manifest_bytes),
+                inputs,
+            },
+        );
         Ok(summary)
     }
 
@@ -629,10 +743,11 @@ impl ReportState {
         confirmation_token: &str,
         summary_hash: &str,
     ) -> Result<ApplyAuthorization, ConfirmationError> {
-        let summary = self
+        let pending = self
             .pending_restore
             .remove(confirmation_token)
             .ok_or(ConfirmationError::UnknownToken)?;
+        let summary = pending.summary;
         if summary.summary_hash != summary_hash
             || self
                 .artifacts
@@ -644,11 +759,36 @@ impl ReportState {
                 .consume_bound(confirmation_token, &restore_binding_hash(&summary));
             return Err(ConfirmationError::Expired);
         }
+        let manifest_bytes =
+            fs::read(&summary.manifest_path).map_err(|_| ConfirmationError::Expired)?;
+        let document: Value =
+            serde_json::from_slice(&manifest_bytes).map_err(|_| ConfirmationError::Expired)?;
+        let entries = document
+            .as_object()
+            .and_then(|object| object.get("entries"))
+            .and_then(Value::as_array)
+            .ok_or(ConfirmationError::Expired)?;
+        let inputs =
+            validated_restore_inputs(&document, entries).map_err(|_| ConfirmationError::Expired)?;
+        if digest_hex(&manifest_bytes) != pending.source_manifest_sha256 || inputs != pending.inputs
+        {
+            let _ = self
+                .confirmations
+                .consume_bound(confirmation_token, &restore_binding_hash(&summary));
+            return Err(ConfirmationError::Expired);
+        }
         self.confirmations
             .consume_bound(confirmation_token, &restore_binding_hash(&summary))?;
         let authorization_token = secure_id("restore")?;
+        let approved = freeze_restore_snapshot(
+            &pending.projects_dir,
+            &authorization_token,
+            &summary,
+            &manifest_bytes,
+            &inputs,
+        )?;
         self.approved_restore
-            .insert(authorization_token.clone(), summary.manifest_artifact_id);
+            .insert(authorization_token.clone(), approved);
         Ok(ApplyAuthorization {
             authorization_token,
         })
@@ -658,15 +798,23 @@ impl ReportState {
         &mut self,
         authorization_token: &str,
     ) -> Result<RestoreRequest, ConfirmationError> {
-        let artifact_id = self
+        self.consume_approved_restore_for_command(authorization_token)
+            .map_err(|error| match error {
+                ApprovedActionError::Confirmation(error) => error,
+                ApprovedActionError::Validation(_) => ConfirmationError::Expired,
+            })
+    }
+
+    pub fn consume_approved_restore_for_command(
+        &mut self,
+        authorization_token: &str,
+    ) -> Result<RestoreRequest, ApprovedActionError> {
+        let approved = self
             .approved_restore
             .remove(authorization_token)
             .ok_or(ConfirmationError::UnknownToken)?;
-        let manifest = self
-            .artifacts
-            .resolve(&artifact_id)
-            .map_err(|_| ConfirmationError::Expired)?;
-        Ok(RestoreRequest { manifest })
+        validate_frozen_restore_snapshot_detailed(&approved)?;
+        Ok(approved.request)
     }
 
     pub fn register_applied_manifest(
@@ -728,19 +876,17 @@ impl ReportState {
                     registered.kind == ArtifactKind::ReviewCsv
                         && registered.canonical_project == canonical_project
                 })
-                && self
-                    .artifacts
-                    .resolve(&artifact_id)
-                    .ok()
-                    .as_deref()
+                && self.artifacts.resolve(&artifact_id).ok().as_deref()
                     == Some(canonical_report.as_path())
             {
                 return Ok(artifact_id);
             }
         }
-        let artifact_id =
-            self.artifacts
-                .register(&canonical_project, &canonical_report, ArtifactKind::ReviewCsv)?;
+        let artifact_id = self.artifacts.register(
+            &canonical_project,
+            &canonical_report,
+            ArtifactKind::ReviewCsv,
+        )?;
         self.current_review_artifact_ids
             .insert(canonical_report, artifact_id.clone());
         Ok(artifact_id)
@@ -1100,10 +1246,12 @@ fn tm_import_lock(destination: &Path) -> Arc<Mutex<()>> {
 }
 
 fn registered_game_root(scan_jsonl: &Path) -> Result<PathBuf, ReportError> {
-    let contents = fs::read_to_string(scan_jsonl).map_err(|_| ReportError::InvalidRegisteredGameRoot)?;
+    let contents =
+        fs::read_to_string(scan_jsonl).map_err(|_| ReportError::InvalidRegisteredGameRoot)?;
     let mut roots = BTreeSet::new();
     for line in contents.lines().filter(|line| !line.trim().is_empty()) {
-        let value: Value = serde_json::from_str(line).map_err(|_| ReportError::InvalidRegisteredGameRoot)?;
+        let value: Value =
+            serde_json::from_str(line).map_err(|_| ReportError::InvalidRegisteredGameRoot)?;
         let root = value
             .get("root")
             .and_then(Value::as_str)
@@ -1268,10 +1416,10 @@ fn restore_summary_hash(summary: &RestoreSummary) -> String {
     digest_hex(&serde_json::to_vec(&canonical).expect("canonical restore summary serializes"))
 }
 
-fn validated_restore_game_root(
+fn validated_restore_inputs(
     document: &Value,
     entries: &[Value],
-) -> Result<PathBuf, ReportError> {
+) -> Result<ValidatedRestoreInputs, ReportError> {
     let game_root = document
         .as_object()
         .and_then(|object| object.get("game_root"))
@@ -1285,6 +1433,7 @@ fn validated_restore_game_root(
         return Err(ReportError::InvalidManifest);
     }
 
+    let mut backups = BTreeMap::new();
     for entry in entries {
         let entry = entry.as_object().ok_or(ReportError::InvalidManifest)?;
         let relative = entry
@@ -1299,6 +1448,16 @@ fn validated_restore_game_root(
         {
             return Err(ReportError::InvalidManifest);
         }
+        let expected_hash = entry
+            .get("sha256_before")
+            .and_then(Value::as_str)
+            .filter(|value| {
+                value.len() == 64
+                    && value.chars().all(|character| {
+                        character.is_ascii_hexdigit() && !character.is_ascii_uppercase()
+                    })
+            })
+            .ok_or(ReportError::InvalidManifest)?;
         let backup = entry
             .get("bak")
             .and_then(Value::as_str)
@@ -1315,16 +1474,22 @@ fn validated_restore_game_root(
         if !backup.is_file()
             || !backup.starts_with(&game_root)
             || backup != expected_backup
-            || entry
-                .get("sha256_before")
-                .and_then(Value::as_str)
-                .is_none_or(str::is_empty)
+            || file_sha256(&backup)? != expected_hash
+            || backups
+                .insert(
+                    relative.to_owned(),
+                    ValidatedRestoreBackup {
+                        path: backup,
+                        sha256: expected_hash.to_owned(),
+                    },
+                )
+                .is_some()
         {
             return Err(ReportError::InvalidManifest);
         }
     }
 
-    Ok(game_root)
+    Ok(ValidatedRestoreInputs { game_root, backups })
 }
 
 fn restore_binding_hash(summary: &RestoreSummary) -> String {
@@ -1338,9 +1503,40 @@ fn digest_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+fn safe_validation_issue(
+    file_identifier: Option<String>,
+    rule: impl Into<String>,
+    next_action: impl Into<String>,
+) -> SafeValidationIssue {
+    SafeValidationIssue {
+        file_identifier,
+        rule: rule.into(),
+        next_action: next_action.into(),
+    }
+}
+
+fn safe_path_identifier(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+fn safe_manifest_identifier(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|| "applied_manifest.json".into())
+}
+
+fn safe_snapshot_file_identifier(path: &Path, backup_relative: bool) -> String {
+    let relative = if backup_relative {
+        path.strip_prefix("backups").unwrap_or(path)
+    } else {
+        path
+    };
+    safe_path_identifier(relative)
+}
+
 fn freeze_apply_snapshot(
     projects_dir: &Path,
-    authorization_token: &str,
+    snapshot_id: &str,
     summary: &ApplySummary,
     registry: &ArtifactRegistry,
 ) -> Result<FrozenApplySnapshot, ConfirmationError> {
@@ -1348,7 +1544,7 @@ fn freeze_apply_snapshot(
     if fs::create_dir_all(&snapshots_dir).is_err() {
         return Err(ConfirmationError::SnapshotFailed);
     }
-    let snapshot_dir = snapshots_dir.join(authorization_token);
+    let snapshot_dir = snapshots_dir.join(snapshot_id);
     if fs::create_dir(&snapshot_dir).is_err() {
         return Err(ConfirmationError::SnapshotFailed);
     }
@@ -1393,11 +1589,14 @@ fn freeze_apply_snapshot(
     };
     let manifest_bytes =
         serde_json::to_vec(&manifest).map_err(|_| ConfirmationError::SnapshotFailed)?;
-    let manifest_path = snapshots_dir.join(format!("{authorization_token}.manifest.json"));
+    let manifest_path = snapshot_dir.join("applied_manifest.json");
     if fs::write(&manifest_path, &manifest_bytes).is_err() {
         return Err(ConfirmationError::SnapshotFailed);
     }
     let snapshot_dir = snapshot_dir
+        .canonicalize()
+        .map_err(|_| ConfirmationError::SnapshotFailed)?;
+    let manifest_path = manifest_path
         .canonicalize()
         .map_err(|_| ConfirmationError::SnapshotFailed)?;
     Ok(FrozenApplySnapshot {
@@ -1408,73 +1607,400 @@ fn freeze_apply_snapshot(
     })
 }
 
-fn validate_frozen_snapshot(approved: &ApprovedApply) -> Result<(), ConfirmationError> {
-    let manifest_path = approved
-        .manifest_path
-        .canonicalize()
-        .map_err(|_| ConfirmationError::Expired)?;
+fn validate_frozen_snapshot_detailed(approved: &ApprovedApply) -> Result<(), SafeValidationIssue> {
+    let manifest_path = approved.manifest_path.canonicalize().map_err(|_| {
+        safe_validation_issue(
+            Some(safe_manifest_identifier(&approved.manifest_path)),
+            "o manifesto aprovado não está mais disponível",
+            APPLY_REAUTHORIZE_ACTION,
+        )
+    })?;
     if manifest_path != approved.manifest_path || !manifest_path.is_file() {
-        return Err(ConfirmationError::Expired);
+        return Err(safe_validation_issue(
+            Some(safe_manifest_identifier(&approved.manifest_path)),
+            "o manifesto aprovado saiu do snapshot selado",
+            APPLY_REAUTHORIZE_ACTION,
+        ));
     }
-    let manifest_bytes = fs::read(&manifest_path).map_err(|_| ConfirmationError::Expired)?;
+    let manifest_bytes = fs::read(&manifest_path).map_err(|_| {
+        safe_validation_issue(
+            Some(safe_manifest_identifier(&manifest_path)),
+            "o manifesto aprovado não pôde ser lido novamente",
+            APPLY_REAUTHORIZE_ACTION,
+        )
+    })?;
     if digest_hex(&manifest_bytes) != approved.manifest_sha256 {
-        return Err(ConfirmationError::Expired);
+        return Err(safe_validation_issue(
+            Some(safe_manifest_identifier(&manifest_path)),
+            "o manifesto aprovado não corresponde mais ao hash selado",
+            APPLY_REAUTHORIZE_ACTION,
+        ));
     }
-    let snapshot_dir = approved
-        .snapshot_dir
-        .canonicalize()
-        .map_err(|_| ConfirmationError::Expired)?;
+    let snapshot_dir = approved.snapshot_dir.canonicalize().map_err(|_| {
+        safe_validation_issue(
+            None,
+            "a pasta do snapshot aprovado não está mais disponível",
+            APPLY_REAUTHORIZE_ACTION,
+        )
+    })?;
     if snapshot_dir != approved.snapshot_dir || !snapshot_dir.is_dir() {
-        return Err(ConfirmationError::Expired);
+        return Err(safe_validation_issue(
+            None,
+            "a pasta do snapshot aprovado saiu do destino selado",
+            APPLY_REAUTHORIZE_ACTION,
+        ));
     }
     let mut actual_files = BTreeMap::new();
-    collect_snapshot_files(&snapshot_dir, &snapshot_dir, &mut actual_files)?;
-    if actual_files != approved.expected_files {
-        return Err(ConfirmationError::Expired);
+    collect_snapshot_files_detailed(
+        &snapshot_dir,
+        &snapshot_dir,
+        &mut actual_files,
+        safe_validation_issue(
+            None,
+            "o snapshot aprovado não pôde ser enumerado com segurança",
+            APPLY_REAUTHORIZE_ACTION,
+        ),
+    )?;
+    actual_files.remove(Path::new("applied_manifest.json"));
+    compare_snapshot_files(
+        &approved.expected_files,
+        &actual_files,
+        APPLY_REAUTHORIZE_ACTION,
+        "o arquivo aprovado",
+        false,
+    )?;
+    Ok(())
+}
+
+fn freeze_restore_snapshot(
+    projects_dir: &Path,
+    authorization_token: &str,
+    summary: &RestoreSummary,
+    source_manifest_bytes: &[u8],
+    inputs: &ValidatedRestoreInputs,
+) -> Result<ApprovedRestore, ConfirmationError> {
+    let snapshots_dir = projects_dir.join(".restore-snapshots");
+    fs::create_dir_all(&snapshots_dir).map_err(|_| ConfirmationError::SnapshotFailed)?;
+    let snapshot_dir = snapshots_dir.join(authorization_token);
+    fs::create_dir(&snapshot_dir).map_err(|_| ConfirmationError::SnapshotFailed)?;
+
+    let mut expected_files = BTreeMap::new();
+    let mut files = Vec::new();
+    for (relative_path, backup) in &inputs.backups {
+        validate_snapshot_relative_path(relative_path)?;
+        let snapshot_relative = PathBuf::from("backups").join(relative_path);
+        let destination = snapshot_dir.join(&snapshot_relative);
+        let parent = destination
+            .parent()
+            .ok_or(ConfirmationError::SnapshotFailed)?;
+        fs::create_dir_all(parent).map_err(|_| ConfirmationError::SnapshotFailed)?;
+        fs::copy(&backup.path, &destination).map_err(|_| ConfirmationError::SnapshotFailed)?;
+        if file_sha256(&destination).ok().as_deref() != Some(&backup.sha256) {
+            return Err(ConfirmationError::Expired);
+        }
+        let mut permissions = fs::metadata(&destination)
+            .map_err(|_| ConfirmationError::SnapshotFailed)?
+            .permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&destination, permissions)
+            .map_err(|_| ConfirmationError::SnapshotFailed)?;
+        expected_files.insert(snapshot_relative.clone(), backup.sha256.clone());
+        files.push(RestoreSnapshotManifestFile {
+            relative_path: relative_path.to_string_lossy().replace('\\', "/"),
+            backup_relative_path: snapshot_relative.to_string_lossy().replace('\\', "/"),
+            sha256: backup.sha256.clone(),
+        });
+    }
+    let source_manifest_sha256 = digest_hex(source_manifest_bytes);
+    let manifest = RestoreSnapshotManifest {
+        schema_version: 1,
+        source_manifest_sha256: source_manifest_sha256.clone(),
+        game_root: inputs.game_root.clone(),
+        files,
+    };
+    let manifest_bytes =
+        serde_json::to_vec(&manifest).map_err(|_| ConfirmationError::SnapshotFailed)?;
+    let manifest_path = snapshots_dir.join(format!("{authorization_token}.manifest.json"));
+    fs::write(&manifest_path, &manifest_bytes).map_err(|_| ConfirmationError::SnapshotFailed)?;
+    let snapshot_dir = snapshot_dir
+        .canonicalize()
+        .map_err(|_| ConfirmationError::SnapshotFailed)?;
+    let manifest_path = manifest_path
+        .canonicalize()
+        .map_err(|_| ConfirmationError::SnapshotFailed)?;
+    Ok(ApprovedRestore {
+        request: RestoreRequest {
+            manifest: manifest_path.clone(),
+            manifest_sha256: digest_hex(&manifest_bytes),
+            audit_manifest: summary.manifest_path.clone(),
+        },
+        snapshot_dir,
+        manifest_path,
+        manifest_sha256: digest_hex(&manifest_bytes),
+        expected_files,
+        source_manifest_path: summary.manifest_path.clone(),
+        source_manifest_sha256,
+    })
+}
+
+fn validate_frozen_restore_snapshot_detailed(
+    approved: &ApprovedRestore,
+) -> Result<(), SafeValidationIssue> {
+    let manifest_path = approved.manifest_path.canonicalize().map_err(|_| {
+        safe_validation_issue(
+            Some(safe_manifest_identifier(&approved.manifest_path)),
+            "o snapshot de restauração não está mais disponível",
+            RESTORE_REAUTHORIZE_ACTION,
+        )
+    })?;
+    if manifest_path != approved.manifest_path || !manifest_path.is_file() {
+        return Err(safe_validation_issue(
+            Some(safe_manifest_identifier(&approved.manifest_path)),
+            "o snapshot de restauração saiu do destino selado",
+            RESTORE_REAUTHORIZE_ACTION,
+        ));
+    }
+    let manifest_bytes = fs::read(&manifest_path).map_err(|_| {
+        safe_validation_issue(
+            Some(safe_manifest_identifier(&manifest_path)),
+            "o snapshot de restauração não pôde ser lido novamente",
+            RESTORE_REAUTHORIZE_ACTION,
+        )
+    })?;
+    if digest_hex(&manifest_bytes) != approved.manifest_sha256 {
+        return Err(safe_validation_issue(
+            Some(safe_manifest_identifier(&manifest_path)),
+            "o snapshot de restauração não corresponde mais ao hash selado",
+            RESTORE_REAUTHORIZE_ACTION,
+        ));
+    }
+    let source_manifest_path = approved.source_manifest_path.canonicalize().map_err(|_| {
+        safe_validation_issue(
+            Some(safe_manifest_identifier(&approved.source_manifest_path)),
+            "o manifesto de auditoria não está mais disponível",
+            RESTORE_REAUTHORIZE_ACTION,
+        )
+    })?;
+    if source_manifest_path != approved.source_manifest_path
+        || digest_hex(&fs::read(&source_manifest_path).map_err(|_| {
+            safe_validation_issue(
+                Some(safe_manifest_identifier(&source_manifest_path)),
+                "o manifesto de auditoria não pôde ser lido novamente",
+                RESTORE_REAUTHORIZE_ACTION,
+            )
+        })?) != approved.source_manifest_sha256
+    {
+        return Err(safe_validation_issue(
+            Some(safe_manifest_identifier(&source_manifest_path)),
+            "o manifesto de auditoria foi alterado depois da confirmação",
+            RESTORE_REAUTHORIZE_ACTION,
+        ));
+    }
+    let snapshot_dir = approved.snapshot_dir.canonicalize().map_err(|_| {
+        safe_validation_issue(
+            None,
+            "a pasta do snapshot de restauração não está mais disponível",
+            RESTORE_REAUTHORIZE_ACTION,
+        )
+    })?;
+    if snapshot_dir != approved.snapshot_dir || !snapshot_dir.is_dir() {
+        return Err(safe_validation_issue(
+            None,
+            "a pasta do snapshot de restauração saiu do destino selado",
+            RESTORE_REAUTHORIZE_ACTION,
+        ));
+    }
+    let mut actual_files = BTreeMap::new();
+    collect_snapshot_files_detailed(
+        &snapshot_dir,
+        &snapshot_dir,
+        &mut actual_files,
+        safe_validation_issue(
+            None,
+            "o snapshot de restauração não pôde ser enumerado com segurança",
+            RESTORE_REAUTHORIZE_ACTION,
+        ),
+    )?;
+    compare_snapshot_files(
+        &approved.expected_files,
+        &actual_files,
+        RESTORE_REAUTHORIZE_ACTION,
+        "o backup congelado",
+        true,
+    )?;
+    Ok(())
+}
+
+fn collect_snapshot_files_detailed(
+    snapshot_root: &Path,
+    directory: &Path,
+    files: &mut BTreeMap<PathBuf, String>,
+    fallback_issue: SafeValidationIssue,
+) -> Result<(), SafeValidationIssue> {
+    let fallback_identifier = files
+        .keys()
+        .next()
+        .map(|path| safe_snapshot_file_identifier(path, false));
+    let next_action = fallback_issue.next_action.clone();
+    for entry in fs::read_dir(directory).map_err(|_| {
+        safe_validation_issue(
+            fallback_identifier
+                .clone()
+                .or_else(|| fallback_issue.file_identifier.clone()),
+            "o snapshot selado não pôde ser enumerado novamente",
+            next_action.as_str(),
+        )
+    })? {
+        let entry = entry.map_err(|_| {
+            safe_validation_issue(
+                fallback_identifier
+                    .clone()
+                    .or_else(|| fallback_issue.file_identifier.clone()),
+                "o snapshot selado contém uma entrada que não pôde ser lida",
+                next_action.as_str(),
+            )
+        })?;
+        let file_type = entry.file_type().map_err(|_| {
+            safe_validation_issue(
+                fallback_identifier
+                    .clone()
+                    .or_else(|| fallback_issue.file_identifier.clone()),
+                "o snapshot selado contém uma entrada com tipo inválido",
+                next_action.as_str(),
+            )
+        })?;
+        let path = entry.path();
+        if file_type.is_symlink() {
+            return Err(safe_validation_issue(
+                path.strip_prefix(snapshot_root)
+                    .ok()
+                    .map(|relative| safe_snapshot_file_identifier(relative, false)),
+                "o snapshot selado contém link ou junction não autorizado",
+                next_action.as_str(),
+            ));
+        }
+        if file_type.is_dir() {
+            let canonical = path.canonicalize().map_err(|_| {
+                safe_validation_issue(
+                    path.strip_prefix(snapshot_root)
+                        .ok()
+                        .map(|relative| safe_snapshot_file_identifier(relative, false)),
+                    "o diretório do snapshot selado não pôde ser validado",
+                    next_action.as_str(),
+                )
+            })?;
+            if !canonical.starts_with(snapshot_root) {
+                return Err(safe_validation_issue(
+                    path.strip_prefix(snapshot_root)
+                        .ok()
+                        .map(|relative| safe_snapshot_file_identifier(relative, false)),
+                    "um diretório do snapshot selado saiu da raiz autorizada",
+                    next_action.as_str(),
+                ));
+            }
+            collect_snapshot_files_detailed(snapshot_root, &path, files, fallback_issue.clone())?;
+            continue;
+        }
+        if !file_type.is_file() {
+            return Err(safe_validation_issue(
+                path.strip_prefix(snapshot_root)
+                    .ok()
+                    .map(|relative| safe_snapshot_file_identifier(relative, false)),
+                "o snapshot selado contém uma entrada que não é arquivo",
+                next_action.as_str(),
+            ));
+        }
+        let canonical = path.canonicalize().map_err(|_| {
+            safe_validation_issue(
+                path.strip_prefix(snapshot_root)
+                    .ok()
+                    .map(|relative| safe_snapshot_file_identifier(relative, false)),
+                "um arquivo do snapshot selado não pôde ser validado",
+                next_action.as_str(),
+            )
+        })?;
+        if !canonical.starts_with(snapshot_root) {
+            return Err(safe_validation_issue(
+                path.strip_prefix(snapshot_root)
+                    .ok()
+                    .map(|relative| safe_snapshot_file_identifier(relative, false)),
+                "um arquivo do snapshot selado saiu da raiz autorizada",
+                next_action.as_str(),
+            ));
+        }
+        let relative_path = path
+            .strip_prefix(snapshot_root)
+            .map_err(|_| {
+                safe_validation_issue(
+                    None,
+                    "o snapshot selado contém um caminho fora da raiz autorizada",
+                    next_action.as_str(),
+                )
+            })?
+            .to_owned();
+        validate_snapshot_relative_path(&relative_path).map_err(|_| {
+            safe_validation_issue(
+                Some(safe_snapshot_file_identifier(&relative_path, false)),
+                "o snapshot selado contém um caminho relativo inválido",
+                next_action.as_str(),
+            )
+        })?;
+        let sha256 = file_sha256(&path).map_err(|_| {
+            safe_validation_issue(
+                Some(safe_snapshot_file_identifier(&relative_path, false)),
+                "um arquivo do snapshot selado não pôde ser lido novamente",
+                next_action.as_str(),
+            )
+        })?;
+        if files.insert(relative_path, sha256).is_some() {
+            return Err(safe_validation_issue(
+                None,
+                "o snapshot selado contém caminhos duplicados",
+                next_action.as_str(),
+            ));
+        }
     }
     Ok(())
 }
 
-fn collect_snapshot_files(
-    snapshot_root: &Path,
-    directory: &Path,
-    files: &mut BTreeMap<PathBuf, String>,
-) -> Result<(), ConfirmationError> {
-    for entry in fs::read_dir(directory).map_err(|_| ConfirmationError::Expired)? {
-        let entry = entry.map_err(|_| ConfirmationError::Expired)?;
-        let file_type = entry.file_type().map_err(|_| ConfirmationError::Expired)?;
-        let path = entry.path();
-        if file_type.is_symlink() {
-            return Err(ConfirmationError::Expired);
+fn compare_snapshot_files(
+    expected_files: &BTreeMap<PathBuf, String>,
+    actual_files: &BTreeMap<PathBuf, String>,
+    next_action: &'static str,
+    subject: &str,
+    backup_relative: bool,
+) -> Result<(), SafeValidationIssue> {
+    for (relative_path, expected_sha256) in expected_files {
+        let Some(actual_sha256) = actual_files.get(relative_path) else {
+            return Err(safe_validation_issue(
+                Some(safe_snapshot_file_identifier(
+                    relative_path,
+                    backup_relative,
+                )),
+                format!("{subject} não está mais disponível no snapshot selado"),
+                next_action,
+            ));
+        };
+        if actual_sha256 != expected_sha256 {
+            return Err(safe_validation_issue(
+                Some(safe_snapshot_file_identifier(
+                    relative_path,
+                    backup_relative,
+                )),
+                format!("{subject} não corresponde mais ao hash selado"),
+                next_action,
+            ));
         }
-        if file_type.is_dir() {
-            let canonical = path
-                .canonicalize()
-                .map_err(|_| ConfirmationError::Expired)?;
-            if !canonical.starts_with(snapshot_root) {
-                return Err(ConfirmationError::Expired);
-            }
-            collect_snapshot_files(snapshot_root, &path, files)?;
-            continue;
-        }
-        if !file_type.is_file() {
-            return Err(ConfirmationError::Expired);
-        }
-        let canonical = path
-            .canonicalize()
-            .map_err(|_| ConfirmationError::Expired)?;
-        if !canonical.starts_with(snapshot_root) {
-            return Err(ConfirmationError::Expired);
-        }
-        let relative_path = path
-            .strip_prefix(snapshot_root)
-            .map_err(|_| ConfirmationError::Expired)?
-            .to_owned();
-        validate_snapshot_relative_path(&relative_path)?;
-        let sha256 = file_sha256(&path).map_err(|_| ConfirmationError::Expired)?;
-        if files.insert(relative_path, sha256).is_some() {
-            return Err(ConfirmationError::Expired);
-        }
+    }
+    if let Some(extra) = actual_files
+        .keys()
+        .find(|path| !expected_files.contains_key(*path))
+    {
+        return Err(safe_validation_issue(
+            Some(safe_snapshot_file_identifier(extra, backup_relative)),
+            format!("{subject} extra apareceu no snapshot selado"),
+            next_action,
+        ));
     }
     Ok(())
 }
@@ -1999,12 +2525,7 @@ mod tests {
             .register_retry_association(&projects, &scan, &translated, &report)
             .expect("register association");
         let summary = state
-            .prepare_apply(
-                &projects,
-                PrepareApplyRequest {
-                    report_artifact_id,
-                },
-            )
+            .prepare_apply(&projects, PrepareApplyRequest { report_artifact_id })
             .expect("prepare apply");
         fs::write(translated_file, "changed after review").expect("change translated file");
 
@@ -2034,7 +2555,10 @@ mod tests {
         fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
         fs::write(
             &scan,
-            format!("{{\"root\":{}}}\n", serde_json::to_string(&game).expect("serialize root")),
+            format!(
+                "{{\"root\":{}}}\n",
+                serde_json::to_string(&game).expect("serialize root")
+            ),
         )
         .expect("write scan");
         let mut state = ReportState::default();
@@ -2049,8 +2573,14 @@ mod tests {
             )
             .expect("prepare from registered association");
 
-        assert_eq!(summary.translated_dir, translated.canonicalize().expect("canonical output"));
-        assert_eq!(summary.game_root, game.canonicalize().expect("canonical game"));
+        assert_eq!(
+            summary.translated_dir,
+            translated.canonicalize().expect("canonical output")
+        );
+        assert_eq!(
+            summary.game_root,
+            game.canonicalize().expect("canonical game")
+        );
         assert!(matches!(
             state.prepare_apply(
                 &projects,
@@ -2084,8 +2614,16 @@ mod tests {
             "item_id,status,file,line,source,translated,notes\n1,failed,data.txt,1,ola,,\n",
         )
         .expect("write original report");
-        fs::write(&scan_one, serde_json::json!({ "root": game_one }).to_string()).expect("write first scan");
-        fs::write(&scan_two, serde_json::json!({ "root": game_two }).to_string()).expect("write second scan");
+        fs::write(
+            &scan_one,
+            serde_json::json!({ "root": game_one }).to_string(),
+        )
+        .expect("write first scan");
+        fs::write(
+            &scan_two,
+            serde_json::json!({ "root": game_two }).to_string(),
+        )
+        .expect("write second scan");
         let mut state = ReportState::default();
         let originating_report_id = state
             .register_retry_association(&projects, &scan_one, &output, &report)
@@ -2131,7 +2669,10 @@ mod tests {
 
         assert_ne!(refreshed_report_id, originating_report_id);
         assert_ne!(refreshed_report_id, other_report_id);
-        assert_eq!(reloaded.report_artifact_id, Some(refreshed_report_id.clone()));
+        assert_eq!(
+            reloaded.report_artifact_id,
+            Some(refreshed_report_id.clone())
+        );
         let summary = state
             .prepare_apply(
                 &projects,
@@ -2140,7 +2681,10 @@ mod tests {
                 },
             )
             .expect("prepare apply from originating retry output");
-        assert_eq!(summary.game_root, game_one.canonicalize().expect("canonical first game"));
+        assert_eq!(
+            summary.game_root,
+            game_one.canonicalize().expect("canonical first game")
+        );
         let unchanged_competing_summary = state
             .prepare_apply(
                 &projects,
@@ -2188,7 +2732,10 @@ mod tests {
                 },
             )
             .expect("prepare apply from original report");
-        assert_eq!(original_summary.game_root, game.canonicalize().expect("canonical game"));
+        assert_eq!(
+            original_summary.game_root,
+            game.canonicalize().expect("canonical game")
+        );
 
         fs::write(
             &report,
@@ -2208,7 +2755,9 @@ mod tests {
                 },
             )
             .expect("load unmanaged rewrite");
-        let changed_report_id = changed_page.report_artifact_id.expect("changed report artifact id");
+        let changed_report_id = changed_page
+            .report_artifact_id
+            .expect("changed report artifact id");
         assert_ne!(changed_report_id, original_report_id);
         assert!(matches!(
             state.prepare_apply(
@@ -2270,10 +2819,7 @@ mod tests {
             .expect("register report only");
 
         assert!(matches!(
-            state.prepare_apply(
-                &projects,
-                PrepareApplyRequest { report_artifact_id },
-            ),
+            state.prepare_apply(&projects, PrepareApplyRequest { report_artifact_id },),
             Err(ReportError::MissingApplyAssociation)
         ));
     }
@@ -2338,12 +2884,7 @@ mod tests {
             .register_retry_association(&projects, &scan, &translated, &report)
             .expect("register association");
         let summary = state
-            .prepare_apply(
-                &projects,
-                PrepareApplyRequest {
-                    report_artifact_id,
-                },
-            )
+            .prepare_apply(&projects, PrepareApplyRequest { report_artifact_id })
             .expect("prepare");
         let authorization = state
             .confirm_apply(
@@ -2375,6 +2916,57 @@ mod tests {
     }
 
     #[test]
+    fn apply_summary_names_the_manifest_created_by_the_authorized_snapshot() {
+        use crate::commands::args::build_apply_args;
+
+        let root = workspace("apply-authoritative-manifest");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let translated = projects.join("game-1").join("translated");
+        let scan = projects.join("game-1").join("scans").join("run-1.jsonl");
+        let game = root.join("game");
+        fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan parent");
+        fs::create_dir_all(&game).expect("create game directory");
+        fs::write(translated.join("data.txt"), "approved bytes").expect("write translation");
+        let report = translated.join(REVIEW_REPORT_NAME);
+        fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
+        let mut state = ReportState::default();
+        let report_artifact_id = state
+            .register_retry_association(&projects, &scan, &translated, &report)
+            .expect("register association");
+        let summary = state
+            .prepare_apply(&projects, PrepareApplyRequest { report_artifact_id })
+            .expect("prepare apply");
+        let authorization = state
+            .confirm_apply(
+                summary.confirmation_token.as_deref().expect("token"),
+                &summary.summary_hash,
+            )
+            .expect("confirm apply");
+        let command = build_apply_args(
+            &state
+                .consume_approved_apply(&authorization.authorization_token)
+                .expect("consume apply"),
+        );
+        let snapshot_dir = PathBuf::from(&command.args[2]);
+        let approved_manifest = PathBuf::from(&command.args[6]);
+
+        assert_eq!(
+            summary.manifest_path,
+            snapshot_dir.join("applied_manifest.json")
+        );
+        assert_eq!(summary.manifest_path, approved_manifest);
+        assert!(summary.manifest_path.starts_with(
+            projects
+                .canonicalize()
+                .expect("canonical projects")
+                .join(".apply-snapshots")
+        ));
+    }
+
+    #[test]
     fn registered_manifest_can_be_confirmed_once_and_consumed_for_restore() {
         let root = workspace("restore");
         let _cleanup = Cleanup(root.clone());
@@ -2398,7 +2990,7 @@ mod tests {
                 "entries": [{
                     "file": "data.txt",
                     "bak": backup,
-                    "sha256_before": "original-hash"
+                    "sha256_before": digest_hex(b"original")
                 }]
             }))
             .expect("serialize manifest"),
@@ -2426,13 +3018,173 @@ mod tests {
             .consume_approved_restore(&authorization.authorization_token)
             .expect("consume restore authorization");
         assert_eq!(
-            request.manifest,
+            request.audit_manifest,
             manifest.canonicalize().expect("canonical manifest")
         );
+        assert_ne!(request.manifest, request.audit_manifest);
+        assert!(request.manifest.is_file());
         assert!(matches!(
             state.consume_approved_restore(&authorization.authorization_token),
             Err(ConfirmationError::UnknownToken)
         ));
+    }
+
+    #[test]
+    fn prepare_restore_rejects_a_backup_that_does_not_match_its_expected_hash() {
+        let root = workspace("restore-backup-hash-before-confirmation");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let game_root = root.join("game");
+        let original = game_root.join("data.txt");
+        let backup = game_root.join("data.txt.bak");
+        fs::create_dir_all(&game_root).expect("create game root");
+        fs::write(&original, "translated").expect("write current game file");
+        fs::write(&backup, "tampered backup").expect("write tampered backup");
+        let manifest = projects
+            .join("game-1")
+            .join("translated")
+            .join("applied_manifest.json");
+        fs::create_dir_all(manifest.parent().expect("manifest parent"))
+            .expect("create manifest parent");
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&serde_json::json!({
+                "game_root": game_root,
+                "entries": [{
+                    "file": "data.txt",
+                    "bak": backup,
+                    "sha256_before": digest_hex(b"original")
+                }]
+            }))
+            .expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let mut state = ReportState::default();
+        let manifest_artifact_id = state
+            .register_applied_manifest(&projects, &manifest)
+            .expect("register manifest");
+
+        assert_eq!(
+            state.prepare_restore(PrepareRestoreRequest {
+                manifest_artifact_id,
+            }),
+            Err(ReportError::InvalidManifest)
+        );
+        assert_eq!(
+            fs::read_to_string(original).expect("read game file"),
+            "translated"
+        );
+    }
+
+    #[test]
+    fn confirm_restore_rejects_a_backup_mutated_after_the_review() {
+        let root = workspace("restore-backup-hash-after-confirmation");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let game_root = root.join("game");
+        let original = game_root.join("data.txt");
+        let backup = game_root.join("data.txt.bak");
+        fs::create_dir_all(&game_root).expect("create game root");
+        fs::write(&original, "translated").expect("write current game file");
+        fs::write(&backup, "original").expect("write backup");
+        let manifest = projects
+            .join("game-1")
+            .join("translated")
+            .join("applied_manifest.json");
+        fs::create_dir_all(manifest.parent().expect("manifest parent"))
+            .expect("create manifest parent");
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&serde_json::json!({
+                "game_root": game_root,
+                "entries": [{
+                    "file": "data.txt",
+                    "bak": backup,
+                    "sha256_before": digest_hex(b"original")
+                }]
+            }))
+            .expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let mut state = ReportState::default();
+        let manifest_artifact_id = state
+            .register_applied_manifest(&projects, &manifest)
+            .expect("register manifest");
+        let summary = state
+            .prepare_restore(PrepareRestoreRequest {
+                manifest_artifact_id,
+            })
+            .expect("prepare restore");
+        fs::write(&backup, "changed after review").expect("mutate backup");
+
+        assert_eq!(
+            state.confirm_restore(
+                summary.confirmation_token.as_deref().expect("token"),
+                &summary.summary_hash,
+            ),
+            Err(ConfirmationError::Expired)
+        );
+        assert_eq!(
+            fs::read_to_string(original).expect("read game file"),
+            "translated"
+        );
+    }
+
+    #[test]
+    fn confirmed_restore_uses_a_frozen_manifest_after_confirmation() {
+        let root = workspace("restore-frozen-authority");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let game_root = root.join("game");
+        let original = game_root.join("data.txt");
+        let backup = game_root.join("data.txt.bak");
+        fs::create_dir_all(&game_root).expect("create game root");
+        fs::write(&original, "translated").expect("write current game file");
+        fs::write(&backup, "original").expect("write backup");
+        let manifest = projects
+            .join("game-1")
+            .join("translated")
+            .join("applied_manifest.json");
+        fs::create_dir_all(manifest.parent().expect("manifest parent"))
+            .expect("create manifest parent");
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&serde_json::json!({
+                "game_root": game_root,
+                "entries": [{
+                    "file": "data.txt",
+                    "bak": backup,
+                    "sha256_before": digest_hex(b"original")
+                }]
+            }))
+            .expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let mut state = ReportState::default();
+        let manifest_artifact_id = state
+            .register_applied_manifest(&projects, &manifest)
+            .expect("register manifest");
+        let summary = state
+            .prepare_restore(PrepareRestoreRequest {
+                manifest_artifact_id,
+            })
+            .expect("prepare restore");
+        let authorization = state
+            .confirm_restore(
+                summary.confirmation_token.as_deref().expect("token"),
+                &summary.summary_hash,
+            )
+            .expect("confirm restore");
+        fs::write(&backup, "changed after confirmation").expect("mutate source backup");
+
+        let request = state
+            .consume_approved_restore(&authorization.authorization_token)
+            .expect("consume sealed restore");
+        assert_ne!(
+            request.manifest,
+            manifest.canonicalize().expect("canonical source manifest")
+        );
+        assert!(request.manifest.is_file());
     }
 
     #[test]
@@ -2460,7 +3212,7 @@ mod tests {
                 "entries": [{
                     "file": "data/items.json",
                     "bak": backup,
-                    "sha256_before": "original-hash"
+                    "sha256_before": digest_hex(b"original")
                 }]
             }))
             .expect("serialize manifest"),
@@ -2507,7 +3259,7 @@ mod tests {
                 "entries": [{
                     "file": "data.txt",
                     "bak": outside_backup,
-                    "sha256_before": "original-hash"
+                    "sha256_before": digest_hex(b"original")
                 }]
             }))
             .expect("serialize manifest"),

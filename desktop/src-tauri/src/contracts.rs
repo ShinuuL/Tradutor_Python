@@ -289,6 +289,25 @@ pub struct PrepareRestoreRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
+pub struct SafeValidationIssue {
+    pub file_identifier: Option<String>,
+    pub rule: String,
+    pub next_action: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Error)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+#[error("{message}")]
+pub struct SafeCommandError {
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub validation_issue: Option<SafeValidationIssue>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct ImportTranslationMemoryRequest {
     pub source: PathBuf,
 }
@@ -669,13 +688,15 @@ mod tests {
 
     #[test]
     fn prepare_apply_accepts_only_a_registered_report_identifier() {
-        let request: PrepareApplyRequest = serde_json::from_str(
-            r#"{"reportArtifactId":"artifact-7"}"#,
-        )
-        .expect("deserialize registered report request");
+        let request: PrepareApplyRequest =
+            serde_json::from_str(r#"{"reportArtifactId":"artifact-7"}"#)
+                .expect("deserialize registered report request");
         let value = serde_json::to_value(&request).expect("serialize request");
 
-        assert_eq!(value, serde_json::json!({ "reportArtifactId": "artifact-7" }));
+        assert_eq!(
+            value,
+            serde_json::json!({ "reportArtifactId": "artifact-7" })
+        );
         assert!(serde_json::from_str::<PrepareApplyRequest>(
             r#"{"reportArtifactId":"artifact-7","gameRoot":"C:/Games/game"}"#,
         )

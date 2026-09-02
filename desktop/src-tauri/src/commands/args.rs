@@ -152,7 +152,11 @@ impl ConfirmedApply {
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
 pub struct RestoreRequest {
+    /// Sealed restore authority created by Rust after confirmation.
     pub manifest: PathBuf,
+    pub manifest_sha256: String,
+    /// Registered audit manifest updated by the sidecar after restore.
+    pub audit_manifest: PathBuf,
 }
 
 pub fn build_scan_args(request: &ScanRequest, options: &ScanBuildOptions) -> SidecarCommand {
@@ -307,7 +311,13 @@ pub fn build_apply_args(confirmed: &ConfirmedApply) -> SidecarCommand {
 
 pub fn build_restore_args(request: &RestoreRequest) -> SidecarCommand {
     let mut args = os_args(&["restore"]);
-    push_path(&mut args, "--manifest", &request.manifest);
+    push_path(&mut args, "--manifest", &request.audit_manifest);
+    push_path(&mut args, "--approved-snapshot-manifest", &request.manifest);
+    push_value(
+        &mut args,
+        "--approved-snapshot-hash",
+        OsString::from(&request.manifest_sha256),
+    );
     events_jsonl(&mut args);
     command(SidecarProgram::Translator, args, &["restoreManifest"])
 }
@@ -708,7 +718,10 @@ mod tests {
     #[test]
     fn builds_restore_without_frontend_arguments() {
         let command = build_restore_args(&RestoreRequest {
-            manifest: PathBuf::from("C:/Projetos/translated/applied_manifest.json"),
+            manifest: PathBuf::from("C:/Projetos/restore-snapshot.json"),
+            manifest_sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                .into(),
+            audit_manifest: PathBuf::from("C:/Projetos/translated/applied_manifest.json"),
         });
         assert_eq!(
             command.args,
@@ -716,6 +729,10 @@ mod tests {
                 "restore",
                 "--manifest",
                 "C:/Projetos/translated/applied_manifest.json",
+                "--approved-snapshot-manifest",
+                "C:/Projetos/restore-snapshot.json",
+                "--approved-snapshot-hash",
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "--events-jsonl"
             ])
         );

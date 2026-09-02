@@ -9,9 +9,9 @@ use crate::commands::args::{
 use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
     validate_adapter_root, AdapterDetection, ApplyConfirmationRequest, ContractError,
-    ImportTranslationMemoryRequest, JobEvent, Operation, PrepareRestoreRequest,
-    PrepareApplyRequest, RestoreConfirmationRequest, RetrySelectionRequest, ScanRequest,
-    TranslationRequest,
+    ImportTranslationMemoryRequest, JobEvent, Operation, PrepareApplyRequest,
+    PrepareRestoreRequest, RestoreConfirmationRequest, RetrySelectionRequest, SafeCommandError,
+    ScanRequest, TranslationRequest,
 };
 use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
@@ -19,8 +19,8 @@ use crate::jobs::supervisor::{
 use crate::paths::AppPaths;
 use crate::persistence::{PersistenceStore, PersistingJobEventSink};
 use crate::reports::{
-    import_translation_memory, resolve_project, ApplyAuthorization, ArtifactPreview, ReportError,
-    ReportState, RestoreSummary, ReviewPage, ReviewRequest,
+    import_translation_memory, resolve_project, ApplyAuthorization, ApprovedActionError,
+    ArtifactPreview, ReportError, ReportState, RestoreSummary, ReviewPage, ReviewRequest,
 };
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -29,6 +29,32 @@ use tauri_plugin_shell::ShellExt;
 use thiserror::Error;
 
 const DEFAULT_RETRY_CHUNK_SIZE: u8 = 10;
+
+fn safe_command_error(message: &str) -> SafeCommandError {
+    SafeCommandError {
+        message: message.into(),
+        validation_issue: None,
+    }
+}
+
+fn apply_restore_start_error(error: CommandError, fallback: &str) -> SafeCommandError {
+    match error {
+        CommandError::Job(SupervisorError::SafePreflight(error)) => error,
+        _ => safe_command_error(fallback),
+    }
+}
+
+fn apply_restore_preflight_error(error: ApprovedActionError) -> SupervisorError {
+    match error {
+        ApprovedActionError::Confirmation(error) => SupervisorError::Preflight(error.to_string()),
+        ApprovedActionError::Validation(issue) => {
+            SupervisorError::SafePreflight(SafeCommandError {
+                message: "A autorização não foi concluída.".into(),
+                validation_issue: Some(issue),
+            })
+        }
+    }
+}
 
 fn persisted_sink<S: JobEventSink>(
     app_handle: &tauri::AppHandle,
@@ -331,8 +357,8 @@ pub fn start_confirmed_apply<S: JobEventSink>(
             let confirmed = reports
                 .lock()
                 .map_err(|_| SupervisorError::Preflight("report state is unavailable".into()))?
-                .consume_approved_apply(authorization_token)
-                .map_err(|error| SupervisorError::Preflight(error.to_string()))?;
+                .consume_approved_apply_for_command(authorization_token)
+                .map_err(apply_restore_preflight_error)?;
             Ok(build_apply_args(&confirmed))
         })
         .map_err(CommandError::from)
@@ -577,25 +603,26 @@ pub fn prepare_apply(
     app_handle: tauri::AppHandle,
     reports: tauri::State<'_, Mutex<ReportState>>,
     request: PrepareApplyRequest,
-) -> Result<ApplySummary, String> {
-    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+) -> Result<ApplySummary, SafeCommandError> {
+    let paths = AppPaths::resolve(&app_handle)
+        .map_err(|_| safe_command_error("Não foi possível gerar o resumo selado."))?;
     reports
         .lock()
-        .map_err(|_| "report state is unavailable".to_owned())?
+        .map_err(|_| safe_command_error("Não foi possível gerar o resumo selado."))?
         .prepare_apply(&paths.projects_dir, request)
-        .map_err(|error| error.to_string())
+        .map_err(|_| safe_command_error("Não foi possível gerar o resumo selado."))
 }
 
 #[tauri::command]
 pub fn confirm_apply(
     reports: tauri::State<'_, Mutex<ReportState>>,
     request: ApplyConfirmationRequest,
-) -> Result<ApplyAuthorization, String> {
+) -> Result<ApplyAuthorization, SafeCommandError> {
     reports
         .lock()
-        .map_err(|_| "report state is unavailable".to_owned())?
+        .map_err(|_| safe_command_error("A autorização não foi concluída."))?
         .confirm_apply(&request.confirmation_token, &request.summary_hash)
-        .map_err(|error| error.to_string())
+        .map_err(|_| safe_command_error("A autorização não foi concluída."))
 }
 
 /// The frontend can submit only the opaque authorization emitted by `confirm_apply`.
@@ -607,14 +634,16 @@ pub fn apply_translation(
     reports: tauri::State<'_, Mutex<ReportState>>,
     authorization_token: String,
     channel: tauri::ipc::Channel<JobEvent>,
-) -> Result<JobId, String> {
-    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+) -> Result<JobId, SafeCommandError> {
+    let paths = AppPaths::resolve(&app_handle)
+        .map_err(|_| safe_command_error("Não foi possível iniciar a aplicação da tradução."))?;
     let sink = persisted_sink(
         &app_handle,
         ApplyingSink {
             app_handle: app_handle.clone(),
             channel,
             projects_dir: paths.projects_dir.clone(),
+            manifest_tracker: ManifestRegistrationTracker::default(),
         },
     );
     start_confirmed_apply(
@@ -624,31 +653,33 @@ pub fn apply_translation(
         &authorization_token,
         sink,
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| {
+        apply_restore_start_error(error, "Não foi possível iniciar a aplicação da tradução.")
+    })
 }
 
 #[tauri::command]
 pub fn prepare_restore(
     reports: tauri::State<'_, Mutex<ReportState>>,
     request: PrepareRestoreRequest,
-) -> Result<RestoreSummary, String> {
+) -> Result<RestoreSummary, SafeCommandError> {
     reports
         .lock()
-        .map_err(|_| "report state is unavailable".to_owned())?
+        .map_err(|_| safe_command_error("O manifesto autorizado não pôde ser validado."))?
         .prepare_restore(request)
-        .map_err(|error| error.to_string())
+        .map_err(|_| safe_command_error("O manifesto autorizado não pôde ser validado."))
 }
 
 #[tauri::command]
 pub fn confirm_restore(
     reports: tauri::State<'_, Mutex<ReportState>>,
     request: RestoreConfirmationRequest,
-) -> Result<ApplyAuthorization, String> {
+) -> Result<ApplyAuthorization, SafeCommandError> {
     reports
         .lock()
-        .map_err(|_| "report state is unavailable".to_owned())?
+        .map_err(|_| safe_command_error("A autorização não foi concluída."))?
         .confirm_restore(&request.confirmation_token, &request.summary_hash)
-        .map_err(|error| error.to_string())
+        .map_err(|_| safe_command_error("A autorização não foi concluída."))
 }
 
 #[tauri::command]
@@ -658,16 +689,33 @@ pub fn restore_backup(
     reports: tauri::State<'_, Mutex<ReportState>>,
     authorization_token: String,
     channel: tauri::ipc::Channel<JobEvent>,
-) -> Result<JobId, String> {
+) -> Result<JobId, SafeCommandError> {
     let request = reports
         .lock()
-        .map_err(|_| "report state is unavailable".to_owned())?
-        .consume_approved_restore(&authorization_token)
-        .map_err(|error| error.to_string())?;
-    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+        .map_err(|_| safe_command_error("A autorização não foi concluída."))?
+        .consume_approved_restore_for_command(&authorization_token)
+        .map_err(|error| match error {
+            ApprovedActionError::Confirmation(_) => {
+                safe_command_error("A autorização não foi concluída.")
+            }
+            ApprovedActionError::Validation(issue) => SafeCommandError {
+                message: "A autorização não foi concluída.".into(),
+                validation_issue: Some(issue),
+            },
+        })?;
+    let paths = AppPaths::resolve(&app_handle)
+        .map_err(|_| safe_command_error("Não foi possível iniciar a restauração do backup."))?;
     let artifacts = ArtifactValidator::from_project_root(&paths.projects_dir)
-        .map_err(|error| error.to_string())?;
-    let sink = persisted_sink(&app_handle, channel);
+        .map_err(|_| safe_command_error("Não foi possível iniciar a restauração do backup."))?;
+    let sink = persisted_sink(
+        &app_handle,
+        ApplyingSink {
+            app_handle: app_handle.clone(),
+            channel,
+            projects_dir: paths.projects_dir.clone(),
+            manifest_tracker: ManifestRegistrationTracker::default(),
+        },
+    );
     supervisor
         .start(
             Operation::Restore,
@@ -675,7 +723,7 @@ pub fn restore_backup(
             artifacts,
             sink,
         )
-        .map_err(|error| error.to_string())
+        .map_err(|_| safe_command_error("Não foi possível iniciar a restauração do backup."))
 }
 
 #[tauri::command]
@@ -728,6 +776,7 @@ struct ApplyingSink {
     app_handle: tauri::AppHandle,
     channel: tauri::ipc::Channel<JobEvent>,
     projects_dir: std::path::PathBuf,
+    manifest_tracker: ManifestRegistrationTracker,
 }
 
 #[derive(Clone)]
@@ -747,6 +796,63 @@ enum TranslationArtifactRegistration {
     RetrySource {
         report_artifact_id: String,
     },
+}
+
+#[derive(Debug, Clone, Default)]
+struct ManifestRegistrationTracker {
+    tracked: Arc<Mutex<Option<TrackedManifest>>>,
+}
+
+#[derive(Debug, Clone)]
+struct TrackedManifest {
+    kind: String,
+    path: PathBuf,
+    artifact_id: String,
+}
+
+impl ManifestRegistrationTracker {
+    fn record(
+        &self,
+        reports: &mut ReportState,
+        projects_dir: &Path,
+        kind: &str,
+        path: &Path,
+    ) -> Result<Option<String>, ReportError> {
+        if kind != "appliedManifest" && kind != "restoreManifest" {
+            return Ok(None);
+        }
+        let artifact_id = reports.register_applied_manifest(projects_dir, path)?;
+        *self.tracked.lock().expect("manifest tracker lock poisoned") = Some(TrackedManifest {
+            kind: kind.into(),
+            path: path.to_owned(),
+            artifact_id: artifact_id.clone(),
+        });
+        Ok(Some(artifact_id))
+    }
+
+    fn refresh_after_finish(
+        &self,
+        reports: &mut ReportState,
+        projects_dir: &Path,
+    ) -> Result<Option<String>, ReportError> {
+        let tracked = self
+            .tracked
+            .lock()
+            .expect("manifest tracker lock poisoned")
+            .clone();
+        let Some(tracked) = tracked else {
+            return Ok(None);
+        };
+        if tracked.kind != "restoreManifest" {
+            return Ok(Some(tracked.artifact_id));
+        }
+        let artifact_id = reports.register_applied_manifest(projects_dir, &tracked.path)?;
+        *self.tracked.lock().expect("manifest tracker lock poisoned") = Some(TrackedManifest {
+            artifact_id: artifact_id.clone(),
+            ..tracked
+        });
+        Ok(Some(artifact_id))
+    }
 }
 
 fn register_translation_csv_artifact(
@@ -795,13 +901,41 @@ impl JobEventSink for TranslationArtifactSink {
 
 impl JobEventSink for ApplyingSink {
     fn send(&self, event: JobEvent) {
-        if let JobEvent::Artifact { kind, path, .. } = &event {
-            if kind == "appliedManifest" {
-                let reports = self.app_handle.state::<Mutex<ReportState>>();
-                if let Ok(mut reports) = reports.lock() {
-                    let _ = reports.register_applied_manifest(&self.projects_dir, path);
+        if let JobEvent::Artifact { job_id, kind, path } = &event {
+            if kind == "appliedManifest" || kind == "restoreManifest" {
+                let reports_state = self.app_handle.state::<Mutex<ReportState>>();
+                let lock = reports_state.lock();
+                if let Ok(mut reports) = lock {
+                    if self
+                        .manifest_tracker
+                        .record(&mut reports, &self.projects_dir, kind, path)
+                        .is_err()
+                    {
+                        let _ = self.channel.send(JobEvent::Log {
+                            job_id: job_id.clone(),
+                            message: "O manifesto foi produzido, mas seu registro seguro não pôde ser atualizado.".into(),
+                            level: crate::contracts::LogLevel::Warning,
+                        });
+                    }
                 };
             }
+        }
+        if let JobEvent::Finished { job_id, .. } = &event {
+            let reports_state = self.app_handle.state::<Mutex<ReportState>>();
+            let lock = reports_state.lock();
+            if let Ok(mut reports) = lock {
+                if self
+                    .manifest_tracker
+                    .refresh_after_finish(&mut reports, &self.projects_dir)
+                    .is_err()
+                {
+                    let _ = self.channel.send(JobEvent::Log {
+                        job_id: job_id.clone(),
+                        message: "O manifesto foi preservado, mas seu hash final não pôde ser registrado.".into(),
+                        level: crate::contracts::LogLevel::Warning,
+                    });
+                }
+            };
         }
         let _ = self.channel.send(event);
     }
@@ -826,23 +960,23 @@ fn validate_translation_inputs(
 #[cfg(test)]
 mod tests {
     use super::{
-        detect_adapter_from_sidecar, start_confirmed_apply, start_low_cost_in_project,
-        register_translation_csv_artifact,
-        start_no_tokens_in_project, start_retry_in_project, start_selected_retry_in_project,
-        start_translation_for_project, translation_project, AdapterDetectionSidecarOutput,
-        CommandError, TranslationArtifactRegistration,
+        detect_adapter_from_sidecar, register_translation_csv_artifact, start_confirmed_apply,
+        start_low_cost_in_project, start_no_tokens_in_project, start_retry_in_project,
+        start_selected_retry_in_project, start_translation_for_project, translation_project,
+        AdapterDetectionSidecarOutput, CommandError, ManifestRegistrationTracker,
+        TranslationArtifactRegistration,
     };
-    use crate::commands::args::{
-        LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand,
-    };
+    use crate::commands::args::{LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand};
     use crate::contracts::{
-        ContractError, Operation, PrepareApplyRequest, RetrySelectionRequest, TranslationRequest,
+        ContractError, Operation, PrepareApplyRequest, PrepareRestoreRequest,
+        RetrySelectionRequest, TranslationRequest,
     };
     use crate::jobs::runner::{
         JobControl, JobRunner, RunnerError, RunnerEvent, RunningJob, SpawnedJob,
     };
     use crate::jobs::supervisor::{JobEventSink, JobSupervisor, SupervisorError};
     use crate::reports::{ReportState, ReviewRequest, ReviewSort, SortDirection};
+    use sha2::Digest;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -875,10 +1009,9 @@ mod tests {
 
     #[test]
     fn injected_snapshot_file_is_rejected_at_spawn_boundary_without_starting_sidecar() {
-        let (root, projects, state, authorization_token) =
+        let (root, projects, snapshot, state, authorization_token) =
             confirmed_apply_fixture("apply-preflight-injected");
         let _cleanup = TestWorkspaceCleanup(root);
-        let snapshot = projects.join(".apply-snapshots").join(&authorization_token);
         fs::write(snapshot.join("injected.txt"), "not approved")
             .expect("inject file after confirmation");
 
@@ -897,17 +1030,18 @@ mod tests {
 
         assert!(matches!(
             result,
-            Err(CommandError::Job(SupervisorError::Preflight(_)))
+            Err(CommandError::Job(
+                SupervisorError::Preflight(_) | SupervisorError::SafePreflight(_)
+            ))
         ));
         assert_eq!(starts.load(Ordering::SeqCst), 0);
     }
 
     #[test]
     fn substituted_snapshot_file_is_rejected_at_spawn_boundary_without_starting_sidecar() {
-        let (root, projects, state, authorization_token) =
+        let (root, projects, snapshot, state, authorization_token) =
             confirmed_apply_fixture("apply-preflight-substituted");
         let _cleanup = TestWorkspaceCleanup(root);
-        let snapshot = projects.join(".apply-snapshots").join(&authorization_token);
         let translated_file = snapshot.join("data.txt");
         make_test_file_writable(&translated_file);
         fs::write(translated_file, "attacker bytes").expect("substitute file after confirmation");
@@ -917,10 +1051,9 @@ mod tests {
 
     #[test]
     fn missing_snapshot_file_is_rejected_at_spawn_boundary_without_starting_sidecar() {
-        let (root, projects, state, authorization_token) =
+        let (root, projects, snapshot, state, authorization_token) =
             confirmed_apply_fixture("apply-preflight-missing");
         let _cleanup = TestWorkspaceCleanup(root);
-        let snapshot = projects.join(".apply-snapshots").join(&authorization_token);
         let translated_file = snapshot.join("data.txt");
         make_test_file_writable(&translated_file);
         fs::remove_file(translated_file).expect("remove file after confirmation");
@@ -930,15 +1063,76 @@ mod tests {
 
     #[test]
     fn changed_snapshot_manifest_is_rejected_at_spawn_boundary_without_starting_sidecar() {
-        let (root, projects, state, authorization_token) =
+        let (root, projects, snapshot, state, authorization_token) =
             confirmed_apply_fixture("apply-preflight-manifest");
         let _cleanup = TestWorkspaceCleanup(root);
-        let manifest = projects
-            .join(".apply-snapshots")
-            .join(format!("{authorization_token}.manifest.json"));
+        let manifest = snapshot.join("applied_manifest.json");
         fs::write(manifest, b"{}").expect("change manifest after confirmation");
 
         assert_apply_preflight_rejected(&projects, state, &authorization_token);
+    }
+
+    #[test]
+    fn restore_manifest_registration_refreshes_the_hash_after_the_job_finishes() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-6-tests")
+            .join(format!("restore-manifest-refresh-{}", std::process::id()));
+        let _cleanup = TestWorkspaceCleanup(root.clone());
+        let projects = root.join("projects");
+        let game = root.join("game");
+        let original = game.join("data.txt");
+        let backup = game.join("data.txt.bak");
+        let manifest = projects
+            .join("game-1")
+            .join("translated")
+            .join("applied_manifest.json");
+        fs::create_dir_all(&game).expect("create game");
+        fs::create_dir_all(manifest.parent().expect("manifest parent"))
+            .expect("create manifest parent");
+        fs::write(&original, "translated").expect("write game file");
+        fs::write(&backup, "original").expect("write backup");
+        let manifest_document = serde_json::json!({
+            "game_root": game,
+            "entries": [{
+                "file": "data.txt",
+                "bak": backup,
+                "sha256_before": format!("{:x}", sha2::Sha256::digest(b"original"))
+            }]
+        });
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&manifest_document).expect("serialize manifest"),
+        )
+        .expect("write manifest");
+        let mut reports = ReportState::default();
+        let tracker = ManifestRegistrationTracker::default();
+        let first = tracker
+            .record(&mut reports, &projects, "restoreManifest", &manifest)
+            .expect("register emitted manifest")
+            .expect("manifest kind");
+
+        let mut restored_document = manifest_document;
+        restored_document["restored"] = serde_json::json!([{"file": "data.txt", "ok": true}]);
+        fs::write(
+            &manifest,
+            serde_json::to_vec(&restored_document).expect("serialize restored manifest"),
+        )
+        .expect("update restored manifest");
+        let refreshed = tracker
+            .refresh_after_finish(&mut reports, &projects)
+            .expect("refresh manifest")
+            .expect("tracked manifest");
+
+        assert_ne!(first, refreshed);
+        assert_eq!(
+            reports.latest_manifest_artifact_id().expect("latest"),
+            refreshed
+        );
+        assert!(reports
+            .prepare_restore(PrepareRestoreRequest {
+                manifest_artifact_id: reports.latest_manifest_artifact_id().expect("latest"),
+            })
+            .is_ok());
     }
 
     #[test]
@@ -1222,7 +1416,9 @@ mod tests {
 
         assert!(matches!(
             result,
-            Err(CommandError::Job(SupervisorError::Preflight(_)))
+            Err(CommandError::Job(
+                SupervisorError::Preflight(_) | SupervisorError::SafePreflight(_)
+            ))
         ));
         assert_eq!(starts.load(Ordering::SeqCst), 0);
     }
@@ -1251,10 +1447,16 @@ mod tests {
             "item_id,status,file,line,source,translated,notes\n1,failed,data.txt,1,ola,,\n",
         )
         .expect("write original report");
-        fs::write(&scan_one, serde_json::json!({ "root": game_one }).to_string())
-            .expect("write first scan");
-        fs::write(&scan_two, serde_json::json!({ "root": game_two }).to_string())
-            .expect("write second scan");
+        fs::write(
+            &scan_one,
+            serde_json::json!({ "root": game_one }).to_string(),
+        )
+        .expect("write first scan");
+        fs::write(
+            &scan_two,
+            serde_json::json!({ "root": game_two }).to_string(),
+        )
+        .expect("write second scan");
 
         let mut state = ReportState::default();
         let originating_report_id = state
@@ -1294,7 +1496,10 @@ mod tests {
         let runner = MutatingRunner::new(
             &report,
             "item_id,status,file,line,source,translated,notes\n1,llm,data.txt,1,ola,hello,\n",
-            vec![artifact_event("translationCsv", &report), RunnerEvent::Exited(0)],
+            vec![
+                artifact_event("translationCsv", &report),
+                RunnerEvent::Exited(0),
+            ],
         );
         let supervisor = JobSupervisor::new(Arc::new(runner));
 
@@ -1332,7 +1537,10 @@ mod tests {
                 },
             )
             .expect("prepare apply from refreshed retry report");
-        assert_eq!(summary.game_root, game_one.canonicalize().expect("canonical first game"));
+        assert_eq!(
+            summary.game_root,
+            game_one.canonicalize().expect("canonical first game")
+        );
     }
 
     #[derive(Clone, Default)]
@@ -1493,7 +1701,7 @@ mod tests {
         events
     }
 
-    fn confirmed_apply_fixture(label: &str) -> (PathBuf, PathBuf, ReportState, String) {
+    fn confirmed_apply_fixture(label: &str) -> (PathBuf, PathBuf, PathBuf, ReportState, String) {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join(".task-6-tests")
             .join(format!("{label}-{}", std::process::id()));
@@ -1516,9 +1724,7 @@ mod tests {
         let summary = state
             .prepare_apply(
                 &projects,
-                crate::contracts::PrepareApplyRequest {
-                    report_artifact_id,
-                },
+                crate::contracts::PrepareApplyRequest { report_artifact_id },
             )
             .expect("prepare apply");
         let authorization = state
@@ -1530,7 +1736,19 @@ mod tests {
                 &summary.summary_hash,
             )
             .expect("confirm apply");
-        (root, projects, state, authorization.authorization_token)
+        let snapshots_dir = projects.join(".apply-snapshots");
+        let snapshot = fs::read_dir(&snapshots_dir)
+            .expect("read apply snapshots")
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .find(|path| path.is_dir())
+            .expect("snapshot directory");
+        (
+            root,
+            projects,
+            snapshot,
+            state,
+            authorization.authorization_token,
+        )
     }
 
     fn assert_apply_preflight_rejected(
@@ -1546,10 +1764,14 @@ mod tests {
         let result =
             start_confirmed_apply(&supervisor, projects, &reports, authorization_token, sender);
 
-        assert!(matches!(
-            result,
-            Err(CommandError::Job(SupervisorError::Preflight(_)))
-        ));
+        match result {
+            Err(CommandError::Job(SupervisorError::Preflight(_))) => {}
+            Err(CommandError::Job(SupervisorError::SafePreflight(error))) => {
+                assert_eq!(error.message, "A autorização não foi concluída.");
+                assert!(error.validation_issue.is_some());
+            }
+            other => panic!("unexpected preflight result: {other:?}"),
+        }
         assert_eq!(starts.load(Ordering::SeqCst), 0);
     }
 

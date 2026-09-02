@@ -85,6 +85,45 @@ def approved_snapshot_args(translated_dir):
     )
 
 
+def approved_restore_args(manifest_path):
+    source_manifest_bytes = manifest_path.read_bytes()
+    source_manifest = json.loads(source_manifest_bytes.decode("utf-8"))
+    snapshots_dir = WORK / "restore_snapshots"
+    snapshot_id = "restore-test-token"
+    snapshot_dir = snapshots_dir / snapshot_id
+    files = []
+    for entry in source_manifest["entries"]:
+        rel = entry["file"]
+        backup_relative = "backups/" + rel
+        destination = snapshot_dir.joinpath(*backup_relative.split("/"))
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(Path(entry["bak"]).read_bytes())
+        files.append(
+            {
+                "relativePath": rel,
+                "backupRelativePath": backup_relative,
+                "sha256": entry["sha256_before"],
+            }
+        )
+    sealed_manifest = {
+        "schemaVersion": 1,
+        "sourceManifestSha256": hashlib.sha256(source_manifest_bytes).hexdigest(),
+        "gameRoot": str(Path(source_manifest["game_root"]).resolve()),
+        "files": files,
+    }
+    sealed_bytes = json.dumps(
+        sealed_manifest, ensure_ascii=False, separators=(",", ":")
+    ).encode("utf-8")
+    sealed_path = snapshots_dir / (snapshot_id + ".manifest.json")
+    sealed_path.write_bytes(sealed_bytes)
+    return snapshot_dir, [
+        "--approved-snapshot-manifest",
+        str(sealed_path),
+        "--approved-snapshot-hash",
+        hashlib.sha256(sealed_bytes).hexdigest(),
+    ]
+
+
 class FakeEngine:
     def __init__(self, mapping):
         self.mapping = dict(mapping)
@@ -364,6 +403,87 @@ class ApplyRestoreTests(unittest.TestCase):
         # .bak preservado apos o restore
         self.assertTrue((self.game_root / "txt" / "story.txt.bak").is_file())
         self.assertTrue((self.game_root / "data" / "Items.json.bak").is_file())
+
+    def test_restore_validates_every_backup_before_the_first_game_write(self):
+        tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(self.out_dir),
+                "--game-root",
+                str(self.game_root),
+                "--i-approve-write-game-files",
+            ]
+        )
+        translated_snapshot = snapshot(self.game_root)
+        (self.game_root / "txt" / "story.txt.bak").write_bytes(b"tampered backup")
+
+        code = tcli.main(["restore", "--manifest", str(self.manifest_path)])
+
+        self.assertEqual(code, 2)
+        self.assertEqual(snapshot(self.game_root), {
+            **translated_snapshot,
+            "txt/story.txt.bak": hashlib.sha256(b"tampered backup").hexdigest(),
+        })
+
+    def test_restore_uses_backup_bytes_sealed_before_the_first_game_write(self):
+        tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(self.out_dir),
+                "--game-root",
+                str(self.game_root),
+                "--i-approve-write-game-files",
+            ]
+        )
+        story_backup = self.game_root / "txt" / "story.txt.bak"
+        data_file = self.game_root / "data" / "Items.json"
+        real_write_bytes = Path.write_bytes
+        mutation_done = False
+
+        def mutate_later_backup_then_write(path, data):
+            nonlocal mutation_done
+            if Path(path) == data_file and not mutation_done:
+                mutation_done = True
+                real_write_bytes(story_backup, b"changed after validation")
+            return real_write_bytes(path, data)
+
+        with mock.patch.object(Path, "write_bytes", new=mutate_later_backup_then_write):
+            code = tcli.main(["restore", "--manifest", str(self.manifest_path)])
+
+        self.assertEqual(code, 0)
+        self.assertTrue(mutation_done)
+        self.assertEqual(
+            (self.game_root / "txt" / "story.txt").read_bytes(),
+            self.story_original,
+        )
+
+    def test_approved_restore_uses_frozen_backups_after_confirmation(self):
+        tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(self.out_dir),
+                "--game-root",
+                str(self.game_root),
+                "--i-approve-write-game-files",
+            ]
+        )
+        _snapshot_dir, approved_args = approved_restore_args(self.manifest_path)
+        (self.game_root / "txt" / "story.txt.bak").write_bytes(
+            b"changed after confirmation"
+        )
+
+        code = tcli.main(
+            ["restore", "--manifest", str(self.manifest_path), *approved_args]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            (self.game_root / "txt" / "story.txt").read_bytes(),
+            self.story_original,
+        )
 
     def test_second_apply_is_idempotent_and_keeps_original_bak(self):
         """Cenario obrigatorio: .bak orfao + jogo intacto => reaplica.

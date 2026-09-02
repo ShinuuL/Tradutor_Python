@@ -76,6 +76,29 @@ test("converts Tauri failures into a user-safe error and logs technical details"
   log.mockRestore();
 });
 
+test("preserves a typed safe validation issue from Tauri rejections", async () => {
+  invokeMock.mockRejectedValue({
+    message: "A autorização não foi concluída.",
+    validationIssue: {
+      fileIdentifier: "txt/story.txt",
+      rule: "o backup congelado não corresponde mais ao hash selado",
+      nextAction: "Feche este diálogo e gere um novo resumo de restauração.",
+    },
+  });
+
+  const failure = await restoreBackup("restore-1", () => undefined).catch((error: unknown) => error);
+
+  expect(failure).toBeInstanceOf(AppError);
+  expect(failure).toMatchObject({
+    message: "A autorização não foi concluída.",
+    validationIssue: {
+      fileIdentifier: "txt/story.txt",
+      rule: "o backup congelado não corresponde mais ao hash selado",
+      nextAction: "Feche este diálogo e gere um novo resumo de restauração.",
+    },
+  });
+});
+
 test("exposes one typed call for every remaining approved command", async () => {
   invokeMock.mockResolvedValue(undefined);
   const onEvent = () => undefined;

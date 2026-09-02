@@ -214,12 +214,16 @@ def _legacy_or_result(result, return_result):
     return result if return_result else result.exit_code
 
 
-def _emit_command_result(events, result):
+def _emit_command_result(events, result, emit_artifacts=True):
     if result.exit_code == 0:
-        for kind, path in result.artifacts:
-            events.emit("artifact", kind=kind, path=str(path))
+        if emit_artifacts:
+            for kind, path in result.artifacts:
+                events.emit("artifact", kind=kind, path=str(path))
         events.emit("summary", outcome="succeeded", counts=result.counts)
         return
+    if emit_artifacts:
+        for kind, path in result.artifacts:
+            events.emit("artifact", kind=kind, path=str(path))
     events.emit(
         "error",
         exitCode=result.exit_code,
@@ -1217,6 +1221,7 @@ def cmd_apply(
     return_result=False,
     approved_snapshot_manifest=None,
     approved_snapshot_hash=None,
+    artifact_callback=None,
 ):
     """Copia traduzidos sobre o jogo com backup .bak e manifesto.
 
@@ -1399,6 +1404,9 @@ def cmd_apply(
     _atomic_write_text(
         manifest_path, json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
     )
+    recovery_artifacts = [("appliedManifest", manifest_path)]
+    if artifact_callback is not None:
+        artifact_callback("appliedManifest", manifest_path)
 
     written = 0
     reused = 0
@@ -1458,74 +1466,292 @@ def cmd_apply(
     }
     if failures:
         return _legacy_or_result(
-            CommandResult(2, counts, [], "Falha ao aplicar um ou mais arquivos."),
+            CommandResult(
+                2,
+                counts,
+                recovery_artifacts,
+                "Falha ao aplicar um ou mais arquivos.",
+            ),
             return_result,
         )
     if written == 0 and protected:
         return _legacy_or_result(
             CommandResult(
-                4, counts, [], "Nenhum arquivo foi aplicado por protecao do jogo."
+                4,
+                counts,
+                recovery_artifacts,
+                "Nenhum arquivo foi aplicado por protecao do jogo.",
             ),
             return_result,
         )
     return _legacy_or_result(
-        CommandResult(0, counts, [("appliedManifest", manifest_path)]), return_result
+        CommandResult(0, counts, recovery_artifacts), return_result
     )
 
 
-def cmd_restore(manifest_path, return_result=False):
-    """Copia cada .bak de volta e valida o sha256; registra ``restored``."""
+def _validated_restore_plan(doc):
+    """Resolve e sela todos os backups em memoria antes de qualquer escrita."""
+    entries = doc.get("entries") or []
+    game_root_raw = str(doc.get("game_root") or "")
+    if not game_root_raw or not isinstance(entries, list) or not entries:
+        raise CliError("Manifesto de restore nao possui raiz e entradas validas.")
+    game_root = Path(game_root_raw).resolve()
+    if not game_root.is_dir():
+        raise CliError("A raiz registrada no manifesto nao esta disponivel.")
+
+    plan = []
+    seen = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise CliError("Manifesto de restore possui entrada invalida.")
+        rel = str(entry.get("file") or "").replace("\\", "/")
+        expected = str(entry.get("sha256_before") or "")
+        original = _safe_game_path(game_root, rel)
+        if (
+            original is None
+            or rel in seen
+            or len(expected) != 64
+            or any(char not in "0123456789abcdef" for char in expected)
+        ):
+            raise CliError("Entrada de restore invalida: %s" % (rel or "(sem arquivo)"))
+        seen.add(rel)
+
+        expected_backup = Path(str(original) + ".bak").resolve()
+        backup_raw = str(entry.get("bak") or "")
+        try:
+            backup = Path(backup_raw).resolve()
+        except OSError:
+            backup = Path(backup_raw)
+        if not backup_raw or backup != expected_backup or not backup.is_file():
+            raise CliError("Backup ausente ou fora do destino registrado: %s" % rel)
+        try:
+            data = backup.read_bytes()
+        except OSError as exc:
+            raise CliError("Backup nao pode ser lido: %s (%s)" % (rel, _ascii(exc)))
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise CliError("Hash do backup nao confere: %s" % rel)
+        plan.append(
+            {
+                "file": rel,
+                "original": original,
+                "backup": backup,
+                "expected": expected,
+                "data": data,
+            }
+        )
+    return plan
+
+
+def _approved_restore_plan(manifest_path, snapshot_manifest_path, snapshot_hash):
+    """Valida a autoridade Rust e carrega todos os backups congelados em memoria."""
+    expected_snapshot_hash = str(snapshot_hash or "")
+    if len(expected_snapshot_hash) != 64 or any(
+        char not in "0123456789abcdef" for char in expected_snapshot_hash
+    ):
+        raise CliError("Hash do snapshot de restore e invalido.")
+    snapshot_manifest_path = Path(snapshot_manifest_path)
+    try:
+        snapshot_bytes = snapshot_manifest_path.read_bytes()
+    except OSError as exc:
+        raise CliError("Snapshot de restore nao pode ser lido: %s" % _ascii(exc))
+    if hashlib.sha256(snapshot_bytes).hexdigest() != expected_snapshot_hash:
+        raise CliError("Manifesto do snapshot de restore foi alterado.")
+    try:
+        snapshot_doc = json.loads(snapshot_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise CliError("Snapshot de restore e invalido: %s" % _ascii(exc))
+    if (
+        not isinstance(snapshot_doc, dict)
+        or set(snapshot_doc)
+        != {"schemaVersion", "sourceManifestSha256", "gameRoot", "files"}
+        or snapshot_doc.get("schemaVersion") != 1
+        or not isinstance(snapshot_doc.get("files"), list)
+    ):
+        raise CliError("Snapshot de restore possui schema invalido.")
+
+    source_hash = str(snapshot_doc.get("sourceManifestSha256") or "")
+    if len(source_hash) != 64 or any(
+        char not in "0123456789abcdef" for char in source_hash
+    ):
+        raise CliError("Hash do manifesto de auditoria e invalido.")
+    try:
+        source_bytes = Path(manifest_path).read_bytes()
+    except OSError as exc:
+        raise CliError("Manifesto de auditoria nao pode ser lido: %s" % _ascii(exc))
+    if hashlib.sha256(source_bytes).hexdigest() != source_hash:
+        raise CliError("Manifesto de auditoria mudou depois da confirmacao.")
+    try:
+        source_doc = json.loads(source_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise CliError("Manifesto de auditoria e invalido: %s" % _ascii(exc))
+    if not isinstance(source_doc, dict):
+        raise CliError("Manifesto de auditoria e invalido.")
+
+    filename = snapshot_manifest_path.name
+    suffix = ".manifest.json"
+    if not filename.endswith(suffix) or len(filename) == len(suffix):
+        raise CliError("Caminho do snapshot de restore e invalido.")
+    snapshot_root = snapshot_manifest_path.parent / filename[: -len(suffix)]
+    snapshot_root = snapshot_root.resolve()
+    if not snapshot_root.is_dir():
+        raise CliError("Pasta do snapshot de restore nao esta disponivel.")
+
+    game_root = Path(str(snapshot_doc.get("gameRoot") or "")).resolve()
+    if not game_root.is_dir() or not _same_path(source_doc.get("game_root"), game_root):
+        raise CliError("Destino do snapshot de restore nao confere.")
+    source_entries = source_doc.get("entries") or []
+    if not isinstance(source_entries, list):
+        raise CliError("Manifesto de auditoria nao possui entradas validas.")
+    source_by_file = {
+        str(entry.get("file") or "").replace("\\", "/"): entry
+        for entry in source_entries
+        if isinstance(entry, dict)
+    }
+
+    expected_files = {}
+    plan = []
+    for entry in snapshot_doc["files"]:
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != {"relativePath", "backupRelativePath", "sha256"}
+        ):
+            raise CliError("Snapshot de restore possui entrada invalida.")
+        rel = entry.get("relativePath")
+        backup_rel = entry.get("backupRelativePath")
+        expected = entry.get("sha256")
+        if not all(isinstance(value, str) for value in (rel, backup_rel, expected)):
+            raise CliError("Snapshot de restore possui entrada invalida.")
+        rel_parts = rel.split("/")
+        backup_parts = backup_rel.split("/")
+        original = _safe_game_path(game_root, rel)
+        source_entry = source_by_file.get(rel)
+        if (
+            original is None
+            or "\\" in rel
+            or "\\" in backup_rel
+            or any(part in ("", ".", "..") for part in rel_parts)
+            or any(part in ("", ".", "..") for part in backup_parts)
+            or backup_parts[0] != "backups"
+            or len(expected) != 64
+            or any(char not in "0123456789abcdef" for char in expected)
+            or rel in expected_files
+            or not isinstance(source_entry, dict)
+            or source_entry.get("sha256_before") != expected
+        ):
+            raise CliError("Snapshot de restore possui entrada invalida: %s" % (rel or "(sem arquivo)"))
+        backup = snapshot_root.joinpath(*backup_parts)
+        try:
+            backup_canonical = backup.resolve()
+            backup_canonical.relative_to(snapshot_root)
+        except (OSError, ValueError):
+            raise CliError("Backup congelado saiu do snapshot: %s" % rel)
+        if not backup_canonical.is_file():
+            raise CliError("Backup congelado esta ausente: %s" % rel)
+        expected_files[backup_rel] = (rel, original, backup_canonical, expected)
+
+    actual_files = {}
+    try:
+        for path in sorted(snapshot_root.rglob("*")):
+            is_junction = getattr(path, "is_junction", lambda: False)
+            if path.is_symlink() or is_junction():
+                raise CliError("Snapshot de restore contem link ou junction.")
+            if path.is_dir():
+                continue
+            if not path.is_file():
+                raise CliError("Snapshot de restore contem entrada invalida.")
+            actual_files[path.relative_to(snapshot_root).as_posix()] = path
+    except OSError as exc:
+        raise CliError("Snapshot de restore nao pode ser enumerado: %s" % _ascii(exc))
+    if set(actual_files) != set(expected_files):
+        raise CliError("Snapshot de restore possui arquivos extras ou ausentes.")
+
+    for backup_rel in sorted(actual_files):
+        rel, original, backup, expected = expected_files[backup_rel]
+        try:
+            data = backup.read_bytes()
+        except OSError as exc:
+            raise CliError("Backup congelado nao pode ser lido: %s (%s)" % (rel, _ascii(exc)))
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise CliError("Hash do backup congelado nao confere: %s" % rel)
+        plan.append(
+            {
+                "file": rel,
+                "original": original,
+                "backup": backup,
+                "expected": expected,
+                "data": data,
+            }
+        )
+    if set(source_by_file) != {entry["file"] for entry in plan}:
+        raise CliError("Snapshot de restore nao cobre todo o manifesto de auditoria.")
+    return source_doc, plan
+
+
+def cmd_restore(
+    manifest_path,
+    return_result=False,
+    approved_snapshot_manifest=None,
+    approved_snapshot_hash=None,
+    artifact_callback=None,
+):
+    """Restaura somente depois de validar e selar todos os backups em memoria."""
     manifest_path = Path(manifest_path)
     if not manifest_path.is_file():
         print("ERRO: manifesto nao encontrado: %s" % manifest_path)
         return _legacy_or_result(
             CommandResult(2, {}, [], "Manifesto nao encontrado."), return_result
         )
-    doc = load_manifest(manifest_path)
-    if doc is None:
-        print("ERRO: manifesto invalido (JSON): %s" % manifest_path)
+    if bool(approved_snapshot_manifest) != bool(approved_snapshot_hash):
+        print("ERRO: manifesto e hash do snapshot de restore devem ser informados juntos.")
+        print("Nada foi gravado.")
         return _legacy_or_result(
-            CommandResult(2, {}, [], "Manifesto invalido."), return_result
+            CommandResult(2, {}, [], "Snapshot de restore incompleto."), return_result
         )
 
-    entries = doc.get("entries") or []
+    try:
+        if approved_snapshot_manifest:
+            doc, plan = _approved_restore_plan(
+                manifest_path,
+                approved_snapshot_manifest,
+                approved_snapshot_hash,
+            )
+        else:
+            doc = load_manifest(manifest_path)
+            if doc is None:
+                raise CliError("Manifesto invalido.")
+            plan = _validated_restore_plan(doc)
+    except CliError as exc:
+        print("ERRO: %s" % exc)
+        print("Nada foi gravado.")
+        return _legacy_or_result(
+            CommandResult(exc.exit_code, {}, [], str(exc)), return_result
+        )
+
+    if artifact_callback is not None:
+        artifact_callback("restoreManifest", manifest_path)
     restored = []
     ok_count = 0
     failures = 0
-    for entry in entries:
-        rel = str(entry.get("file") or "")
-        bak_str = str(entry.get("bak") or "")
-        expected = str(entry.get("sha256_before") or "")
+    for entry in plan:
+        rel = entry["file"]
+        expected = entry["expected"]
         record = {"file": rel}
-        # Leitura canonica: manifestos antigos podem ter ``bak`` relativo
-        # (gravado com --game-root relativo); resolve contra o cwd atual,
-        # mesma ancoragem usada quando foi gravado. Entrada nao e alterada.
-        bak_canon = _canonical_path(bak_str) if bak_str else ""
-        bak = Path(bak_canon) if bak_canon else None
-        original = (
-            Path(bak_canon[: -len(".bak")]) if bak_canon.endswith(".bak") else None
-        )
-        if bak is None or original is None or not bak.is_file():
+        original = entry["original"]
+        try:
+            original.parent.mkdir(parents=True, exist_ok=True)
+            original.write_bytes(entry["data"])
+        except OSError as exc:
             record["ok"] = False
-            record["motivo"] = "backup ausente"
+            record["motivo"] = _ascii(exc)
             failures += 1
         else:
-            try:
-                original.parent.mkdir(parents=True, exist_ok=True)
-                data = bak.read_bytes()
-                original.write_bytes(data)
-            except OSError as exc:
-                record["ok"] = False
-                record["motivo"] = _ascii(exc)
-                failures += 1
+            actual = hashlib.sha256(entry["data"]).hexdigest()
+            record["sha256_after"] = actual
+            record["ok"] = actual == expected
+            if record["ok"]:
+                ok_count += 1
             else:
-                actual = sha256_of(original)
-                record["sha256_after"] = actual
-                record["ok"] = bool(expected) and actual == expected
-                if record["ok"]:
-                    ok_count += 1
-                else:
-                    failures += 1
+                failures += 1
         restored.append(record)
 
     # APPEND da lista ``restored`` no mesmo manifesto (backups preservados).
@@ -1537,7 +1763,7 @@ def cmd_restore(manifest_path, return_result=False):
     result = CommandResult(
         0 if failures == 0 else 2,
         {"restored": ok_count, "failures": failures},
-        [("restoreManifest", manifest_path)] if failures == 0 else [],
+        [("restoreManifest", manifest_path)],
         None if failures == 0 else "Falha ao restaurar um ou mais arquivos.",
     )
     return _legacy_or_result(result, return_result)
@@ -1692,8 +1918,11 @@ def cmd_apply_cli(argv):
         return_result=True,
         approved_snapshot_manifest=args.approved_snapshot_manifest,
         approved_snapshot_hash=args.approved_snapshot_hash,
+        artifact_callback=lambda kind, path: events.emit(
+            "artifact", kind=kind, path=str(path)
+        ),
     )
-    _emit_command_result(events, result)
+    _emit_command_result(events, result, emit_artifacts=False)
     return result.exit_code
 
 
@@ -1705,11 +1934,29 @@ def cmd_restore_cli(argv):
     parser.add_argument(
         "--manifest", required=True, help="Caminho do applied_manifest.json."
     )
+    parser.add_argument(
+        "--approved-snapshot-manifest",
+        default=None,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--approved-snapshot-hash",
+        default=None,
+        help=argparse.SUPPRESS,
+    )
     add_events_jsonl_argument(parser)
     args = parser.parse_args(argv)
     events = writer_from_args(args)
-    result = cmd_restore(args.manifest, return_result=True)
-    _emit_command_result(events, result)
+    result = cmd_restore(
+        args.manifest,
+        return_result=True,
+        approved_snapshot_manifest=args.approved_snapshot_manifest,
+        approved_snapshot_hash=args.approved_snapshot_hash,
+        artifact_callback=lambda kind, path: events.emit(
+            "artifact", kind=kind, path=str(path)
+        ),
+    )
+    _emit_command_result(events, result, emit_artifacts=False)
     return result.exit_code
 
 

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import type { ApplySummary, JobEvent, RestoreSummary } from "../../domain/contracts";
 import {
+  AppError,
   applyTranslation,
   confirmApply,
   confirmRestore,
@@ -16,13 +17,27 @@ type OperationKind = "apply" | "restore";
 
 const authorizationError = "A autorização não foi concluída. Volte e gere um novo resumo.";
 
+function safeErrorMessage(error: unknown, fallback: string) {
+  if (!(error instanceof AppError) || !error.validationIssue) {
+    return fallback;
+  }
+  const { fileIdentifier, rule, nextAction } = error.validationIssue;
+  const details = [
+    error.message || fallback,
+    fileIdentifier ? `Arquivo: ${fileIdentifier}.` : undefined,
+    `Regra violada: ${rule}.`,
+    `Próxima ação: ${nextAction}.`,
+  ].filter(Boolean);
+  return details.join(" ");
+}
+
 function ApplySummaryDetails({ summary }: { summary: ApplySummary }) {
   return (
     <div className="operation-summary">
       <dl>
         <div><dt>Origem registrada</dt><dd><code>{summary.translatedDir}</code></dd></div>
         <div><dt>Destino confirmado</dt><dd><code>{summary.gameRoot}</code></dd></div>
-        <div><dt>Manifesto previsto</dt><dd><code>{summary.manifestPath}</code></dd></div>
+        <div><dt>Manifesto autoritativo</dt><dd><code>{summary.manifestPath}</code></dd></div>
         <div><dt>Hash do resumo</dt><dd><code>{summary.summaryHash}</code></dd></div>
       </dl>
       <p><strong>{summary.affectedFiles.length}</strong> {summary.affectedFiles.length === 1 ? "arquivo será alterado" : "arquivos serão alterados"}:</p>
@@ -100,8 +115,11 @@ export function ApplyStage() {
       if (!summary.confirmationToken) throw new Error("missing confirmation token");
       setApplySummary(summary);
       setApplyReviewOpen(true);
-    } catch {
-      setStageError("Não foi possível gerar o resumo selado. Verifique o projeto registrado e tente novamente.");
+    } catch (error) {
+      setStageError(safeErrorMessage(
+        error,
+        "Não foi possível gerar o resumo selado. Verifique o projeto registrado e tente novamente.",
+      ));
       requestAnimationFrame(() => applyTriggerRef.current?.focus());
     } finally {
       setPreparing(undefined);
@@ -132,8 +150,11 @@ export function ApplyStage() {
         if (!summary.confirmationToken) throw new Error("missing confirmation token");
         setRestoreSummary(summary);
         setRestoreReviewOpen(true);
-      } catch {
-        setStageError("O manifesto autorizado não pôde ser validado. Não restaure; execute uma nova aplicação para gerar outro manifesto.");
+      } catch (error) {
+        setStageError(safeErrorMessage(
+          error,
+          "O manifesto autorizado não pôde ser validado. Não restaure; execute uma nova aplicação para gerar outro manifesto.",
+        ));
         requestAnimationFrame(() => restoreTriggerRef.current?.focus());
       }
     } finally {
@@ -165,8 +186,8 @@ export function ApplyStage() {
       const jobId = await applyTranslation(authorization.authorizationToken, onJobEvent);
       dispatch({ type: "jobStarted", jobId, operation: "apply" });
       setApplyConfirmOpen(false);
-    } catch {
-      setApplyError(authorizationError);
+    } catch (error) {
+      setApplyError(safeErrorMessage(error, authorizationError));
     } finally {
       setSubmitting(undefined);
       applySubmission.current = false;
@@ -187,8 +208,8 @@ export function ApplyStage() {
       const jobId = await restoreBackup(authorization.authorizationToken, onJobEvent);
       dispatch({ type: "jobStarted", jobId, operation: "restore" });
       setRestoreConfirmOpen(false);
-    } catch {
-      setRestoreError(authorizationError);
+    } catch (error) {
+      setRestoreError(safeErrorMessage(error, authorizationError));
     } finally {
       setSubmitting(undefined);
       restoreSubmission.current = false;

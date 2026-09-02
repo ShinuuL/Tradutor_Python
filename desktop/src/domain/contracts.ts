@@ -116,6 +116,17 @@ export interface PrepareRestoreRequest {
   manifestArtifactId: string;
 }
 
+export interface SafeValidationIssue {
+  fileIdentifier?: string;
+  rule: string;
+  nextAction: string;
+}
+
+export interface SafeCommandError {
+  message: string;
+  validationIssue?: SafeValidationIssue;
+}
+
 export interface ImportTranslationMemoryRequest {
   source: string;
 }

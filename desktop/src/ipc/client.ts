@@ -22,23 +22,53 @@ import type {
   ReviewPage,
   ReviewRequest,
   ScanRequest,
+  SafeCommandError,
   SafePreferences,
+  SafeValidationIssue,
   TranslationRequest,
 } from "../domain/contracts";
 
 export type JobEventHandler = (event: JobEvent) => void;
 
 export class AppError extends Error {
-  constructor() {
-    super("Não foi possível concluir a operação.");
+  validationIssue?: SafeValidationIssue;
+
+  constructor(payload: SafeCommandError = { message: "Não foi possível concluir a operação." }) {
+    super(payload.message || "Não foi possível concluir a operação.");
     this.name = "AppError";
+    this.validationIssue = payload.validationIssue;
   }
 }
 
+function isSafeValidationIssue(value: unknown): value is SafeValidationIssue {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return typeof candidate.rule === "string"
+    && typeof candidate.nextAction === "string"
+    && (candidate.fileIdentifier === undefined || typeof candidate.fileIdentifier === "string");
+}
+
+function safeCommandErrorFrom(error: unknown): SafeCommandError | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const candidate = error as Record<string, unknown>;
+  if (typeof candidate.message !== "string") return undefined;
+  if (candidate.validationIssue !== undefined && !isSafeValidationIssue(candidate.validationIssue)) {
+    return undefined;
+  }
+  return {
+    message: candidate.message,
+    validationIssue: candidate.validationIssue,
+  };
+}
+
 function appError(error: unknown): AppError {
-  const details = error instanceof Error ? error.message : String(error);
+  const details = error instanceof Error
+    ? error.message
+    : typeof error === "string"
+      ? error
+      : JSON.stringify(error);
   console.error("Tauri IPC error", details);
-  return new AppError();
+  return new AppError(safeCommandErrorFrom(error));
 }
 
 function channelFor(onEvent: JobEventHandler): Channel<JobEvent> {
