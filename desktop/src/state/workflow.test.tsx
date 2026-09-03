@@ -184,6 +184,45 @@ test("marks a no-tokens completion as needing review", () => {
   expect(completed.job).toMatchObject({ id: "job-7", outcome: "needs_review" });
 });
 
+test("clears a stale review pair before a new no-tokens job can finish", () => {
+  const staleReview = workflowReducer(initialWorkflowState, {
+    type: "reviewLoaded",
+    projectId: "older-game",
+    reportArtifactId: "older-report-artifact",
+  });
+
+  const running = workflowReducer(staleReview, {
+    type: "jobStarted",
+    jobId: "fresh-no-tokens",
+    operation: "noTokens",
+  });
+
+  expect(running.review).toBeUndefined();
+});
+
+test("uses the current job managed project when a fresh no-tokens run needs review", () => {
+  const staleReview = workflowReducer(initialWorkflowState, {
+    type: "reviewLoaded",
+    projectId: "older-game",
+    reportArtifactId: "older-report-artifact",
+  });
+  const running = workflowReducer(staleReview, {
+    type: "jobStarted",
+    jobId: "fresh-no-tokens",
+    operation: "noTokens",
+    projectId: "fresh-game",
+  });
+
+  const completed = workflowReducer(running, {
+    type: "jobFinished",
+    jobId: "fresh-no-tokens",
+    outcome: "needs_review",
+  });
+
+  expect(completed.review).toEqual({ projectId: "fresh-game" });
+  expect(JSON.stringify(completed.review)).not.toMatch(/older-game|older-report-artifact/);
+});
+
 test("tracks progress for the active job", () => {
   const running = workflowReducer(initialWorkflowState, {
     type: "jobStarted",

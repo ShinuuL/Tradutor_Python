@@ -68,7 +68,7 @@ const hydration: PersistenceHydration = {
     chunkSize: 8,
     lowCostThreshold: 0.75,
   },
-  recentProjects: [{ projectId: "game-1", projectDirectory: "C:/Managed/game-1" }],
+  recentProjects: [],
 };
 
 const reviewPage: ReviewPage = {
@@ -82,6 +82,18 @@ const reviewPage: ReviewPage = {
   pageSize: 25,
   totalPages: 1,
   reportArtifactId: "artifact-review-game-1",
+};
+
+const secondReviewPage: ReviewPage = {
+  rows: [
+    { itemId: "R-9", status: "failed", file: "game/route2.rpy", line: "19", source: "Tchau", translated: "", notes: "retry" },
+  ],
+  counts: { tmHit: 0, llm: 0, pending: 0, needsReview: 0, failed: 1, skip: 0 },
+  total: 1,
+  page: 0,
+  pageSize: 25,
+  totalPages: 1,
+  reportArtifactId: "artifact-review-game-2",
 };
 
 const applySummary: ApplySummary = {
@@ -105,14 +117,14 @@ beforeEach(() => {
   });
   mocks.detectAdapter.mockResolvedValue({ engine: "renpy", adapter: "RenPyAdapter", metadata: {} });
   mocks.startScan.mockResolvedValue("scan-job-1");
-  mocks.startNoTokens.mockResolvedValue("no-tokens-job-1");
+  mocks.startNoTokens.mockResolvedValue({ jobId: "no-tokens-job-1", projectId: "game-1" });
   mocks.startSelectedRetry.mockResolvedValue("retry-job-1");
   mocks.loadReview.mockResolvedValue(reviewPage);
   mocks.prepareApply.mockResolvedValue(applySummary);
   mocks.savePreferences.mockResolvedValue(hydration);
 });
 
-test("runs the managed no-tokens review path through a sealed apply summary without free write inputs", async () => {
+test("runs a first-session managed no-tokens review path through a sealed apply summary without free write inputs", async () => {
   let scanEvents: JobEventHandler | undefined;
   let noTokensEvents: JobEventHandler | undefined;
   let retryEvents: JobEventHandler | undefined;
@@ -126,7 +138,7 @@ test("runs the managed no-tokens review path through a sealed apply summary with
   });
   mocks.startNoTokens.mockImplementation(async (_request, onEvent: JobEventHandler) => {
     noTokensEvents = onEvent;
-    return "no-tokens-job-1";
+    return { jobId: "no-tokens-job-1", projectId: "game-1" };
   });
   mocks.startSelectedRetry.mockImplementation(async (_request, onEvent: JobEventHandler) => {
     retryEvents = onEvent;
@@ -230,4 +242,138 @@ test("runs the managed no-tokens review path through a sealed apply summary with
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Voltar" }));
   await waitFor(() => expect(applyTrigger).toHaveFocus());
+});
+
+test("replaces the prior managed review pair when a second no-tokens run needs review", async () => {
+  let firstScanEvents: JobEventHandler | undefined;
+  let secondScanEvents: JobEventHandler | undefined;
+  let firstNoTokensEvents: JobEventHandler | undefined;
+  let secondNoTokensEvents: JobEventHandler | undefined;
+  let retryEvents: JobEventHandler | undefined;
+
+  mocks.open
+    .mockResolvedValueOnce("C:/Games/game-1")
+    .mockResolvedValueOnce("C:/Managed/game-1")
+    .mockResolvedValueOnce("C:/Managed/game-1/translated")
+    .mockResolvedValueOnce("C:/Managed/game-2")
+    .mockResolvedValueOnce("C:/Managed/game-2/translated");
+  mocks.startScan
+    .mockImplementationOnce(async (_request, onEvent: JobEventHandler) => {
+      firstScanEvents = onEvent;
+      return "scan-job-1";
+    })
+    .mockImplementationOnce(async (_request, onEvent: JobEventHandler) => {
+      secondScanEvents = onEvent;
+      return "scan-job-2";
+    });
+  mocks.startNoTokens
+    .mockImplementationOnce(async (_request, onEvent: JobEventHandler) => {
+      firstNoTokensEvents = onEvent;
+      return { jobId: "no-tokens-job-1", projectId: "game-1" };
+    })
+    .mockImplementationOnce(async (_request, onEvent: JobEventHandler) => {
+      secondNoTokensEvents = onEvent;
+      return { jobId: "no-tokens-job-2", projectId: "game-2" };
+    });
+  mocks.startSelectedRetry.mockImplementation(async (_request, onEvent: JobEventHandler) => {
+    retryEvents = onEvent;
+    return "retry-job-2";
+  });
+  mocks.loadReview.mockImplementation(async (request) => {
+    if (request.projectId === "game-2") return secondReviewPage;
+    return reviewPage;
+  });
+  mocks.prepareApply.mockResolvedValue({
+    ...applySummary,
+    translatedDir: "C:/Managed/game-2/translated",
+    manifestPath: "C:/Managed/game-2/manifests/applied.json",
+    summaryHash: "sealed-summary-2",
+  });
+
+  render(<App />);
+
+  await waitFor(() => expect(mocks.loadPersistedState).toHaveBeenCalledOnce());
+
+  fireEvent.click(screen.getByRole("button", { name: "Adicionar pasta de jogo" }));
+  await screen.findByText("Adapter: RenPyAdapter");
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar destino do relatório" }));
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar varredura" }));
+  await waitFor(() => expect(firstScanEvents).toBeDefined());
+
+  await act(async () => {
+    firstScanEvents?.({ event: "artifact", jobId: "scan-job-1", kind: "scan", path: "C:/Managed/game-1/scan.jsonl" } as JobEvent);
+    firstScanEvents?.({ event: "finished", jobId: "scan-job-1", outcome: "succeeded", exitCode: 0 } as JobEvent);
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar pasta de saída" }));
+  await waitFor(() => expect(screen.getByLabelText("Pasta de saída")).toHaveValue("C:/Managed/game-1/translated"));
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar tradução" }));
+  await waitFor(() => expect(firstNoTokensEvents).toBeDefined());
+
+  await act(async () => {
+    firstNoTokensEvents?.({ event: "finished", jobId: "no-tokens-job-1", outcome: "needs_review", exitCode: 2 } as JobEvent);
+  });
+
+  expect(await screen.findByRole("table", { name: "Itens para revisão" })).toBeInTheDocument();
+  await waitFor(() => expect(mocks.loadReview).toHaveBeenLastCalledWith({
+    projectId: "game-1",
+    sortBy: "itemId",
+    sortDirection: "ascending",
+    page: 0,
+    pageSize: 25,
+  }));
+
+  fireEvent.click(screen.getByRole("button", { name: /Preparar/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar destino do relatório" }));
+  await waitFor(() => expect(screen.getByLabelText("Destino do relatório")).toHaveValue("C:/Managed/game-2"));
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar varredura" }));
+  await waitFor(() => expect(secondScanEvents).toBeDefined());
+
+  await act(async () => {
+    secondScanEvents?.({ event: "artifact", jobId: "scan-job-2", kind: "scan", path: "C:/Managed/game-2/scan.jsonl" } as JobEvent);
+    secondScanEvents?.({ event: "finished", jobId: "scan-job-2", outcome: "succeeded", exitCode: 0 } as JobEvent);
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar pasta de saída" }));
+  await waitFor(() => expect(screen.getByLabelText("Pasta de saída")).toHaveValue("C:/Managed/game-2/translated"));
+  fireEvent.click(screen.getByRole("button", { name: "Iniciar tradução" }));
+  await waitFor(() => expect(secondNoTokensEvents).toBeDefined());
+
+  await act(async () => {
+    secondNoTokensEvents?.({ event: "finished", jobId: "no-tokens-job-2", outcome: "needs_review", exitCode: 2 } as JobEvent);
+  });
+
+  expect(await screen.findByRole("table", { name: "Itens para revisão" })).toBeInTheDocument();
+  await waitFor(() => expect(mocks.loadReview).toHaveBeenLastCalledWith({
+    projectId: "game-2",
+    sortBy: "itemId",
+    sortDirection: "ascending",
+    page: 0,
+    pageSize: 25,
+  }));
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar item R-9" }));
+  fireEvent.click(screen.getByRole("button", { name: "Repetir 1 item selecionado" }));
+  await waitFor(() => expect(retryEvents).toBeDefined());
+  expect(mocks.startSelectedRetry).toHaveBeenLastCalledWith({
+    projectId: "game-2",
+    reportArtifactId: "artifact-review-game-2",
+    itemIds: ["R-9"],
+  }, expect.any(Function));
+
+  await act(async () => {
+    retryEvents?.({ event: "finished", jobId: "retry-job-2", outcome: "succeeded", exitCode: 0 } as JobEvent);
+  });
+
+  await waitFor(() => expect(screen.getByRole("button", { name: /Aplicar.*Concluída/ })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: /Aplicar.*Concluída/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Revisar aplicação" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "Revisar aplicação da tradução" });
+  expect(dialog).toHaveTextContent("sealed-summary-2");
+  expect(mocks.prepareApply).toHaveBeenLastCalledWith({ reportArtifactId: "artifact-review-game-2" });
+  expect(JSON.stringify([
+    mocks.startSelectedRetry.mock.calls.at(-1)?.[0],
+    mocks.prepareApply.mock.calls.at(-1)?.[0],
+  ])).not.toMatch(/artifact-review-game-1|game-1\/translated/i);
 });

@@ -78,6 +78,11 @@ export interface TranslationRequest {
   chunkSize: number;
 }
 
+export interface ManagedJobStart {
+  jobId: string;
+  projectId: string;
+}
+
 export interface RetrySelectionRequest {
   projectId: string;
   reportArtifactId: string;

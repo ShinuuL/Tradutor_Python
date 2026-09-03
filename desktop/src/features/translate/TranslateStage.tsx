@@ -28,12 +28,17 @@ export function TranslateStage() {
   const start = async () => {
     if (!translate.scanJsonl || !translate.outputDir.trim()) return;
     try {
-      const jobId = translate.mode === "noTokens"
+      const start = translate.mode === "noTokens"
         ? await startNoTokens({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, engineName: "auto", ...(translate.gameTm ? { gameTm: translate.gameTm } : {}), ...(translate.globalTm ? { globalTm: translate.globalTm } : {}) }, onEvent)
         : translate.mode === "lowCost"
           ? await startLowCost({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, chunkSize: translate.chunkSize, threshold: translate.threshold, ...(translate.gameTm ? { gameTm: translate.gameTm } : {}), ...(translate.globalTm ? { globalTm: translate.globalTm } : {}), ...(translate.engineUrl ? { engineUrl: translate.engineUrl } : {}), ...(translate.engineModel ? { engineModel: translate.engineModel } : {}) }, onEvent)
           : await startTranslation({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, mode: "translate", chunkSize: translate.chunkSize }, onEvent);
-      dispatch({ type: "jobStarted", jobId, operation: translate.mode });
+      dispatch({
+        type: "jobStarted",
+        jobId: typeof start === "string" ? start : start.jobId,
+        operation: translate.mode,
+        ...(typeof start === "string" ? {} : { projectId: start.projectId }),
+      });
     } catch {
       dispatch({ type: "jobFailed", jobId: state.job?.id ?? "translation", message: "Não foi possível iniciar a tradução.", recoverable: true });
     }

@@ -83,6 +83,14 @@ pub struct RecentProjectReference {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
+pub struct ManagedJobStart {
+    pub job_id: String,
+    pub project_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
 pub struct RegisteredArtifactReference {
     pub artifact_id: String,
     pub project_id: String,
@@ -701,6 +709,22 @@ mod tests {
             r#"{"reportArtifactId":"artifact-7","gameRoot":"C:/Games/game"}"#,
         )
         .is_err());
+    }
+
+    #[test]
+    fn managed_job_start_serializes_only_managed_ids() {
+        let started = ManagedJobStart {
+            job_id: "job-11".into(),
+            project_id: "game-1".into(),
+        };
+
+        assert_eq!(
+            serde_json::to_value(started).expect("serialize managed job start"),
+            serde_json::json!({
+                "jobId": "job-11",
+                "projectId": "game-1"
+            })
+        );
     }
 
     #[test]

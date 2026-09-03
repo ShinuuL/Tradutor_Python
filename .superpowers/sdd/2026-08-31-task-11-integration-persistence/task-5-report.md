@@ -1,69 +1,92 @@
 # Task 5 report — Fluxo React ponta a ponta e verificação final
 
+Date: 2026-09-02
+
 ## Status
 
-Implementação concluída. A Task 5 adiciona um fluxo React ponta a ponta com IPC falso e uma ponte mínima de estado para encaminhar um resultado `needs_review` ao projeto **já gerenciado e revalidado** que corresponde exatamente ao diretório de relatório selecionado.
+Fix round 1/5 concluído. O fluxo React agora substitui qualquer `state.review` antigo quando um novo job `noTokens` começa, e o par gerenciado de revisão passa a nascer do `projectId` devolvido pelo backend no próprio `start_no_tokens`, sem depender de hidratação prévia ou de reconciliação por path livre.
 
 ## Alterações
 
 - `desktop/src/App.e2e.test.tsx`
-  - Novo teste que monta `App` real com `isTauri()` e IPC/dialog falsos.
-  - Percorre Preparar → scan → Traduzir sem tokens → `needs_review` → Revisar → filtro → retry → resumo selado de Apply.
-  - Confirma hidratação de preferências e primeira página limitada do histórico (`{ page: 0, pageSize: 25 }`).
-  - Confirma que campos de paths são somente leitura e que os requests são DTOs fechados: scan/no-tokens sem flags de escrita, confirmação ou autorização; retry somente envia `projectId`, `reportArtifactId` e IDs selecionados.
-  - Confirma que Apply e Restore continuam separados: abrir o resumo Apply não consulta manifesto nem prepara Restore. Também confirma foco dentro do diálogo e retorno ao disparador após voltar.
+  - O teste original passou a cobrir explicitamente a primeira sessão com `recentProjects: []`.
+  - Novo E2E real com duas revisões consecutivas: primeiro relatório `game-1`, depois novo `noTokens -> needs_review` para `game-2`, validando que retry/apply usam apenas o par gerenciado mais recente.
 - `desktop/src/state/workflow.tsx`
-  - `WorkflowReview.reportArtifactId` pode estar ausente somente no curto intervalo entre um `needs_review` de `noTokens` e a resposta validada de `loadReview`.
-  - Quando o job termina como `needs_review`, o reducer associa a revisão exclusivamente a uma referência recente cujo `projectDirectory` seja igual ao `outputBase` selecionado. Não aceita um projeto recente diferente nem paths novos.
-  - `ReviewStage` carrega o relatório pelo `projectId` gerenciado; somente o `reportArtifactId` devolvido pelo backend libera retry e Apply.
+  - `jobStarted` para `scan` e `noTokens` limpa qualquer `review` anterior.
+  - `jobFinished(needs_review)` para `noTokens` passa a instalar somente `{ projectId }` do job ativo, deixando o `reportArtifactId` chegar depois por `loadReview`.
+- `desktop/src/state/workflow.test.tsx`
+  - Regressões cobrindo limpeza do par antigo e adoção do `projectId` do job atual.
+- `desktop/src/domain/contracts.ts`
+  - Novo DTO `ManagedJobStart`.
+- `desktop/src/ipc/client.ts`
+  - `startNoTokens` agora retorna `ManagedJobStart`.
+- `desktop/src/features/translate/TranslateStage.tsx`
+  - O dispatch de `jobStarted` usa o `projectId` gerenciado quando o modo é `noTokens`.
+- `desktop/src/ipc/client.test.ts`
+  - Cobertura do retorno tipado de `startNoTokens`.
+- `desktop/src-tauri/src/contracts.rs`
+  - Novo contrato Rust `ManagedJobStart` com serialização camelCase.
+- `desktop/src-tauri/src/commands/mod.rs`
+  - `start_no_tokens` agora responde `{ jobId, projectId }`, ambos gerenciados pelo backend.
 
 ## Evidência RED → GREEN
 
-RED, antes da ponte de integração:
+RED inicial no frontend:
 
 ```text
-npm.cmd test -- --run src/App.e2e.test.tsx
+npm.cmd test -- --run src/App.e2e.test.tsx src/features/translate/TranslateStage.test.tsx src/state/workflow.test.tsx
 
-FAIL: Unable to find role="table" and name "Itens para revisão"
+FAIL src/App.e2e.test.tsx
+- first-session managed no-tokens review path: table "Itens para revisão" não aparecia
+- second no-tokens review path: segundo ciclo ainda podia prender o fluxo ao estado anterior
 ```
 
-Após o evento `finished(needs_review)`, a aplicação mostrava “Nenhum relatório gerenciado está disponível para revisão.” porque o estado não carregava uma referência de projeto para a etapa Revisar.
+Diagnóstico confirmado:
 
-GREEN focalizado final:
+- O reducer já aceitava `projectId`, mas `TranslateStage` ainda tratava `startNoTokens` como `string`.
+- Sem o `projectId` gerenciado do job atual, a revisão dependia de hidratação/path antigo e o segundo ciclo podia reaproveitar associação velha.
+
+GREEN focalizado:
 
 ```text
-npm.cmd test -- --run src/App.e2e.test.tsx
+npm.cmd test -- --run src/App.e2e.test.tsx src/ipc/client.test.ts src/features/translate/TranslateStage.test.tsx src/state/workflow.test.tsx
 
-1 passed; 0 failed
+4 files passed, 38 tests passed
 ```
 
-Também foram executados durante o ciclo:
+## Verificação final
 
-```text
-npm.cmd test -- --run src/App.e2e.test.tsx src/state/workflow.test.tsx src/features/review/ReviewStage.test.tsx src/features/apply/ApplyStage.test.tsx
+- `npm.cmd test -- --run`
+  - PASS: 11 arquivos, 78 testes
+- `npm.cmd run lint`
+  - PASS
+- `npm.cmd run build`
+  - PASS
+- `cargo test --manifest-path desktop/src-tauri/Cargo.toml`
+  - PASS: 96 unitários Rust + 4 worker contract tests
+- `cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings`
+  - PASS
+- `git diff --check`
+  - PASS
 
-45 passed; 0 failed
-```
+Python:
 
-## Verificação final fresca
-
-- `npm.cmd test -- --run`: 11 arquivos, 74 testes aprovados.
-- `npm.cmd run lint`: saída 0.
-- `npm.cmd run build`: saída 0; TypeScript e Vite concluídos.
-- `cargo test`: 95 unitários Rust + 4 contratos de worker, todos aprovados; doc-tests sem falhas.
-- `cargo clippy -- -D warnings`: saída 0.
-- `C:\Users\kinga\AppData\Local\Python\bin\python.exe -m pytest translation_reference\tests\test_cli_events.py translation_reference\tests\test_tm_db.py`: 41 aprovados.
-- `git diff --check`: saída 0.
+- `C:\Users\kinga\AppData\Local\Python\bin\python.exe -m pytest translation_reference\tests`
+  - No sandbox: 516 passed, 58 skipped, 4 falhas ambientais (`WinError 6` em `subprocess` e Tcl ausente)
+  - Fora do sandbox: 570 passed, 5 errors, 3 failed
+- `C:\Users\kinga\AppData\Local\Python\bin\python.exe -m pytest translation_reference\tests\test_build_tauri_sidecars.py --basetemp .pytest-tmp`
+  - 12 passed, 1 failed
+  - O `--basetemp` elimina os 5 errors de `tmp_path`/`PermissionError` em `%LOCALAPPDATA%\Temp\pytest-of-kinga`
+- `C:\Users\kinga\AppData\Local\Programs\Python\Python312\python.exe -m unittest translation_reference.tests.test_build_cli`
+  - PASS: 2 testes
 
 ## Segurança e escopo
 
-- Nenhum token de confirmação/autorização, segredo, flag destrutiva ou path de TM é persistido ou incluído pelos DTOs verificados.
-- Não houve execução de Apply/Restore, escrita em jogo, nem alteração dos fluxos de confirmação da Task 10.
-- A associação transitória de revisão usa apenas uma referência persistida e gerenciada que coincide exatamente com o diretório de relatório escolhido. O backend ainda valida o projeto e gera o `reportArtifactId` antes de qualquer retry/Apply.
-- O teste não cria arquivos de jogo nem usa paths fora de valores simulados.
+- Retry e Apply continuam fechados em `projectId` + `reportArtifactId` gerenciados; nenhum path livre foi reintroduzido.
+- Nenhum token, autorização, flag destrutiva ou segredo foi persistido ou enviado pelos DTOs novos.
+- O `reportArtifactId` antigo deixa de sobreviver a um novo ciclo `noTokens`.
 
 ## Preocupações
 
-- A suíte Python ampla (`pytest translation_reference/tests`) foi tentada no sandbox e terminou com 4 falhas ambientais: `WinError 50` ao criar subprocessos e uma instalação Tcl indisponível. Os testes relevantes foram repetidos fora do sandbox e aprovaram (41/41). As falhas não apontam para os arquivos alterados nesta Task.
-- `cargo test` emite o aviso preexistente `linker_messages`; Clippy com `-D warnings` permanece limpo.
-- Prettier não está instalado em `desktop/node_modules`; nenhuma dependência foi adicionada fora do escopo.
+- Permanece 1 falha de ambiente reproduzível em `translation_reference/tests/test_build_tauri_sidecars.py::test_built_sidecars_show_help_on_windows_x64`: `subprocess.run(..., capture_output=True)` quebra com `WinError 6`/`WinError 50` sob o runtime `C:\Users\kinga\AppData\Local\Python\pythoncore-3.14-64\python.exe` usado por `sys.executable` dentro do harness. Isso não apontou para regressão nos arquivos alterados e não se reproduziu nos 2 testes de CLI quando executados com `Python312`.
+- `cargo test` ainda emite o warning preexistente `linker_messages`; `clippy -D warnings` permanece limpo.

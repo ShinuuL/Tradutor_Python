@@ -13,6 +13,7 @@ import type {
   JobEvent,
   JobHistoryPage,
   LowCostRequest,
+  ManagedJobStart,
   NoTokensRequest,
   PrepareRestoreRequest,
   PersistenceHydration,
@@ -89,8 +90,8 @@ export async function startSelectedRetry(request: RetrySelectionRequest, onEvent
   return invoke<string>("start_selected_retry", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
-export async function startNoTokens(request: NoTokensRequest, onEvent: JobEventHandler): Promise<string> {
-  return invoke<string>("start_no_tokens", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
+export async function startNoTokens(request: NoTokensRequest, onEvent: JobEventHandler): Promise<ManagedJobStart> {
+  return invoke<ManagedJobStart>("start_no_tokens", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
 export async function startLowCost(request: LowCostRequest, onEvent: JobEventHandler): Promise<string> {

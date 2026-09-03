@@ -28,6 +28,7 @@ export type WorkflowStatus = "blocked" | "ready" | "running" | "completed" | "at
 interface WorkflowJob {
   id: string;
   operation: Operation;
+  projectId?: string;
   outcome?: JobOutcome;
 }
 
@@ -107,7 +108,7 @@ export type WorkflowAction =
   | { type: "preferencesPersisted"; revision: number }
   | { type: "preferencesPersistenceFailed"; revision: number }
   | { type: "stageSelected"; stage: WorkflowStage }
-  | { type: "jobStarted"; jobId: string; operation: Operation }
+  | { type: "jobStarted"; jobId: string; operation: Operation; projectId?: string }
   | { type: "jobProgressed"; jobId: string; completed: number; total: number }
   | { type: "jobFinished"; jobId: string; outcome: JobOutcome }
   | { type: "jobFailed"; jobId: string; message: string; recoverable: boolean }
@@ -389,7 +390,12 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
       return {
         ...state,
         status: "running",
-        job: { id: action.jobId, operation: action.operation },
+        job: {
+          id: action.jobId,
+          operation: action.operation,
+          ...(action.projectId ? { projectId: action.projectId } : {}),
+        },
+        review: ["scan", "noTokens"].includes(action.operation) ? undefined : state.review,
         progress: undefined,
         error: undefined,
         logs: [],
@@ -400,9 +406,6 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
       return { ...state, progress: { completed: action.completed, total: action.total } };
     case "jobFinished": {
       if (state.job?.id !== action.jobId) return state;
-      const reviewProject = action.outcome === "needs_review" && state.job.operation === "noTokens" && !state.review
-        ? state.persistence.recentProjects.find((project) => project.projectDirectory === state.prepare.outputBase)
-        : undefined;
       const status = action.outcome === "needs_review"
         ? "attention"
         : action.outcome === "succeeded"
@@ -415,7 +418,9 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
         activeStage: action.outcome === "needs_review" ? "review" : state.activeStage,
         status,
         job: { ...state.job, outcome: action.outcome },
-        review: reviewProject ? { projectId: reviewProject.projectId } : state.review,
+        review: action.outcome === "needs_review" && state.job.operation === "noTokens"
+          ? state.job.projectId ? { projectId: state.job.projectId } : undefined
+          : state.review,
         error: action.outcome === "failed"
           ? state.error ?? { message: "A operação falhou.", recoverable: true }
           : state.error,

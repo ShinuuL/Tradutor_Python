@@ -35,7 +35,7 @@ test("offers all translation modes and hides Ollama controls in no-token mode", 
 });
 
 test("sends no Ollama configuration in no-token mode", async () => {
-  startNoTokensMock.mockResolvedValue("job-no-tokens");
+  startNoTokensMock.mockResolvedValue({ jobId: "job-no-tokens", projectId: "game-1" });
   render(<WorkflowProvider><SeededStage /></WorkflowProvider>);
   await screen.findByRole("radiogroup", { name: "Modo de tradução" });
 

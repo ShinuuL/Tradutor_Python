@@ -9,7 +9,7 @@ use crate::commands::args::{
 use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
     validate_adapter_root, AdapterDetection, ApplyConfirmationRequest, ContractError,
-    ImportTranslationMemoryRequest, JobEvent, Operation, PrepareApplyRequest,
+    ImportTranslationMemoryRequest, JobEvent, ManagedJobStart, Operation, PrepareApplyRequest,
     PrepareRestoreRequest, RestoreConfirmationRequest, RetrySelectionRequest, SafeCommandError,
     ScanRequest, TranslationRequest,
 };
@@ -512,7 +512,7 @@ pub fn start_no_tokens(
     supervisor: tauri::State<'_, JobSupervisor>,
     request: NoTokensRequest,
     channel: tauri::ipc::Channel<JobEvent>,
-) -> Result<JobId, String> {
+) -> Result<ManagedJobStart, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     let project = translation_project(
         &paths.projects_dir,
@@ -531,6 +531,10 @@ pub fn start_no_tokens(
         &paths.global_tm_path(),
         &paths.sqlite_tm_path(),
     );
+    let project_id = project
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .ok_or_else(|| ContractError::OutsideProject.to_string())?;
     supervisor
         .start(
             Operation::NoTokens,
@@ -538,6 +542,10 @@ pub fn start_no_tokens(
             artifacts,
             persisted_sink_for_project(&app_handle, &project, channel)?,
         )
+        .map(|job_id| ManagedJobStart {
+            job_id: job_id.as_str().to_owned(),
+            project_id: project_id.clone(),
+        })
         .map_err(|error| error.to_string())
 }
 

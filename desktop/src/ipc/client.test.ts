@@ -60,6 +60,20 @@ test("starts a scan with its typed payload and delivers job events through a cha
   expect(events).toEqual(["started"]);
 });
 
+test("starts no-tokens with a managed project response", async () => {
+  invokeMock.mockResolvedValue({ jobId: "job-11", projectId: "game-1" });
+  const onEvent = () => undefined;
+
+  await expect(
+    startNoTokens({ scanJsonl: "scan.jsonl", outputDir: "out", engineName: "renpy" }, onEvent),
+  ).resolves.toEqual({ jobId: "job-11", projectId: "game-1" });
+
+  expect(invokeMock).toHaveBeenCalledWith("start_no_tokens", {
+    request: { scanJsonl: "scan.jsonl", outputDir: "out", engineName: "renpy" },
+    channel: expect.any(Channel),
+  });
+});
+
 test("converts Tauri failures into a user-safe error and logs technical details", async () => {
   invokeMock.mockRejectedValue("sidecar process exited with code 1");
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
