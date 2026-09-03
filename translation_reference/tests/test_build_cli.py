@@ -23,6 +23,7 @@ class TestBuildHelp(unittest.TestCase):
     def test_help_exit_zero(self):
         resultado = subprocess.run(
             [sys.executable, str(BUILD_PY), "--help"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=30,
@@ -49,6 +50,7 @@ class TestBuildTargetInvalido(unittest.TestCase):
                 "--target",
                 "target_que_nao_existe",
             ],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=30,

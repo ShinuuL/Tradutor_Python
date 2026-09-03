@@ -26,7 +26,10 @@ class ThemeTokenTests(unittest.TestCase):
     def test_panel_frame_has_no_inner_relief_or_border(self):
         if platform.system() != "Windows" and not os.environ.get("DISPLAY"):
             self.skipTest("Sem display disponivel")
-        root = tk.Tk()
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(f"Tk indisponível: {error}")
         self.addCleanup(root.destroy)
         style = configure_fluent_night(root)
 

@@ -161,6 +161,7 @@ def test_built_sidecars_show_help_on_windows_x64():
         assert executable.is_file(), "Sidecar ausente: %s" % executable
         result = subprocess.run(
             [str(executable), "--help"],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,
             encoding="utf-8",
