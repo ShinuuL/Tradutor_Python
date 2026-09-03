@@ -31,6 +31,8 @@ test("offers all translation modes and hides Ollama controls in no-token mode", 
   fireEvent.click(screen.getByRole("radio", { name: /Sem tokens/i }));
 
   expect(screen.queryByLabelText("URL do Ollama")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Memória do jogo")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Memória global")).not.toBeInTheDocument();
   expect(screen.getByText(/somente memória\/glossário/i)).toBeInTheDocument();
 });
 

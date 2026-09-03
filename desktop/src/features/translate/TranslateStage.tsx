@@ -14,7 +14,7 @@ export function TranslateStage() {
   const { state, dispatch } = useWorkflow();
   const { translate } = state;
   const configure = (changes: Partial<typeof translate>) => dispatch({ type: "translationConfigured", payload: { ...translate, ...changes } });
-  const selectPath = async (field: "outputDir" | "gameTm" | "globalTm", title: string, directory: boolean) => {
+  const selectPath = async (field: "outputDir", title: string, directory: boolean) => {
     const selection = await open({ directory, multiple: false, title });
     if (typeof selection === "string") configure({ [field]: selection });
   };
@@ -29,9 +29,9 @@ export function TranslateStage() {
     if (!translate.scanJsonl || !translate.outputDir.trim()) return;
     try {
       const start = translate.mode === "noTokens"
-        ? await startNoTokens({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, engineName: "auto", ...(translate.gameTm ? { gameTm: translate.gameTm } : {}), ...(translate.globalTm ? { globalTm: translate.globalTm } : {}) }, onEvent)
+        ? await startNoTokens({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, engineName: "auto" }, onEvent)
         : translate.mode === "lowCost"
-          ? await startLowCost({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, chunkSize: translate.chunkSize, threshold: translate.threshold, ...(translate.gameTm ? { gameTm: translate.gameTm } : {}), ...(translate.globalTm ? { globalTm: translate.globalTm } : {}), ...(translate.engineUrl ? { engineUrl: translate.engineUrl } : {}), ...(translate.engineModel ? { engineModel: translate.engineModel } : {}) }, onEvent)
+          ? await startLowCost({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, chunkSize: translate.chunkSize, threshold: translate.threshold, ...(translate.engineUrl ? { engineUrl: translate.engineUrl } : {}), ...(translate.engineModel ? { engineModel: translate.engineModel } : {}) }, onEvent)
           : await startTranslation({ scanJsonl: translate.scanJsonl, outputDir: translate.outputDir, mode: "translate", chunkSize: translate.chunkSize }, onEvent);
       dispatch({
         type: "jobStarted",
@@ -56,8 +56,6 @@ export function TranslateStage() {
     </fieldset>
     <div className="form-grid">
       <label>Pasta de saída<input value={translate.outputDir} readOnly /></label><button type="button" onClick={() => selectPath("outputDir", "Selecione a pasta de saída", true)}>Selecionar pasta de saída</button>
-      <label>Memória do jogo<input value={translate.gameTm} readOnly /></label><button type="button" onClick={() => selectPath("gameTm", "Selecione a memória do jogo", false)}>Selecionar memória do jogo</button>
-      <label>Memória global<input value={translate.globalTm} readOnly /></label><button type="button" onClick={() => selectPath("globalTm", "Selecione a memória global", false)}>Selecionar memória global</button>
       {translate.mode !== "noTokens" && <><label>Tamanho do lote<input type="number" min="1" value={translate.chunkSize} onChange={(event) => configure({ chunkSize: Number(event.target.value) })} /></label><label>URL do Ollama<input value={translate.engineUrl} onChange={(event) => configure({ engineUrl: event.target.value })} /></label><label>Modelo Ollama<input value={translate.engineModel} onChange={(event) => configure({ engineModel: event.target.value })} /></label></>}
       {translate.mode === "lowCost" && <label>Limite de similaridade<input type="number" min="0" max="1" step="0.01" value={translate.threshold} onChange={(event) => configure({ threshold: Number(event.target.value) })} /></label>}
     </div>

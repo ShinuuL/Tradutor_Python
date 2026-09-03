@@ -3,7 +3,8 @@ use crate::confirmation::{
     secure_id, AffectedArtifact, ApplySummary, ConfirmationError, ConfirmationStore,
 };
 use crate::contracts::{
-    PrepareApplyRequest, PrepareRestoreRequest, RetrySelectionRequest, SafeValidationIssue,
+    PrepareApplyRequest, PrepareRestoreRequest, RegisteredArtifactReference, RetrySelectionRequest,
+    SafeValidationIssue,
 };
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
@@ -328,6 +329,30 @@ struct RestoreSnapshotManifestFile {
 }
 
 impl ReportState {
+    pub fn from_persisted_artifacts(
+        projects_dir: &Path,
+        artifacts: &[RegisteredArtifactReference],
+    ) -> Result<Self, ReportError> {
+        let canonical_projects = projects_dir
+            .canonicalize()
+            .map_err(|_| ReportError::UnknownProject)?;
+        let mut state = Self::default();
+
+        for artifact in artifacts {
+            state
+                .artifacts
+                .insert_persisted(&canonical_projects, artifact)?;
+            if matches!(
+                persisted_artifact_kind(&artifact.kind),
+                ArtifactKind::Manifest
+            ) {
+                state.latest_manifest_artifact_id = Some(artifact.artifact_id.clone());
+            }
+        }
+
+        Ok(state)
+    }
+
     pub fn load_review(
         &mut self,
         projects_dir: &Path,
@@ -914,6 +939,44 @@ impl ReviewFilter {
 }
 
 impl ArtifactRegistry {
+    fn insert_persisted(
+        &mut self,
+        projects_dir: &Path,
+        artifact: &RegisteredArtifactReference,
+    ) -> Result<(), ReportError> {
+        let canonical_path = artifact
+            .path
+            .canonicalize()
+            .map_err(|_| ReportError::ArtifactChanged)?;
+        if !canonical_path.is_file() {
+            return Err(ReportError::ArtifactChanged);
+        }
+        let canonical_project = resolve_project(projects_dir, &artifact.project_id)?;
+        if !canonical_path.starts_with(&canonical_project) {
+            return Err(ReportError::ArtifactOutsideProject);
+        }
+        let actual = RegisteredArtifactReference::from_file(
+            &artifact.artifact_id,
+            &artifact.project_id,
+            &artifact.kind,
+            &canonical_path,
+        )
+        .map_err(|_| ReportError::ArtifactChanged)?;
+        if actual.sha256 != artifact.sha256 {
+            return Err(ReportError::ArtifactChanged);
+        }
+        self.entries.insert(
+            artifact.artifact_id.clone(),
+            RegisteredArtifact {
+                canonical_path,
+                canonical_project,
+                sha256: actual.sha256,
+                kind: persisted_artifact_kind(&artifact.kind),
+            },
+        );
+        Ok(())
+    }
+
     fn register_or_reuse(
         &mut self,
         project_dir: &Path,
@@ -1007,6 +1070,14 @@ impl ArtifactRegistry {
             .get(artifact_id)
             .ok_or(ReportError::UnknownArtifact)?;
         Ok(registered.sha256.clone())
+    }
+}
+
+fn persisted_artifact_kind(kind: &str) -> ArtifactKind {
+    match kind {
+        "scanJsonl" => ArtifactKind::ScanJsonl,
+        "appliedManifest" | "restoreManifest" => ArtifactKind::Manifest,
+        _ => ArtifactKind::Report,
     }
 }
 
@@ -2051,6 +2122,7 @@ impl From<CsvReviewRow> for ReviewRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contracts::RegisteredArtifactReference;
     use std::fs;
     use std::path::PathBuf;
 
@@ -2227,6 +2299,59 @@ mod tests {
         fs::write(&report, "item_id,status\n1,llm\n").expect("change report");
         assert!(matches!(
             state.preview_artifact(&artifact_id),
+            Err(ReportError::ArtifactChanged)
+        ));
+    }
+
+    #[test]
+    fn persisted_artifact_id_is_rehydrated_for_preview_after_restart() {
+        let root = workspace("rehydrate-artifact");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let artifact = project.join("reports").join("translation_report.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact directory");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let reference = RegisteredArtifactReference::from_file(
+            "artifact-persisted-1",
+            "game-1",
+            "translationCsv",
+            &artifact,
+        )
+        .expect("persisted fixture reference");
+
+        let state = ReportState::from_persisted_artifacts(&projects, &[reference])
+            .expect("rehydrate validated artifact");
+        let preview = state
+            .preview_artifact("artifact-persisted-1")
+            .expect("preview by persisted id");
+
+        assert_eq!(preview.artifact_id, "artifact-persisted-1");
+        assert!(preview.content.contains("T1,llm"));
+    }
+
+    #[test]
+    fn persisted_artifact_rehydration_rejects_a_stale_hash() {
+        let root = workspace("rehydrate-stale-artifact");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let artifact = project.join("reports").join("translation_report.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact directory");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let mut reference = RegisteredArtifactReference::from_file(
+            "artifact-persisted-stale",
+            "game-1",
+            "translationCsv",
+            &artifact,
+        )
+        .expect("persisted fixture reference");
+        reference.sha256 = "0".repeat(64);
+
+        assert!(matches!(
+            ReportState::from_persisted_artifacts(&projects, &[reference]),
             Err(ReportError::ArtifactChanged)
         ));
     }

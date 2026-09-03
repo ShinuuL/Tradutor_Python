@@ -91,11 +91,24 @@ export async function startSelectedRetry(request: RetrySelectionRequest, onEvent
 }
 
 export async function startNoTokens(request: NoTokensRequest, onEvent: JobEventHandler): Promise<ManagedJobStart> {
-  return invoke<ManagedJobStart>("start_no_tokens", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
+  const safeRequest: NoTokensRequest = {
+    scanJsonl: request.scanJsonl,
+    outputDir: request.outputDir,
+    engineName: request.engineName,
+  };
+  return invoke<ManagedJobStart>("start_no_tokens", { request: safeRequest, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
 export async function startLowCost(request: LowCostRequest, onEvent: JobEventHandler): Promise<string> {
-  return invoke<string>("start_low_cost", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
+  const safeRequest: LowCostRequest = {
+    scanJsonl: request.scanJsonl,
+    outputDir: request.outputDir,
+    chunkSize: request.chunkSize,
+    threshold: request.threshold,
+    ...(request.engineUrl ? { engineUrl: request.engineUrl } : {}),
+    ...(request.engineModel ? { engineModel: request.engineModel } : {}),
+  };
+  return invoke<string>("start_low_cost", { request: safeRequest, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
 export async function cancelJob(jobId: string): Promise<CancelResult> {

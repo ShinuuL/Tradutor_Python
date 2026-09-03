@@ -1229,8 +1229,6 @@ mod tests {
                 scan_jsonl: scan.clone(),
                 output_dir: output.clone(),
                 engine_name: "game".into(),
-                game_tm: None,
-                global_tm: None
             },
             tokens_sender
         )
@@ -1244,8 +1242,6 @@ mod tests {
                 output_dir: output,
                 chunk_size: 1,
                 threshold: 0,
-                game_tm: None,
-                global_tm: None,
                 engine_url: None,
                 engine_model: None
             },

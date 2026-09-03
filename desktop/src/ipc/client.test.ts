@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { LowCostRequest, NoTokensRequest } from "../domain/contracts";
 import {
   AppError,
   applyTranslation,
@@ -72,6 +73,31 @@ test("starts no-tokens with a managed project response", async () => {
     request: { scanJsonl: "scan.jsonl", outputDir: "out", engineName: "renpy" },
     channel: expect.any(Channel),
   });
+});
+
+test("strips free translation-memory paths from translation IPC payloads", async () => {
+  invokeMock.mockResolvedValue("job-managed-memory");
+  const onEvent = () => undefined;
+
+  await startNoTokens({
+    scanJsonl: "scan.jsonl",
+    outputDir: "out",
+    engineName: "renpy",
+    gameTm: "C:/frontend-controlled/game.jsonl",
+    globalTm: "C:/frontend-controlled/global.jsonl",
+  } as NoTokensRequest & { gameTm: string; globalTm: string }, onEvent);
+  await startLowCost({
+    scanJsonl: "scan.jsonl",
+    outputDir: "out",
+    chunkSize: 8,
+    threshold: 5,
+    gameTm: "C:/frontend-controlled/game.jsonl",
+    globalTm: "C:/frontend-controlled/global.jsonl",
+  } as LowCostRequest & { gameTm: string; globalTm: string }, onEvent);
+
+  for (const [, payload] of invokeMock.mock.calls) {
+    expect(JSON.stringify(payload)).not.toMatch(/gameTm|globalTm|frontend-controlled/i);
+  }
 });
 
 test("converts Tauri failures into a user-safe error and logs technical details", async () => {

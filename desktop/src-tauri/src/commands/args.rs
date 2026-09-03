@@ -92,8 +92,6 @@ pub struct NoTokensRequest {
     pub scan_jsonl: PathBuf,
     pub output_dir: PathBuf,
     pub engine_name: String,
-    pub game_tm: Option<PathBuf>,
-    pub global_tm: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,8 +102,6 @@ pub struct LowCostRequest {
     pub output_dir: PathBuf,
     pub chunk_size: u8,
     pub threshold: u32,
-    pub game_tm: Option<PathBuf>,
-    pub global_tm: Option<PathBuf>,
     pub engine_url: Option<String>,
     pub engine_model: Option<String>,
 }
@@ -250,11 +246,6 @@ pub fn build_no_tokens_args(request: &NoTokensRequest) -> SidecarCommand {
         "--engine-name",
         OsString::from(&request.engine_name),
     );
-    append_memories(
-        &mut args,
-        request.game_tm.as_deref(),
-        request.global_tm.as_deref(),
-    );
     events_jsonl(&mut args);
     command(
         SidecarProgram::Translator,
@@ -269,15 +260,12 @@ pub fn build_low_cost_args(request: &LowCostRequest) -> SidecarCommand {
     push_path(&mut args, "--out-dir", &request.output_dir);
     push_number(&mut args, "--chunk-size", request.chunk_size);
     push_number(&mut args, "--threshold", request.threshold);
-    append_translation_options(
-        &mut args,
-        &TranslationBuildOptions {
-            game_tm: request.game_tm.clone(),
-            global_tm: request.global_tm.clone(),
-            engine_url: request.engine_url.clone(),
-            engine_model: request.engine_model.clone(),
-        },
-    );
+    if let Some(engine_url) = &request.engine_url {
+        push_value(&mut args, "--engine-url", OsString::from(engine_url));
+    }
+    if let Some(engine_model) = &request.engine_model {
+        push_value(&mut args, "--engine-model", OsString::from(engine_model));
+    }
     events_jsonl(&mut args);
     command(
         SidecarProgram::Translator,
@@ -583,8 +571,6 @@ mod tests {
             scan_jsonl: PathBuf::from("C:/Projetos/scan.jsonl"),
             output_dir: PathBuf::from("C:/Projetos/no-tokens"),
             engine_name: "rpg-maker".into(),
-            game_tm: Some(PathBuf::from("C:/TM/game.jsonl")),
-            global_tm: Some(PathBuf::from("C:/TM/global.jsonl")),
         });
         assert_eq!(
             no_tokens.args,
@@ -596,10 +582,6 @@ mod tests {
                 "C:/Projetos/no-tokens",
                 "--engine-name",
                 "rpg-maker",
-                "--tm",
-                "C:/TM/game.jsonl",
-                "--tm-global",
-                "C:/TM/global.jsonl",
                 "--events-jsonl",
             ])
         );
@@ -608,8 +590,6 @@ mod tests {
             output_dir: PathBuf::from("C:/Projetos/low-cost"),
             chunk_size: 3,
             threshold: 7,
-            game_tm: None,
-            global_tm: Some(PathBuf::from("C:/TM/global.jsonl")),
             engine_url: None,
             engine_model: Some("cheap".into()),
         });
@@ -625,8 +605,6 @@ mod tests {
                 "3",
                 "--threshold",
                 "7",
-                "--tm-global",
-                "C:/TM/global.jsonl",
                 "--engine-model",
                 "cheap",
                 "--events-jsonl",
@@ -636,6 +614,26 @@ mod tests {
             low_cost.required_artifact_kinds,
             vec!["lowCostCsv", "lowCostReport"]
         );
+    }
+
+    #[test]
+    fn translation_ipc_requests_reject_frontend_memory_paths() {
+        let no_tokens = serde_json::from_value::<NoTokensRequest>(serde_json::json!({
+            "scanJsonl": "C:/Projetos/scan.jsonl",
+            "outputDir": "C:/Projetos/no-tokens",
+            "engineName": "rpg-maker",
+            "gameTm": "C:/frontend-controlled/game.jsonl"
+        }));
+        let low_cost = serde_json::from_value::<LowCostRequest>(serde_json::json!({
+            "scanJsonl": "C:/Projetos/scan.jsonl",
+            "outputDir": "C:/Projetos/low-cost",
+            "chunkSize": 3,
+            "threshold": 7,
+            "globalTm": "C:/frontend-controlled/global.jsonl"
+        }));
+
+        assert!(no_tokens.is_err());
+        assert!(low_cost.is_err());
     }
 
     #[test]

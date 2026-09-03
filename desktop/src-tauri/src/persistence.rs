@@ -102,6 +102,10 @@ impl<S> PersistingJobEventSink<S> {
                     operation: *operation,
                     artifact_ids: Vec::new(),
                 });
+                self.store
+                    .lock()
+                    .map_err(|_| PersistenceError::Unavailable)?
+                    .record_job(persisted_open_job(job_id, *operation, Vec::new()))?;
             }
             JobEvent::Artifact { job_id, kind, path } => {
                 let artifact_id = self
@@ -120,6 +124,12 @@ impl<S> PersistingJobEventSink<S> {
                 if let Some(active) = active.as_mut().filter(|active| active.job_id == *job_id) {
                     active.artifact_ids.push(artifact_id);
                     deduplicate(&mut active.artifact_ids, |value| value.clone());
+                    let artifact_ids = active.artifact_ids.clone();
+                    let operation = active.operation;
+                    self.store
+                        .lock()
+                        .map_err(|_| PersistenceError::Unavailable)?
+                        .record_job(persisted_open_job(job_id, operation, artifact_ids))?;
                 }
             }
             JobEvent::Finished {
@@ -585,6 +595,27 @@ fn hydration_from(snapshot: &PersistenceSnapshot) -> PersistenceHydration {
     }
 }
 
+fn persisted_open_job(
+    job_id: &str,
+    operation: Operation,
+    artifact_ids: Vec<String>,
+) -> PersistedJob {
+    PersistedJob {
+        job_id: job_id.to_owned(),
+        operation,
+        outcome: None,
+        exit_code: None,
+        interrupted: false,
+        recorded_at_unix_ms: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+        artifact_ids,
+    }
+}
+
 fn validate_preferences(preferences: &SafePreferences) -> Result<(), PersistenceError> {
     let safe_text = |value: &str, max_len: usize| {
         value.len() <= max_len && !value.chars().any(char::is_control)
@@ -720,7 +751,7 @@ mod tests {
     static FIXTURE_COUNTER: AtomicUsize = AtomicUsize::new(0);
 
     #[test]
-    fn validated_events_persist_project_artifact_and_terminal_job_only() {
+    fn validated_events_persist_in_flight_job_and_artifacts_before_terminal_event() {
         let fixture = Fixture::new("event-integration");
         let project = fixture.project("game-1");
         let artifact = project.join("reports").join("translation_report.csv");
@@ -735,19 +766,26 @@ mod tests {
             job_id: "job-7".into(),
             operation: Operation::Translate,
         });
-        assert!(store
+        let started = store
             .lock()
             .expect("store lock")
-            .load_snapshot()
-            .expect("load after start")
-            .jobs
-            .is_empty());
+            .read_snapshot(false)
+            .expect("load raw state after start");
+        assert_eq!(started.jobs.len(), 1);
+        assert_eq!(started.jobs[0].job_id, "job-7");
+        assert_eq!(started.jobs[0].outcome, None);
 
         sink.send(crate::contracts::JobEvent::Artifact {
             job_id: "job-7".into(),
             kind: "translationCsv".into(),
             path: artifact.clone(),
         });
+        let artifact_boundary = store
+            .lock()
+            .expect("store lock")
+            .read_snapshot(false)
+            .expect("load raw state after artifact");
+        assert_eq!(artifact_boundary.jobs[0].artifact_ids.len(), 1);
         sink.send(crate::contracts::JobEvent::Finished {
             job_id: "job-7".into(),
             outcome: JobOutcome::Succeeded,
@@ -774,6 +812,35 @@ mod tests {
             .expect("reopen sanitized snapshot");
         assert!(reopened.registered_artifacts.is_empty());
         assert!(reopened.jobs[0].artifact_ids.is_empty());
+    }
+
+    #[test]
+    fn crash_after_started_event_recovers_job_as_cancelled_in_history() {
+        let fixture = Fixture::new("event-crash-after-start");
+        let store = Arc::new(Mutex::new(PersistenceStore::new(fixture.paths.clone())));
+        let (downstream, _events) = mpsc::channel();
+        let sink = PersistingJobEventSink::new(store, downstream);
+
+        sink.send(crate::contracts::JobEvent::Started {
+            job_id: "job-crashed-after-start".into(),
+            operation: Operation::Apply,
+        });
+        drop(sink);
+
+        let reopened = PersistenceStore::new(fixture.paths.clone());
+        reopened.recover_on_startup().expect("recover after crash");
+        let history = reopened
+            .job_history(HistoryPageRequest {
+                page: 0,
+                page_size: 25,
+            })
+            .expect("load recovered history");
+
+        assert_eq!(history.total, 1);
+        assert_eq!(history.entries[0].job_id, "job-crashed-after-start");
+        assert_eq!(history.entries[0].outcome, Some(JobOutcome::Cancelled));
+        assert!(history.entries[0].interrupted);
+        assert_eq!(history.entries[0].exit_code, None);
     }
 
     #[test]

@@ -309,8 +309,6 @@ test("retains configurable prepare and translation fields while stages change", 
       outputDir: "C:/Reports/example/translated",
       chunkSize: 12,
       threshold: 0.82,
-      gameTm: "C:/Reports/example/game.tm.sqlite",
-      globalTm: "C:/TM/global.tm.sqlite",
       engineUrl: "http://localhost:11434",
       engineModel: "llama3.2",
     },
@@ -322,6 +320,11 @@ test("retains configurable prepare and translation fields while stages change", 
   expect(returned.prepare.scanOptions.extensions).toEqual([".rpy", ".json"]);
   expect(returned.prepare.scanOptions.batchSize).toBe(18);
   expect(returned.translate).toMatchObject({ mode: "lowCost", threshold: 0.82, engineModel: "llama3.2" });
+});
+
+test("translation workflow state never owns free memory paths", () => {
+  expect(initialWorkflowState.translate).not.toHaveProperty("gameTm");
+  expect(initialWorkflowState.translate).not.toHaveProperty("globalTm");
 });
 
 test("keeps logs and artifacts from the active job and ignores a duplicate start", () => {
@@ -390,8 +393,6 @@ test("ignores destructive and operational fields injected into hydration", () =>
       roots: ["C:/Games/injected"],
       scanJsonl: "C:/Reports/injected.jsonl",
       outputDir: "C:/Games/write-here",
-      gameTm: "C:/unmanaged/game.tm",
-      globalTm: "C:/unmanaged/global.tm",
     },
   } as PersistenceHydration;
 
@@ -401,9 +402,11 @@ test("ignores destructive and operational fields injected into hydration", () =>
   });
 
   expect(hydrated.prepare.roots).toEqual([]);
-  expect(hydrated.translate).toMatchObject({ outputDir: "", gameTm: "", globalTm: "" });
+  expect(hydrated.translate).toMatchObject({ outputDir: "" });
+  expect(hydrated.translate).not.toHaveProperty("gameTm");
+  expect(hydrated.translate).not.toHaveProperty("globalTm");
   expect(hydrated.translate.scanJsonl).toBeUndefined();
-  expect(JSON.stringify(hydrated)).not.toMatch(/confirm-secret|authorize-secret|write-here|unmanaged/);
+  expect(JSON.stringify(hydrated)).not.toMatch(/confirm-secret|authorize-secret|write-here/);
 });
 
 test("stores only the requested page of terminal job history", () => {

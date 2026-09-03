@@ -93,8 +93,6 @@ export interface NoTokensRequest {
   scanJsonl: string;
   outputDir: string;
   engineName: string;
-  gameTm?: string;
-  globalTm?: string;
 }
 
 export interface LowCostRequest {
@@ -102,8 +100,6 @@ export interface LowCostRequest {
   outputDir: string;
   chunkSize: number;
   threshold: number;
-  gameTm?: string;
-  globalTm?: string;
   engineUrl?: string;
   engineModel?: string;
 }

@@ -50,8 +50,6 @@ export interface TranslationFormState {
   outputDir: string;
   chunkSize: number;
   threshold: number;
-  gameTm: string;
-  globalTm: string;
   engineUrl: string;
   engineModel: string;
 }
@@ -120,7 +118,7 @@ export const initialWorkflowState: WorkflowState = {
   activeStage: "prepare",
   status: "blocked",
   prepare: { roots: [], outputBase: "", maxFileMb: 64, scanPreset: "completo", scanOptions: { extensions: [], context: 2, batchSize: 16, dedupe: true, skipPluginJs: true } },
-  translate: { mode: "translate", outputDir: "", chunkSize: 16, threshold: 0.8, gameTm: "", globalTm: "", engineUrl: "http://localhost:11434", engineModel: "" },
+  translate: { mode: "translate", outputDir: "", chunkSize: 16, threshold: 0.8, engineUrl: "http://localhost:11434", engineModel: "" },
   logs: [],
   artifacts: [],
   persistence: {
