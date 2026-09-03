@@ -3,8 +3,8 @@ use crate::confirmation::{
     secure_id, AffectedArtifact, ApplySummary, ConfirmationError, ConfirmationStore,
 };
 use crate::contracts::{
-    PrepareApplyRequest, PrepareRestoreRequest, RegisteredArtifactReference, RetrySelectionRequest,
-    SafeValidationIssue,
+    derive_persisted_artifact_id, matches_persisted_artifact_kind, PrepareApplyRequest,
+    PrepareRestoreRequest, RegisteredArtifactReference, RetrySelectionRequest, SafeValidationIssue,
 };
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
@@ -343,8 +343,8 @@ impl ReportState {
                 .artifacts
                 .insert_persisted(&canonical_projects, artifact)?;
             if matches!(
-                persisted_artifact_kind(&artifact.kind),
-                ArtifactKind::Manifest
+                persisted_artifact_kind(&artifact.kind, &artifact.path),
+                Some(ArtifactKind::Manifest)
             ) {
                 state.latest_manifest_artifact_id = Some(artifact.artifact_id.clone());
             }
@@ -962,16 +962,26 @@ impl ArtifactRegistry {
             &canonical_path,
         )
         .map_err(|_| ReportError::ArtifactChanged)?;
-        if actual.sha256 != artifact.sha256 {
+        let expected_id = derive_persisted_artifact_id(
+            projects_dir,
+            &artifact.project_id,
+            &artifact.kind,
+            &canonical_path,
+            &actual.sha256,
+        )
+        .ok_or(ReportError::UnknownArtifact)?;
+        if actual.sha256 != artifact.sha256 || artifact.artifact_id != expected_id {
             return Err(ReportError::ArtifactChanged);
         }
+        let runtime_kind =
+            persisted_artifact_kind(&artifact.kind, &canonical_path).ok_or(ReportError::UnknownArtifact)?;
         self.entries.insert(
-            artifact.artifact_id.clone(),
+            expected_id.clone(),
             RegisteredArtifact {
                 canonical_path,
                 canonical_project,
                 sha256: actual.sha256,
-                kind: persisted_artifact_kind(&artifact.kind),
+                kind: runtime_kind,
             },
         );
         Ok(())
@@ -1073,12 +1083,17 @@ impl ArtifactRegistry {
     }
 }
 
-fn persisted_artifact_kind(kind: &str) -> ArtifactKind {
-    match kind {
+fn persisted_artifact_kind(kind: &str, path: &Path) -> Option<ArtifactKind> {
+    if !matches_persisted_artifact_kind(kind, path) {
+        return None;
+    }
+    Some(match kind {
         "scanJsonl" => ArtifactKind::ScanJsonl,
         "appliedManifest" | "restoreManifest" => ArtifactKind::Manifest,
-        _ => ArtifactKind::Report,
-    }
+        "translationCsv" | "translationReport" | "noTokensCsv" | "pendingReport" | "lowCostCsv"
+        | "lowCostReport" => ArtifactKind::Report,
+        _ => return None,
+    })
 }
 
 pub fn load_review(projects_dir: &Path, request: ReviewRequest) -> Result<ReviewPage, ReportError> {
@@ -2122,7 +2137,7 @@ impl From<CsvReviewRow> for ReviewRow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contracts::RegisteredArtifactReference;
+    use crate::contracts::{derive_persisted_artifact_id, RegisteredArtifactReference};
     use std::fs;
     use std::path::PathBuf;
 
@@ -2313,21 +2328,26 @@ mod tests {
         fs::create_dir_all(artifact.parent().expect("artifact parent"))
             .expect("create artifact directory");
         fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
-        let reference = RegisteredArtifactReference::from_file(
-            "artifact-persisted-1",
-            "game-1",
-            "translationCsv",
-            &artifact,
+        let mut reference =
+            RegisteredArtifactReference::from_file("placeholder", "game-1", "translationCsv", &artifact)
+                .expect("persisted fixture reference");
+        let artifact_id = derive_persisted_artifact_id(
+            &projects,
+            &reference.project_id,
+            &reference.kind,
+            &reference.path,
+            &reference.sha256,
         )
-        .expect("persisted fixture reference");
+        .expect("derived persisted id");
+        reference.artifact_id = artifact_id.clone();
 
         let state = ReportState::from_persisted_artifacts(&projects, &[reference])
             .expect("rehydrate validated artifact");
         let preview = state
-            .preview_artifact("artifact-persisted-1")
+            .preview_artifact(&artifact_id)
             .expect("preview by persisted id");
 
-        assert_eq!(preview.artifact_id, "artifact-persisted-1");
+        assert_eq!(preview.artifact_id, artifact_id);
         assert!(preview.content.contains("T1,llm"));
     }
 
@@ -2342,17 +2362,91 @@ mod tests {
             .expect("create artifact directory");
         fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
         let mut reference = RegisteredArtifactReference::from_file(
-            "artifact-persisted-stale",
+            "placeholder",
             "game-1",
             "translationCsv",
             &artifact,
         )
         .expect("persisted fixture reference");
+        reference.artifact_id = derive_persisted_artifact_id(
+            &projects,
+            &reference.project_id,
+            &reference.kind,
+            &reference.path,
+            &reference.sha256,
+        )
+        .expect("derived persisted id");
         reference.sha256 = "0".repeat(64);
 
         assert!(matches!(
             ReportState::from_persisted_artifacts(&projects, &[reference]),
             Err(ReportError::ArtifactChanged)
+        ));
+    }
+
+    #[test]
+    fn persisted_artifact_rehydration_rejects_a_tampered_id() {
+        let root = workspace("rehydrate-tampered-id");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let artifact = project.join("reports").join("translation_report.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact directory");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let mut reference = RegisteredArtifactReference::from_file(
+            "placeholder",
+            "game-1",
+            "translationCsv",
+            &artifact,
+        )
+        .expect("persisted fixture reference");
+        reference.artifact_id = derive_persisted_artifact_id(
+            &projects,
+            &reference.project_id,
+            &reference.kind,
+            &reference.path,
+            &reference.sha256,
+        )
+        .expect("derived persisted id");
+        reference.artifact_id = "artifact-persisted-tampered".into();
+
+        assert!(matches!(
+            ReportState::from_persisted_artifacts(&projects, &[reference]),
+            Err(ReportError::UnknownArtifact | ReportError::ArtifactChanged)
+        ));
+    }
+
+    #[test]
+    fn persisted_artifact_rehydration_rejects_a_tampered_kind() {
+        let root = workspace("rehydrate-tampered-kind");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("game-1");
+        let artifact = project.join("reports").join("translation_report.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact directory");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let mut reference = RegisteredArtifactReference::from_file(
+            "placeholder",
+            "game-1",
+            "translationCsv",
+            &artifact,
+        )
+        .expect("persisted fixture reference");
+        reference.artifact_id = derive_persisted_artifact_id(
+            &projects,
+            &reference.project_id,
+            &reference.kind,
+            &reference.path,
+            &reference.sha256,
+        )
+        .expect("derived persisted id");
+        reference.kind = "restoreManifest".into();
+
+        assert!(matches!(
+            ReportState::from_persisted_artifacts(&projects, &[reference]),
+            Err(ReportError::UnknownArtifact | ReportError::ArtifactChanged)
         ));
     }
 

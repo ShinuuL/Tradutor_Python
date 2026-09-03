@@ -3,7 +3,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -124,6 +124,59 @@ impl RegisteredArtifactReference {
             path,
             sha256: format!("{:x}", digest.finalize()),
         })
+    }
+}
+
+pub(crate) fn derive_persisted_artifact_id(
+    projects_dir: &Path,
+    project_id: &str,
+    kind: &str,
+    path: &Path,
+    sha256: &str,
+) -> Option<String> {
+    let managed_root = projects_dir.canonicalize().ok()?;
+    let canonical_path = path.canonicalize().ok()?;
+    if !matches_persisted_artifact_kind(kind, &canonical_path) {
+        return None;
+    }
+    let relative = canonical_path.strip_prefix(&managed_root).ok()?;
+    let project_component = relative
+        .components()
+        .next()
+        .filter(|component| matches!(component, Component::Normal(_)))?;
+    if project_component.as_os_str().to_string_lossy() != project_id {
+        return None;
+    }
+    let mut digest = Sha256::new();
+    digest.update(project_id.as_bytes());
+    digest.update([0]);
+    digest.update(kind.as_bytes());
+    digest.update([0]);
+    digest.update(relative.to_string_lossy().as_bytes());
+    digest.update([0]);
+    digest.update(sha256.as_bytes());
+    Some(format!("artifact-{:x}", digest.finalize()))
+}
+
+pub(crate) fn matches_persisted_artifact_kind(kind: &str, path: &Path) -> bool {
+    let Some(filename) = path.file_name().and_then(|value| value.to_str()) else {
+        return false;
+    };
+    match kind {
+        "scanJsonl" => path
+            .extension()
+            .and_then(|value| value.to_str())
+            .is_some_and(|value| value.eq_ignore_ascii_case("jsonl")),
+        "translationCsv" => filename.eq_ignore_ascii_case("translation_report.csv"),
+        "translationReport" => filename.eq_ignore_ascii_case("translation_report.md"),
+        "noTokensCsv" => filename.eq_ignore_ascii_case("no_tokens_report.csv"),
+        "pendingReport" => filename.eq_ignore_ascii_case("pendencias.md"),
+        "lowCostCsv" => filename.eq_ignore_ascii_case("low_cost_report.csv"),
+        "lowCostReport" => filename.eq_ignore_ascii_case("low_cost_report.md"),
+        "appliedManifest" | "restoreManifest" => {
+            filename.eq_ignore_ascii_case("applied_manifest.json")
+        }
+        _ => false,
     }
 }
 

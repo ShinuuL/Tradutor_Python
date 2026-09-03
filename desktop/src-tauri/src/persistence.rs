@@ -1,11 +1,10 @@
 use crate::contracts::{
-    HistoryPageRequest, JobEvent, JobHistoryPage, JobOutcome, LogLevel, Operation, PersistedJob,
-    PersistenceHydration, PersistenceSnapshot, RecentProjectReference, RegisteredArtifactReference,
-    SafePreferences,
+    derive_persisted_artifact_id, HistoryPageRequest, JobEvent, JobHistoryPage, JobOutcome,
+    LogLevel, Operation, PersistedJob, PersistenceHydration, PersistenceSnapshot,
+    RecentProjectReference, RegisteredArtifactReference, SafePreferences,
 };
 use crate::jobs::supervisor::JobEventSink;
 use crate::paths::AppPaths;
-use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -317,15 +316,14 @@ impl PersistenceStore {
 
         let mut artifact =
             RegisteredArtifactReference::from_file("artifact-pending", &project_id, kind, &path)?;
-        let mut digest = Sha256::new();
-        digest.update(project_id.as_bytes());
-        digest.update([0]);
-        digest.update(kind.as_bytes());
-        digest.update([0]);
-        digest.update(relative.to_string_lossy().as_bytes());
-        digest.update([0]);
-        digest.update(artifact.sha256.as_bytes());
-        artifact.artifact_id = format!("artifact-{:x}", digest.finalize());
+        artifact.artifact_id = derive_persisted_artifact_id(
+            &self.paths.projects_dir,
+            &project_id,
+            kind,
+            &path,
+            &artifact.sha256,
+        )
+        .ok_or(PersistenceError::InvalidArtifactReference)?;
         artifact = self
             .validate_artifact_reference(&artifact)
             .ok_or(PersistenceError::InvalidArtifactReference)?;
@@ -501,6 +499,7 @@ impl PersistenceStore {
         artifact: &RegisteredArtifactReference,
     ) -> Option<RegisteredArtifactReference> {
         if artifact.artifact_id.trim().is_empty()
+            || !is_safe_persisted_id(&artifact.artifact_id)
             || artifact.kind.trim().is_empty()
             || artifact.sha256.len() != 64
         {
@@ -521,7 +520,22 @@ impl PersistenceStore {
             &path,
         )
         .ok()?;
-        (actual.sha256 == artifact.sha256).then_some(actual)
+        let expected_id = derive_persisted_artifact_id(
+            &self.paths.projects_dir,
+            &artifact.project_id,
+            &artifact.kind,
+            &path,
+            &actual.sha256,
+        )?;
+        (actual.sha256 == artifact.sha256 && artifact.artifact_id == expected_id).then_some(
+            RegisteredArtifactReference {
+                artifact_id: expected_id,
+                project_id: artifact.project_id.clone(),
+                kind: artifact.kind.clone(),
+                path,
+                sha256: actual.sha256,
+            },
+        )
     }
 
     fn valid_managed_directory(&self, path: &Path) -> Option<PathBuf> {
@@ -739,7 +753,7 @@ mod tests {
     use super::*;
     use crate::contracts::{
         HistoryPageRequest, JobOutcome, Operation, PersistedJob, RecentProjectReference,
-        RegisteredArtifactReference, SafePreferences, TranslationModePreference,
+        SafePreferences, TranslationModePreference,
     };
     use crate::paths::AppPaths;
     use serde_json::json;
@@ -1175,15 +1189,7 @@ mod tests {
             })
             .expect("register valid project");
         store
-            .register_artifact(
-                RegisteredArtifactReference::from_file(
-                    "artifact-1",
-                    "game-1",
-                    "scanJsonl",
-                    &valid_artifact,
-                )
-                .expect("build artifact reference"),
-            )
+            .register_validated_artifact("scanJsonl", &valid_artifact)
             .expect("register valid artifact");
 
         let mut disk: serde_json::Value =
@@ -1203,37 +1209,99 @@ mod tests {
     }
 
     #[test]
+    fn omits_artifacts_and_job_links_when_disk_tampering_changes_the_artifact_id() {
+        let fixture = Fixture::new("tampered-artifact-id");
+        let project = fixture.project("game-1");
+        let artifact = project.join("reports").join("scan.jsonl");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact directory");
+        fs::write(&artifact, "{}\n").expect("write artifact");
+        let store = PersistenceStore::new(fixture.paths.clone());
+        let artifact_id = store
+            .register_validated_artifact("scanJsonl", &artifact)
+            .expect("register artifact");
+        store
+            .record_job(PersistedJob {
+                job_id: "job-1".into(),
+                operation: Operation::Scan,
+                outcome: Some(JobOutcome::Succeeded),
+                exit_code: Some(0),
+                interrupted: false,
+                recorded_at_unix_ms: 1,
+                artifact_ids: vec![artifact_id],
+            })
+            .expect("record linked job");
+
+        let mut disk: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.snapshot_path()).expect("read snapshot"))
+                .expect("parse snapshot");
+        disk["registeredArtifacts"][0]["artifactId"] = json!("artifact-forged");
+        fs::write(
+            store.snapshot_path(),
+            serde_json::to_vec_pretty(&disk).expect("serialize tampered snapshot"),
+        )
+        .expect("write tampered snapshot");
+
+        let loaded = store.load_snapshot().expect("load sanitized snapshot");
+        assert!(loaded.registered_artifacts.is_empty());
+        assert!(loaded.jobs[0].artifact_ids.is_empty());
+    }
+
+    #[test]
+    fn omits_artifacts_and_job_links_when_disk_tampering_changes_the_kind() {
+        let fixture = Fixture::new("tampered-artifact-kind");
+        let project = fixture.project("game-1");
+        let artifact = project.join("reports").join("translation_report.csv");
+        fs::create_dir_all(artifact.parent().expect("artifact parent"))
+            .expect("create artifact directory");
+        fs::write(&artifact, "item_id,status\nT1,llm\n").expect("write artifact");
+        let store = PersistenceStore::new(fixture.paths.clone());
+        let artifact_id = store
+            .register_validated_artifact("translationCsv", &artifact)
+            .expect("register artifact");
+        store
+            .record_job(PersistedJob {
+                job_id: "job-2".into(),
+                operation: Operation::Translate,
+                outcome: Some(JobOutcome::Succeeded),
+                exit_code: Some(0),
+                interrupted: false,
+                recorded_at_unix_ms: 2,
+                artifact_ids: vec![artifact_id],
+            })
+            .expect("record linked job");
+
+        let mut disk: serde_json::Value =
+            serde_json::from_slice(&fs::read(store.snapshot_path()).expect("read snapshot"))
+                .expect("parse snapshot");
+        disk["registeredArtifacts"][0]["kind"] = json!("restoreManifest");
+        fs::write(
+            store.snapshot_path(),
+            serde_json::to_vec_pretty(&disk).expect("serialize tampered snapshot"),
+        )
+        .expect("write tampered snapshot");
+
+        let loaded = store.load_snapshot().expect("load sanitized snapshot");
+        assert!(loaded.registered_artifacts.is_empty());
+        assert!(loaded.jobs[0].artifact_ids.is_empty());
+    }
+
+    #[test]
     fn interrupted_jobs_become_cancelled_and_keep_only_revalidated_artifact_links() {
         let fixture = Fixture::new("interrupted-job");
         let project = fixture.project("game-1");
         let reports = project.join("reports");
         fs::create_dir_all(&reports).expect("create reports");
-        let kept = reports.join("kept.jsonl");
-        let removed = reports.join("removed.csv");
+        let kept = reports.join("scan.jsonl");
+        let removed = reports.join("translation_report.csv");
         fs::write(&kept, "{}\n").expect("write kept artifact");
         fs::write(&removed, "item_id,status\n").expect("write removed artifact");
         let store = PersistenceStore::new(fixture.paths.clone());
-        store
-            .register_artifact(
-                RegisteredArtifactReference::from_file(
-                    "artifact-kept",
-                    "game-1",
-                    "scanJsonl",
-                    &kept,
-                )
-                .expect("kept reference"),
-            )
+        let kept_id = store
+            .register_validated_artifact("scanJsonl", &kept)
             .expect("register kept artifact");
-        store
-            .register_artifact(
-                RegisteredArtifactReference::from_file(
-                    "artifact-removed",
-                    "game-1",
-                    "translationCsv",
-                    &removed,
-                )
-                .expect("removed reference"),
-            )
+        let removed_id = store
+            .register_validated_artifact("translationCsv", &removed)
             .expect("register removed artifact");
         store
             .record_job(PersistedJob {
@@ -1243,7 +1311,7 @@ mod tests {
                 exit_code: None,
                 interrupted: false,
                 recorded_at_unix_ms: 42,
-                artifact_ids: vec!["artifact-kept".into(), "artifact-removed".into()],
+                artifact_ids: vec![kept_id.clone(), removed_id],
             })
             .expect("record open job");
         fs::remove_file(removed).expect("remove stale artifact");
@@ -1252,7 +1320,7 @@ mod tests {
         let job = loaded.jobs.first().expect("recovered job");
         assert_eq!(job.outcome, Some(JobOutcome::Cancelled));
         assert!(job.interrupted);
-        assert_eq!(job.artifact_ids, vec!["artifact-kept"]);
+        assert_eq!(job.artifact_ids, vec![kept_id]);
         assert_eq!(loaded.registered_artifacts.len(), 1);
     }
 

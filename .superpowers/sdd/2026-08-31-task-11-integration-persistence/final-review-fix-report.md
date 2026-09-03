@@ -56,3 +56,35 @@ Concluído. A onda final de correção da Task 11 agora persiste jobs em andamen
 ## Preocupação
 
 - O `pytest` terminou verde, mas ainda emite um `PytestCacheWarning` ao tentar gravar em `.pytest_cache` neste ambiente Windows. Não é regressão funcional da Task 11, porém vale limpar/ajustar a pasta de cache se quisermos uma saída totalmente silenciosa.
+
+## Update 2
+
+Date: 2026-09-03
+
+- Re-review corrigido: a identidade persistida do artefato agora é rederivada de `project_id + kind + relative managed path + sha256`, e tanto `persistence` quanto `ReportState` recusam registros cujo `artifact_id` não bata exatamente com essa derivação.
+- `kind` deixou de ser aceito como string “só não vazia”: agora precisa pertencer ao esquema permitido e também combinar com o nome/extensão esperados do arquivo revalidado (`scanJsonl`, `translationCsv`, `translationReport`, `noTokensCsv`, `pendingReport`, `lowCostCsv`, `lowCostReport`, `appliedManifest`, `restoreManifest`).
+- Com isso, adulterações de `artifact_id` ou `kind` no snapshot são omitidas no load e não conseguem virar entradas do registro de runtime após restart.
+
+Testes novos desta rodada:
+
+- `reports::tests::persisted_artifact_rehydration_rejects_a_tampered_id`
+- `reports::tests::persisted_artifact_rehydration_rejects_a_tampered_kind`
+- `persistence::tests::omits_artifacts_and_job_links_when_disk_tampering_changes_the_artifact_id`
+- `persistence::tests::omits_artifacts_and_job_links_when_disk_tampering_changes_the_kind`
+
+Verificação desta rodada:
+
+- `cargo test persisted_artifact_rehydration_rejects_a_tampered_id --manifest-path desktop/src-tauri/Cargo.toml`
+  - PASS
+- `cargo test persisted_artifact_rehydration_rejects_a_tampered_kind --manifest-path desktop/src-tauri/Cargo.toml`
+  - PASS
+- `cargo test omits_artifacts_and_job_links_when_disk_tampering_changes_the_artifact --manifest-path desktop/src-tauri/Cargo.toml`
+  - PASS
+- `cargo test --manifest-path desktop/src-tauri/Cargo.toml`
+  - PASS: 104 unit/integration tests + 4 worker contract tests
+- `cargo clippy --manifest-path desktop/src-tauri/Cargo.toml -- -D warnings`
+  - PASS
+
+Preocupação desta rodada:
+
+- `cargo test` continua emitindo apenas o warning preexistente `linker_messages` do toolchain Windows; o código e os testes novos ficaram verdes.
