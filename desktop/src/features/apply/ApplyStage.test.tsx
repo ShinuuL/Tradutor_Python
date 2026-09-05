@@ -351,6 +351,48 @@ test("preserves the restore confirmation dialog and shows the safe validation is
   expect(restoreBackupMock).not.toHaveBeenCalled();
 });
 
+test("shows the worker reason when an apply fails, but never a machine path", async () => {
+  renderStage();
+  const confirmDialog = await openApplyConfirmation();
+  fireEvent.click(within(confirmDialog).getByRole("checkbox"));
+  fireEvent.click(within(confirmDialog).getByRole("button", { name: "Aplicar tradução" }));
+  await waitFor(() => expect(applyTranslationMock).toHaveBeenCalledOnce());
+  const onEvent = applyTranslationMock.mock.calls[0]?.[1];
+
+  act(() => {
+    onEvent?.({
+      event: "error",
+      jobId: "apply-job-1",
+      message: "Snapshot aprovado possui arquivos extras ou ausentes.",
+      exitCode: 2,
+    } as JobEvent);
+  });
+
+  expect(await screen.findByText(/Snapshot aprovado possui arquivos extras/)).toBeInTheDocument();
+  expect(screen.getByText(/artefatos auditáveis foram preservados/)).toBeInTheDocument();
+});
+
+test("keeps a machine path out of the apply failure message", async () => {
+  renderStage();
+  const confirmDialog = await openApplyConfirmation();
+  fireEvent.click(within(confirmDialog).getByRole("checkbox"));
+  fireEvent.click(within(confirmDialog).getByRole("button", { name: "Aplicar tradução" }));
+  await waitFor(() => expect(applyTranslationMock).toHaveBeenCalledOnce());
+  const onEvent = applyTranslationMock.mock.calls[0]?.[1];
+
+  act(() => {
+    onEvent?.({
+      event: "error",
+      jobId: "apply-job-1",
+      message: "falhou em C:/private/Segredo/jogo/www/data/Map001.json",
+      exitCode: 2,
+    } as JobEvent);
+  });
+
+  expect(screen.getByText(/artefatos auditáveis foram preservados/)).toBeInTheDocument();
+  expect(screen.queryByText(/private|Segredo/i)).not.toBeInTheDocument();
+});
+
 test("preserves job artifacts and outcome events on the apply stage", async () => {
   renderStage();
   const confirmDialog = await openApplyConfirmation();

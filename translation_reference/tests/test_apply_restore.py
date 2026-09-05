@@ -238,6 +238,47 @@ class ApplyRestoreTests(unittest.TestCase):
             (self.game_root / "data" / "Items.json").read_bytes(), approved_items
         )
 
+    def test_approved_snapshot_ignores_the_reports_that_live_in_the_translated_directory(self):
+        """O Rust exclui os tres relatorios do manifesto do snapshot, mas o
+        apply comparava o manifesto contra TODO arquivo da pasta traduzida.
+        Como a pasta real sempre guarda translation_report.csv/.md ao lado
+        das copias, todo apply de verdade morria em "arquivos extras ou
+        ausentes" antes de escrever. As fixtures nao pegavam porque montavam
+        um diretorio limpo que o aplicativo nunca produz.
+        """
+        approved_dir, approved_args = approved_snapshot_args(self.out_dir)
+        approved_story = (approved_dir / "txt" / "story.txt").read_bytes()
+        approved_items = (approved_dir / "data" / "Items.json").read_bytes()
+        # O manifesto ja foi selado acima, listando so os dois arquivos de
+        # jogo; agora a pasta recebe os relatorios, como no uso real.
+        (approved_dir / tcli.REPORT_CSV).write_text(
+            "item_id,status\n1,llm\n", encoding="utf-8-sig"
+        )
+        (approved_dir / tcli.REPORT_MD).write_text("# relatorio\n", encoding="utf-8")
+
+        code = tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(approved_dir),
+                "--game-root",
+                str(self.game_root),
+                *approved_args,
+                "--i-approve-write-game-files",
+            ]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            (self.game_root / "txt" / "story.txt").read_bytes(), approved_story
+        )
+        self.assertEqual(
+            (self.game_root / "data" / "Items.json").read_bytes(), approved_items
+        )
+        # Os relatorios sao artefatos nossos: nunca entram no jogo.
+        self.assertFalse((self.game_root / tcli.REPORT_CSV).exists())
+        self.assertFalse((self.game_root / tcli.REPORT_MD).exists())
+
     def test_approved_snapshot_keeps_verified_bytes_if_a_file_changes_after_validation(self):
         approved_dir, approved_args = approved_snapshot_args(self.out_dir)
         approved_story = (approved_dir / "txt" / "story.txt").read_bytes()

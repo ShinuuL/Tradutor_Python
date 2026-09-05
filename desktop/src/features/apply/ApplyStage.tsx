@@ -11,6 +11,7 @@ import {
   prepareRestore,
   restoreBackup,
 } from "../../ipc/client";
+import { withReason } from "../../domain/jobFailure";
 import { useWorkflow } from "../../state/workflow";
 
 type OperationKind = "apply" | "restore";
@@ -93,7 +94,7 @@ export function ApplyStage() {
     if (event.event === "progress") dispatch({ type: "jobProgressed", jobId: event.jobId, completed: event.completed, total: event.total });
     if (event.event === "artifact") dispatch({ type: "jobArtifacted", jobId: event.jobId, kind: event.kind, path: event.path });
     if (event.event === "log") dispatch({ type: "jobEventLogged", jobId: event.jobId, level: event.level, message: event.message });
-    if (event.event === "error") dispatch({ type: "jobFailed", jobId: event.jobId, message: "A operação não foi concluída. Os artefatos auditáveis foram preservados.", recoverable: true });
+    if (event.event === "error") dispatch({ type: "jobFailed", jobId: event.jobId, message: withReason("A operação não foi concluída. Os artefatos auditáveis foram preservados.", event.message), recoverable: true });
     if (event.event === "finished") dispatch({ type: "jobFinished", jobId: event.jobId, outcome: event.outcome });
   };
 
@@ -342,6 +343,7 @@ export function ApplyStage() {
         <section className="operation-job" aria-labelledby="operation-job-title">
           <h3 id="operation-job-title">Operação preservada</h3>
           <p role="status">Job {relevantJob.id}: {jobState}.</p>
+          {jobState === "falhou" && state.error?.message && <p role="alert">{state.error.message}</p>}
           {state.artifacts.length > 0 && (
             <ul aria-label="Artefatos auditáveis da operação">
               {state.artifacts.map((artifact, index) => (

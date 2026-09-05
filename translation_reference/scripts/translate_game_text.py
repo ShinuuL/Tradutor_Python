@@ -1222,6 +1222,14 @@ def _approved_snapshot_candidates(translated_dir, manifest_path, manifest_sha256
             if not path.is_file():
                 raise CliError("Snapshot aprovado contem entrada que nao e arquivo.")
             rel = path.relative_to(root).as_posix()
+            # O manifesto vem do Rust, que descarta os relatorios por NOME
+            # de arquivo em qualquer profundidade. A comparacao aqui e por
+            # conjunto exato, entao ela precisa descartar os mesmos nomes:
+            # a pasta traduzida real sempre guarda translation_report.csv e
+            # .md ao lado das copias, e conta-los como "extras" derrubava
+            # todo apply antes de escrever qualquer coisa.
+            if path.name in NON_GAME_FILES:
+                continue
             if rel in actual:
                 raise CliError("Snapshot aprovado contem caminho duplicado.")
             actual[rel] = path.read_bytes()

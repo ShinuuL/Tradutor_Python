@@ -20,6 +20,7 @@ import type {
   ReviewSort,
 } from "../../domain/contracts";
 import { linkExistingTranslation, loadReview, previewArtifact, startReapplyReport, startSelectedRetry } from "../../ipc/client";
+import { withReason } from "../../domain/jobFailure";
 import { useWorkflow } from "../../state/workflow";
 
 const EMPTY_COUNTS: ReviewCounts = {
@@ -100,19 +101,6 @@ function SortableHeader({
       <span aria-hidden="true">{label} {sorted === "asc" ? "↑" : sorted === "desc" ? "↓" : "↕"}</span>
     </button>
   );
-}
-
-// Mensagens do worker podem trazer caminho absoluto da maquina, que a tela
-// nao pode exibir. Mas as recusas que o usuario precisa ler para agir — a
-// varredura sem metadados de um arquivo, a raiz ausente no scan — citam
-// caminhos relativos a pasta do jogo. Entao o motivo passa quando esta livre
-// de caminho absoluto, e so nesse caso; do contrario sobra o texto generico.
-const ABSOLUTE_PATH = /[a-z]:[\\/]|\\\\|(?:^|\s)\/\S/i;
-
-function withReason(base: string, reason?: string): string {
-  const detail = (reason ?? "").trim();
-  if (detail === "" || ABSOLUTE_PATH.test(detail)) return base;
-  return `${base} Motivo: ${detail}`;
 }
 
 export function ReviewStage() {
