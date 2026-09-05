@@ -39,6 +39,11 @@ Contrato de ``OpenAICompatEngine``
   Kwarg opcional ``collect_reasons`` (dict): recebe index -> nota curta do
   motivo da falha individual ("chunk divergente apos subdivisao" ou
   "motor de traducao indisponivel"), para relatorios auditaveis.
+- Quebras de linha reais dentro de um texto sao trocadas por ``<br>`` no
+  envio e desfeitas na resposta (ver ``_NEWLINE_SENTINEL``): sem isso o
+  texto multilinha desalinha o chunk e perde conteudo em silencio.
+- ``warm_up()`` dispara uma requisicao curta so para carregar o modelo no
+  servidor local antes do lote real; nunca levanta, devolve o erro como str.
 - ``TranslationError`` cobre rede, HTTP e resposta invalida, sempre com
   mensagem pt-BR sem acento (ASCII puro), para nao quebrar logs/CSV no
   Windows; detalhes vindos do SO sao reduzidos a ASCII antes de entrar na
@@ -57,6 +62,7 @@ __all__ = [
     "TranslationError",
     "TranslationUnavailableError",
     "OpenAICompatEngine",
+    "normalize_engine_base_url",
     "NOTE_DIVERGENT",
     "NOTE_UNAVAILABLE",
 ]
@@ -73,6 +79,15 @@ SYSTEM_PROMPT = (
 # Notas curtas de falha individual do modo resiliente (entram no CSV).
 NOTE_DIVERGENT = "chunk divergente apos subdivisao"
 NOTE_UNAVAILABLE = "motor de traducao indisponivel"
+
+# Teto de tentativas que terminam em estouro de prazo. Repetir um chunk
+# lento nao o torna rapido; uma repeticao cobre o carregamento a frio do
+# modelo (servidor local descarrega por ociosidade) e o resto e espera pura.
+_MAX_TIMEOUT_ATTEMPTS = 1
+
+# Piso do prazo por requisicao: mesmo um unico texto pode ser longo e o
+# servidor local pode estar carregando o modelo do disco.
+_MIN_REQUEST_TIMEOUT_SECONDS = 45
 
 # Backoff base entre tentativas de retry (cresce linearmente por tentativa).
 _RETRY_BACKOFF_SECONDS = 0.25
@@ -99,6 +114,18 @@ _NUMBERED_LINE_MATCH = re.compile(
     re.DOTALL,
 )
 
+# Sentinela de quebra de linha do protocolo "um texto por linha".
+# Texto de jogo com quebra REAL viraria varias linhas na requisicao e
+# desalinharia o chunk silenciosamente (a contagem fecha, mas metade do
+# texto se perde). O sentinela e enviado no lugar da quebra e desfeito na
+# resposta. ``<br>`` foi escolhido por ser o unico marcador que os modelos
+# locais testados preservam de forma consistente (o prompt ja pede para
+# preservar ``<tags>``); marcadores exoticos sao reescritos pelo modelo.
+# Limitacao conhecida: texto que JA continha ``<br>`` E uma quebra real
+# tem esse ``<br>`` original convertido em quebra na volta.
+_NEWLINE_SENTINEL = "<br>"
+_NEWLINE_SPLIT_RE = re.compile("\r\n|\r|\n")
+
 # Bloco de raciocinio emitido por modelos "thinking" antes da resposta.
 _THINK_BLOCK_RE = re.compile(r"<think\b[^>]*>.*?</think\s*>", re.IGNORECASE | re.DOTALL)
 
@@ -112,16 +139,94 @@ class TranslationUnavailableError(TranslationError):
 
 
 class _RetryableError(Exception):
-    """Erro transitorio interno (rede/5xx/timeout) elegivel a nova tentativa."""
+    """Erro transitorio interno (rede/5xx/timeout) elegivel a nova tentativa.
 
-    def __init__(self, detail):
+    ``timed_out`` separa "o servidor demorou demais" de "a conexao falhou":
+    o primeiro nao melhora com repeticao e precisa de teto proprio.
+    """
+
+    def __init__(self, detail, timed_out=False):
         super().__init__(detail)
         self.detail = detail
+        self.timed_out = timed_out
 
 
 def _sanitize_ascii(text):
     """Reduz texto externo a ASCII (SO pode devolver detalhes acentuados)."""
     return str(text).encode("ascii", "replace").decode("ascii")
+
+
+def normalize_engine_base_url(base_url):
+    """Garante o prefixo compativel com OpenAI na URL base do motor.
+
+    O host as vezes guarda apenas ``http://localhost:11434`` (raiz), e o
+    motor monta ``{base}/chat/completions``: sem o ``/v1`` isso vira 404 em
+    TODA requisicao, com a mesma aparencia de "modelo errado". Quando a URL
+    ja traz um caminho (``/v1``, ``/api``, prefixo de proxy) ela e mantida
+    intacta, porque so o autor sabe onde o servidor foi montado.
+    """
+    url = str(base_url).strip().rstrip("/")
+    scheme, separator, remainder = url.partition("://")
+    if not separator:
+        return url
+    has_path = "/" in remainder
+    return url if has_path else url + "/v1"
+
+
+def _read_error_body(exc, limit=300):
+    """Le o corpo de um HTTPError e devolve ' - <motivo>' (ou '' se vazio).
+
+    Servidores compativeis com OpenAI descrevem a causa real no corpo; a
+    leitura nunca pode derrubar o tratamento do erro, por isso qualquer
+    falha aqui e engolida e vira string vazia.
+    """
+    try:
+        raw = exc.read()
+    except Exception:  # noqa: BLE001 - corpo indisponivel nao e fatal
+        return ""
+    if not raw:
+        return ""
+    text = raw.decode("utf-8", "replace").strip()
+    try:
+        parsed = json.loads(text)
+        error = parsed.get("error", parsed) if isinstance(parsed, dict) else parsed
+        if isinstance(error, dict):
+            error = error.get("message", error)
+        text = str(error).strip()
+    except ValueError:
+        pass
+    if not text:
+        return ""
+    text = " ".join(text.split())[:limit]
+    return " - %s" % _sanitize_ascii(text)
+
+
+def _restore_newlines(original, translated):
+    """Troca os sentinelas da traducao pelas quebras exatas do original.
+
+    Reaproveita os separadores do texto de origem na mesma ordem para nao
+    reescrever CRLF como LF em arquivo de jogo. Se o modelo perdeu ou
+    duplicou sentinelas, os excedentes caem no separador dominante do
+    original, melhor que deixar "<br>" cru na saida.
+    """
+    separators = _NEWLINE_SPLIT_RE.findall(original)
+    fallback = separators[0] if separators else "\n"
+    pieces = translated.split(_NEWLINE_SENTINEL)
+    restored = pieces[0]
+    for index, piece in enumerate(pieces[1:]):
+        separator = separators[index] if index < len(separators) else fallback
+        restored += separator + piece
+    return restored
+
+
+def _is_timeout(exc):
+    """True quando o erro de rede foi estouro de prazo, nao falha de conexao."""
+    if isinstance(exc, TimeoutError):
+        return True
+    reason = getattr(exc, "reason", None)
+    if isinstance(reason, TimeoutError):
+        return True
+    return "timed out" in str(reason if reason is not None else exc).lower()
 
 
 def _describe_error(exc):
@@ -143,7 +248,7 @@ class OpenAICompatEngine:
         chunk_size=20,
         temperature=0.2,
     ):
-        self.base_url = str(base_url).rstrip("/")
+        self.base_url = normalize_engine_base_url(base_url)
         self.model = model
         self.timeout = timeout
         self.retries = max(0, int(retries))
@@ -152,6 +257,39 @@ class OpenAICompatEngine:
 
     # ------------------------------------------------------------------
     # API publica
+
+    def timeout_for(self, item_count):
+        """Prazo desta requisicao, proporcional ao numero de textos do chunk.
+
+        ``self.timeout`` e o prazo do chunk CHEIO (o configurado). Quando a
+        subdivisao resiliente reduz o lote, o prazo cai junto, senao um item
+        isolado esperaria o mesmo tempo do lote inteiro e a subdivisao — que
+        existe para isolar o problema rapido — viraria a propria demora.
+        Ha um piso para nao inviabilizar item longo em servidor lento.
+        """
+        if self.chunk_size <= 1:
+            return self.timeout
+        share = float(self.timeout) * (max(1, int(item_count)) / float(self.chunk_size))
+        return max(_MIN_REQUEST_TIMEOUT_SECONDS, min(self.timeout, int(round(share))))
+
+    def warm_up(self):
+        """Forca o carregamento do modelo antes do lote real.
+
+        Servidores locais (Ollama) descarregam o modelo da memoria quando
+        ficam ociosos e o recarregam na primeira requisicao, o que sozinho
+        pode estourar o timeout e derrubar o inicio do lote. Este disparo
+        curto paga esse custo fora do caminho critico.
+
+        Nunca levanta: devolve ``None`` em caso de sucesso ou a mensagem de
+        erro (str) para quem quiser registrar em log.
+        """
+        try:
+            self._request_chat_completion(["ping"])
+        except TranslationError as exc:
+            return str(exc)
+        except Exception as exc:  # noqa: BLE001 - aquecimento e best-effort
+            return _sanitize_ascii(exc)
+        return None
 
     def translate_batch(self, texts, on_progress=None):
         """Traduz uma lista de textos preservando a ordem da entrada.
@@ -275,8 +413,15 @@ class OpenAICompatEngine:
         )
 
     def _translate_chunk(self, chunk):
-        content = self._request_chat_completion(chunk)
-        return self._split_translations(content, expected=len(chunk))
+        encoded = [_NEWLINE_SPLIT_RE.sub(_NEWLINE_SENTINEL, text) for text in chunk]
+        content = self._request_chat_completion(encoded)
+        outputs = self._split_translations(content, expected=len(chunk))
+        # So desfaz o sentinela nos itens que realmente foram escapados: um
+        # texto que ja usava "<br>" e nao tinha quebra real fica intocado.
+        return [
+            _restore_newlines(original, output) if original != escaped else output
+            for original, escaped, output in zip(chunk, encoded, outputs)
+        ]
 
     def _request_chat_completion(self, chunk):
         url = self.base_url + "/chat/completions"
@@ -290,13 +435,28 @@ class OpenAICompatEngine:
         }
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
+        # O prazo acompanha o tamanho REAL deste chunk. Sem isso um chunk
+        # unitario nascido da subdivisao herdaria o prazo do lote cheio e
+        # ficaria minutos preso num item que nunca vai responder.
+        timeout = self.timeout_for(len(chunk))
         total_attempts = self.retries + 1
         last_detail = ""
+        timeout_attempts = 0
         for attempt in range(total_attempts):
             try:
-                return self._post_once(url, body)
+                return self._post_once(url, body, timeout)
             except _RetryableError as exc:
                 last_detail = exc.detail
+                if exc.timed_out:
+                    # Estouro de prazo nao e falha transitoria: reenviar o
+                    # MESMO chunk com o MESMO prazo tende a estourar de novo
+                    # e multiplica a espera (com subdivisao recursiva por
+                    # cima, vira hora de aparente travamento). Uma unica
+                    # repeticao cobre o carregamento a frio do modelo; alem
+                    # disso, desiste e deixa a subdivisao agir.
+                    timeout_attempts += 1
+                    if timeout_attempts > _MAX_TIMEOUT_ATTEMPTS:
+                        break
                 if attempt < total_attempts - 1:
                     time.sleep(_RETRY_BACKOFF_SECONDS * (attempt + 1))
         raise TranslationUnavailableError(
@@ -304,7 +464,7 @@ class OpenAICompatEngine:
             % (total_attempts, last_detail)
         )
 
-    def _post_once(self, url, body):
+    def _post_once(self, url, body, timeout):
         request = urllib.request.Request(
             url,
             data=body,
@@ -315,21 +475,29 @@ class OpenAICompatEngine:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
+            # O corpo do erro carrega a causa util (ex.: Ollama devolve
+            # {"error": "model 'x' not found"} em 404). Sem ele o usuario so
+            # ve "HTTP 404" e nao sabe que errou o nome do modelo.
+            detail = _read_error_body(exc)
             exc.close()
             if 500 <= exc.code < 600:
                 raise _RetryableError(
-                    "Erro HTTP %d do servidor de traducao." % exc.code
+                    "Erro HTTP %d do servidor de traducao em %s%s."
+                    % (exc.code, self.base_url, detail)
                 )
             raise TranslationError(
-                "Requisicao rejeitada pelo servidor de traducao (HTTP %d)." % exc.code
+                "Requisicao rejeitada pelo servidor de traducao (HTTP %d) em "
+                "%s com o modelo '%s'%s."
+                % (exc.code, self.base_url, self.model, detail)
             )
         except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
             raise _RetryableError(
-                "Falha de rede ao contatar o servidor de traducao: %s"
-                % _describe_error(exc)
+                "Falha de rede ao contatar %s (modelo '%s', timeout %ds): %s"
+                % (self.base_url, self.model, timeout, _describe_error(exc)),
+                timed_out=_is_timeout(exc),
             )
         return self._extract_content(raw)
 
@@ -384,7 +552,15 @@ class OpenAICompatEngine:
             return salvaged
         raise TranslationError(
             "Numero de linhas traduzidas (%d) difere do numero de textos "
-            "enviados (%d)." % (len(lines), expected)
+            "enviados (%d). Modelo '%s' em %s nao respeitou o protocolo de "
+            "uma traducao por linha; inicio da resposta: %s"
+            % (
+                len(lines),
+                expected,
+                self.model,
+                self.base_url,
+                _sanitize_ascii(" ".join(cleaned.split())[:200]) or "(vazia)",
+            )
         )
 
     @staticmethod

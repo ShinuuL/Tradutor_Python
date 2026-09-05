@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { WorkflowProvider } from "../../state/workflow";
+import { WorkflowProvider, useWorkflow } from "../../state/workflow";
 import { PrepareStage } from "./PrepareStage";
 
 const { openMock, detectAdapterMock, startScanMock } = vi.hoisted(() => ({ openMock: vi.fn(), detectAdapterMock: vi.fn(), startScanMock: vi.fn() }));
@@ -12,6 +12,29 @@ beforeEach(() => {
   openMock.mockReset();
   detectAdapterMock.mockReset();
   startScanMock.mockReset();
+});
+
+function ExistingScanFixture() {
+  const { state, dispatch } = useWorkflow();
+  return <>
+    <button onClick={() => dispatch({ type: "scanCompleted", scanJsonl: "C:/Reports/old/scan.jsonl" })}>Seed old project</button>
+    <output aria-label="Translation destination">{state.translate.outputDir}</output>
+    <output aria-label="Translation scan">{state.translate.scanJsonl}</output>
+    <output aria-label="Active stage">{state.activeStage}</output>
+    <PrepareStage />
+  </>;
+}
+
+test("opens an existing scan and replaces the old project's translation destination", async () => {
+  openMock.mockResolvedValue("C:/Reports/Lulumachi_reinicio/scan.jsonl");
+  render(<WorkflowProvider hydrateOnMount={false}><ExistingScanFixture /></WorkflowProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Seed old project" }));
+  expect(screen.getByLabelText("Translation destination")).toHaveTextContent("C:/Reports/old/traduzido");
+  fireEvent.click(screen.getByRole("button", { name: "Usar varredura existente" }));
+  await waitFor(() => expect(screen.getByLabelText("Translation scan")).toHaveTextContent("C:/Reports/Lulumachi_reinicio/scan.jsonl"));
+  expect(screen.getByLabelText("Translation destination")).toHaveTextContent("C:/Reports/Lulumachi_reinicio/traduzido");
+  expect(screen.getByLabelText("Active stage")).toHaveTextContent("translate");
+  expect(startScanMock).not.toHaveBeenCalled();
 });
 
 test("keeps the read-only scan warning and starts a configured scan", async () => {

@@ -611,5 +611,105 @@ class ExitCodeTests(TranslateCliCase):
         self.assertEqual(snapshot(game), before)
 
 
+class DiscoverModelsTests(unittest.TestCase):
+    """Descoberta de modelos: JSON em stdout, sem depender de rede real."""
+
+    def _run(self, models=None, error=None):
+        buffer = io.StringIO()
+        with mock.patch.object(
+            tcli, "_fetch_models", return_value=(models or [], error)
+        ):
+            code = tcli.cmd_discover_models(stream=buffer)
+        return code, json.loads(buffer.getvalue())
+
+    def test_lists_the_models_reported_by_the_local_server(self):
+        code, payload = self._run(models=["llama3.1:8b", "qwen2.5:7b-instruct"])
+
+        self.assertEqual(code, 0)
+        server = payload["servers"][0]
+        self.assertTrue(server["reachable"])
+        self.assertEqual(server["models"], ["llama3.1:8b", "qwen2.5:7b-instruct"])
+        self.assertEqual(server["baseUrl"], tcli.DEFAULT_ENGINE_URL)
+
+    def test_prefers_the_default_model_when_it_is_installed(self):
+        _, payload = self._run(
+            models=["llama3.1:8b", tcli.DEFAULT_ENGINE_MODEL]
+        )
+
+        self.assertEqual(
+            payload["defaultModel"], tcli.DEFAULT_ENGINE_MODEL
+        )
+
+    def test_falls_back_to_the_first_model_when_the_default_is_missing(self):
+        _, payload = self._run(models=["llama3.1:8b"])
+
+        self.assertEqual(payload["defaultModel"], "llama3.1:8b")
+
+    def test_an_offline_server_is_reported_as_data_with_exit_zero(self):
+        # "nada encontrado" e resultado que a interface precisa mostrar para
+        # orientar o usuario; tratar como erro de execucao esconderia a causa.
+        code, payload = self._run(error="sem resposta")
+
+        self.assertEqual(code, 0)
+        self.assertFalse(payload["servers"][0]["reachable"])
+        self.assertEqual(payload["servers"][0]["error"], "sem resposta")
+        self.assertIsNone(payload["defaultModel"])
+
+
+class EngineTimeoutTests(unittest.TestCase):
+    """Timeout precisa acompanhar o custo real de geracao do chunk."""
+
+    def test_timeout_grows_with_the_chunk_size(self):
+        self.assertLess(
+            tcli.engine_timeout_seconds(1),
+            tcli.engine_timeout_seconds(10),
+        )
+
+    def test_timeout_is_capped_so_a_stalled_server_cannot_hang_forever(self):
+        self.assertEqual(
+            tcli.engine_timeout_seconds(1000),
+            tcli.ENGINE_TIMEOUT_MAX_SECONDS,
+        )
+
+    def test_built_engine_retries_more_than_once_before_giving_up(self):
+        engine = tcli._build_engine(10, None, None)
+
+        self.assertGreaterEqual(engine.retries, 2)
+        self.assertEqual(
+            engine.timeout, tcli.engine_timeout_seconds(10)
+        )
+
+
+class WarmUpEngineTests(unittest.TestCase):
+    """O aquecimento roda uma vez por processo e nunca derruba o lote."""
+
+    class _Engine:
+        def __init__(self, raises=False):
+            self.calls = 0
+            self.raises = raises
+
+        def warm_up(self):
+            self.calls += 1
+            if self.raises:
+                raise RuntimeError("servidor fora do ar")
+            return None
+
+    def test_warms_up_only_once_for_the_same_engine(self):
+        engine = self._Engine()
+
+        tcli.warm_up_engine(engine)
+        tcli.warm_up_engine(engine)
+
+        self.assertEqual(engine.calls, 1)
+
+    def test_a_failed_warm_up_is_reported_without_raising(self):
+        detail = tcli.warm_up_engine(self._Engine(raises=True))
+
+        self.assertIn("servidor fora do ar", detail)
+
+    def test_engines_without_warm_up_are_ignored(self):
+        self.assertIsNone(tcli.warm_up_engine(object()))
+
+
 if __name__ == "__main__":
     unittest.main()

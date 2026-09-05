@@ -90,6 +90,8 @@ import json
 import os
 import sys
 import time
+import urllib.error
+import urllib.request
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -107,13 +109,14 @@ from name_repair import strip_spurious_brackets  # noqa: E402
 from tm_db import TranslationDB, hash_text as tm_hash_text  # noqa: E402
 from tm_store import TMStore  # noqa: E402
 from translation_engine import (  # noqa: E402
+    normalize_engine_base_url,
     NOTE_DIVERGENT,
     NOTE_UNAVAILABLE,
     OpenAICompatEngine,
     TranslationError,
 )
 
-__all__ = ["main", "run_translate", "classify_lowcost"]
+__all__ = ["main", "run_translate", "classify_lowcost", "cmd_discover_models"]
 
 DEFAULT_ENGINE_URL = "http://localhost:11434/v1"
 DEFAULT_ENGINE_MODEL = "qwen2.5:7b-instruct"
@@ -478,6 +481,26 @@ def classify_lowcost(rows, tm_store_or_chained, threshold=3):
 # ---------------------------------------------------------------------------
 
 
+def warm_up_engine(engine):
+    """Aquece o motor uma unica vez por processo, sem nunca levantar.
+
+    Servidor local (Ollama) descarrega o modelo quando fica ocioso; a
+    primeira requisicao paga o recarregamento e sozinha ja pode estourar o
+    timeout, derrubando o inicio do lote. Este disparo curto move esse
+    custo para fora do caminho critico. Engines de teste sem ``warm_up``
+    sao ignorados. Devolve a mensagem de erro (str) ou ``None``.
+    """
+    warm_up = getattr(engine, "warm_up", None)
+    if warm_up is None or getattr(engine, "_tdg_warmed_up", False):
+        return None
+    try:
+        detail = warm_up()
+    except Exception as exc:  # noqa: BLE001 - aquecimento e best-effort
+        detail = _ascii(exc)
+    engine._tdg_warmed_up = True
+    return detail
+
+
 def resolve_translations(keys, tm, engine, on_progress=None, repairs=None):
     """TM primeiro; so misses vao ao motor (modo resiliente quando suportado).
 
@@ -517,6 +540,7 @@ def resolve_translations(keys, tm, engine, on_progress=None, repairs=None):
         on_progress(len(tm_keys), len(keys))
     misses = [key for key in keys if key not in translations]
     if misses and engine is not None:
+        warm_up_engine(engine)
         outputs = None
         reasons = {}
         resilient = getattr(engine, "translate_batch_resilient", None)
@@ -1774,6 +1798,24 @@ def cmd_restore(
 # ---------------------------------------------------------------------------
 
 
+# Custo de geracao cresce com o tamanho do chunk: um timeout fixo curto
+# derruba lotes legitimos (10 falas longas de JP medidas em ~33s num 7B
+# local) e, no modo resiliente, cada estouro ainda se subdivide e re-tenta,
+# cascateando a falha pelo lote inteiro. O teto evita espera infinita.
+ENGINE_TIMEOUT_BASE_SECONDS = 30
+ENGINE_TIMEOUT_PER_ITEM_SECONDS = 15
+ENGINE_TIMEOUT_MAX_SECONDS = 300
+ENGINE_RETRIES = 2
+
+
+def engine_timeout_seconds(chunk_size):
+    """Timeout por requisicao proporcional ao numero de textos do chunk."""
+    estimated = ENGINE_TIMEOUT_BASE_SECONDS + ENGINE_TIMEOUT_PER_ITEM_SECONDS * max(
+        1, int(chunk_size)
+    )
+    return min(estimated, ENGINE_TIMEOUT_MAX_SECONDS)
+
+
 def _build_engine(chunk_size, engine_url, engine_model):
     """Valida --chunk-size e constroi o motor; entrada invalida => CliError."""
     if not MIN_CHUNK_SIZE <= chunk_size <= MAX_CHUNK_SIZE:
@@ -1784,8 +1826,8 @@ def _build_engine(chunk_size, engine_url, engine_model):
     return OpenAICompatEngine(
         base_url=engine_url or DEFAULT_ENGINE_URL,
         model=engine_model or DEFAULT_ENGINE_MODEL,
-        timeout=60,
-        retries=1,
+        timeout=engine_timeout_seconds(chunk_size),
+        retries=ENGINE_RETRIES,
         chunk_size=chunk_size,
     )
 
@@ -2195,6 +2237,127 @@ def cmd_retry_cli(argv):
     return result.exit_code
 
 
+def cmd_reapply(args, events=None, return_result=False):
+    """Reaplica traducoes ja registradas, sem consultar memoria ou motor."""
+    scan_path = Path(args.scan)
+    out_dir = Path(args.out_dir)
+    csv_path = out_dir / REPORT_CSV
+    if not scan_path.is_file():
+        raise CliError("Arquivo de scan nao encontrado: %s" % scan_path)
+    if not csv_path.is_file():
+        raise CliError(
+            "Relatorio CSV nao encontrado: %s. Rode a traducao antes de reaplicar."
+            % csv_path
+        )
+
+    _header, original_by_id, original_order = read_csv_ordered(csv_path)
+    rows, _skipped = load_rows(scan_path)
+    # IDs sao sequenciais e podem mudar quando uma varredura e refeita com
+    # outra opcao. O CSV e a fonte de verdade da reaplicacao: ele conserva o
+    # arquivo, linha/chave JSON, texto e traducao originais. O scan atual so
+    # fornece raiz e encoding por arquivo; o applier ainda confirma o texto
+    # no arquivo antes de qualquer escrita.
+    scan_by_file = {}
+    for scanned in rows:
+        rel_file = str(scanned.get("file") or "").replace("\\", "/")
+        if rel_file and rel_file not in scan_by_file:
+            scan_by_file[rel_file] = scanned
+    selected_rows = []
+    records = []
+    missing_files = []
+    for item_id in original_order:
+        saved = original_by_id[item_id]
+        translated = str(saved.get("translated") or "")
+        if not translated.strip():
+            continue
+        rel_file = str(saved.get("file") or "").replace("\\", "/")
+        scanned = scan_by_file.get(rel_file)
+        if scanned is None:
+            missing_files.append(rel_file)
+            continue
+        row = dict(scanned)
+        row.update({
+            "item_id": item_id,
+            "file": str(saved.get("file") or ""),
+            "line": saved.get("line") or 0,
+            "source_key": str(saved.get("source_key") or ""),
+            "text": str(saved.get("source") or ""),
+        })
+        selected_rows.append(row)
+        records.append({
+            "row": row,
+            "key": str(saved.get("source") or "").strip(),
+            "translated": translated,
+            "origin": "tm" if str(saved.get("status") or "").strip() == "tm_hit" else "llm",
+            "fail_note": None,
+            "repair_notes": [],
+        })
+
+    if missing_files:
+        raise CliError(
+            "O scan atual nao contem metadados para arquivos do relatorio: %s."
+            % ", ".join(sorted(set(missing_files))[:5])
+        )
+    if not selected_rows:
+        raise CliError("O relatorio nao possui traducoes reaplicaveis.")
+    src_root = derive_root(selected_rows)
+    if src_root is None or not src_root.is_dir():
+        raise CliError("Raiz do jogo nao encontrada nas linhas do scan.")
+
+    if events is not None:
+        events.emit("progress", completed=0, total=len(selected_rows))
+    audits = appliers.apply_to_copy(build_rows_by_file(records), src_root, out_dir)
+    finalize_records(records, audits, engine_error=None)
+    statuses = Counter(record["status"] for record in records)
+    write_csv_report(out_dir, records)
+    merge_csv_after_retry(original_by_id, original_order, csv_path, csv_path)
+    _merged_header, merged_by_id, merged_order = read_csv_ordered(csv_path)
+    merged_statuses = Counter(
+        str(merged_by_id[item_id].get("status") or "failed")
+        for item_id in merged_order
+    )
+    md_records = [
+        {
+            "row": {
+                "item_id": row.get("item_id", ""),
+                "file": row.get("file", ""),
+                "line": row.get("line", ""),
+            },
+            "status": str(row.get("status") or "failed"),
+            "notes": [note.strip() for note in str(row.get("notes") or "").split(";") if note.strip()],
+        }
+        for row in (merged_by_id[item_id] for item_id in merged_order)
+    ]
+    md_path = write_md_report(out_dir, md_records, merged_statuses, scan_path, src_root, _now_iso())
+    result = CommandResult(
+        0,
+        dict(merged_statuses),
+        [("translationCsv", csv_path), ("translationReport", md_path)],
+    )
+    if events is not None:
+        events.emit("progress", completed=len(selected_rows), total=len(selected_rows))
+        _emit_command_result(events, result)
+    return _legacy_or_result(result, return_result)
+
+
+def cmd_reapply_cli(argv):
+    parser = argparse.ArgumentParser(
+        prog="translate_game_text.py reapply",
+        description="Reaplica traducoes existentes sem chamar memoria ou motor.",
+    )
+    parser.add_argument("--scan", required=True, help="Arquivo JSONL original do extrator.")
+    parser.add_argument("--out-dir", required=True, help="Pasta com translation_report.csv.")
+    add_events_jsonl_argument(parser)
+    args = parser.parse_args(argv)
+    events = writer_from_args(args)
+    try:
+        return cmd_reapply(args, events=events)
+    except CliError as exc:
+        print("ERRO: %s" % exc)
+        events.emit("error", message=str(exc), exitCode=exc.exit_code)
+        return exc.exit_code
+
+
 # ---------------------------------------------------------------------------
 # Subcomando no-tokens: traducao apenas com memoria/glossario
 # ---------------------------------------------------------------------------
@@ -2515,6 +2678,7 @@ def cmd_low_cost(
     if to_translate and engine is not None:
         keys_to_send = [item["key"] for item in to_translate]
         if keys_to_send:
+            warm_up_engine(engine)
             try:
                 resilient = getattr(engine, "translate_batch_resilient", None)
                 if resilient is not None:
@@ -2746,6 +2910,101 @@ def cmd_low_cost_cli(argv):
         return exc.exit_code
 
 
+# ---------------------------------------------------------------------------
+# Subcomando discover-models: lista os modelos disponiveis na maquina
+# ---------------------------------------------------------------------------
+
+# Somente o servidor local padrao e sondado. Varrer portas alheias (LM
+# Studio, vLLM, Kobold) custaria um probe com timeout por porta a cada
+# abertura da tela e traria falso positivo de servico nao relacionado; a
+# URL segue editavel na interface para quem usa outro backend.
+DISCOVERY_TIMEOUT_SECONDS = 3
+DISCOVERY_LABEL = "Ollama"
+
+
+def _fetch_models(base_url, timeout=DISCOVERY_TIMEOUT_SECONDS):
+    """Le ``{base_url}/models`` e devolve ``(modelos, erro)``.
+
+    Endpoint padrao de servidores compativeis com OpenAI. Ordem alfabetica
+    para a lista da interface ficar estavel entre execucoes. Nunca levanta:
+    servidor apagado devolve ``([], "<motivo>")``.
+    """
+    url = base_url.rstrip("/") + "/models"
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        return [], "HTTP %d ao consultar %s" % (exc.code, url)
+    except Exception as exc:  # noqa: BLE001 - servidor ausente nao e fatal
+        return [], "sem resposta em %s: %s" % (
+            url,
+            str(exc).encode("ascii", "replace").decode("ascii"),
+        )
+    entries = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(entries, list):
+        return [], "resposta inesperada de %s" % url
+    models = sorted(
+        {
+            str(entry["id"])
+            for entry in entries
+            if isinstance(entry, dict) and entry.get("id")
+        }
+    )
+    return models, None
+
+
+def cmd_discover_models(engine_url=None, stream=None):
+    """Escreve em stdout o JSON com os modelos encontrados na maquina.
+
+    Formato: ``{"servers": [{"baseUrl", "label", "models", "reachable",
+    "error"}], "defaultBaseUrl", "defaultModel"}``. Sai com 0 mesmo sem
+    nenhum servidor no ar: "nada encontrado" e um resultado valido que a
+    interface precisa mostrar, nao um erro de execucao.
+    """
+    # A URL passa pela MESMA normalizacao do motor: descobrir modelos numa
+    # URL e traduzir noutra reintroduziria o 404 que o usuario acabou de ver
+    # resolvido na lista. O valor normalizado volta em "defaultBaseUrl" para
+    # a interface gravar a correcao na preferencia.
+    base_url = normalize_engine_base_url(engine_url or DEFAULT_ENGINE_URL)
+    models, error = _fetch_models(base_url)
+    server = {
+        "baseUrl": base_url,
+        "label": DISCOVERY_LABEL,
+        "models": models,
+        "reachable": error is None,
+        "error": error,
+    }
+    # Preferencia: o modelo padrao, se instalado; senao o primeiro da lista.
+    default_model = DEFAULT_ENGINE_MODEL if DEFAULT_ENGINE_MODEL in models else None
+    if default_model is None and models:
+        default_model = models[0]
+    result = {
+        "servers": [server],
+        "defaultBaseUrl": base_url,
+        "defaultModel": default_model,
+    }
+    json.dump(result, stream or sys.stdout, ensure_ascii=False)
+    (stream or sys.stdout).write("\n")
+    return 0
+
+
+def cmd_discover_models_cli(argv):
+    parser = argparse.ArgumentParser(
+        prog="translate_game_text.py discover-models",
+        description=(
+            "Lista em JSON os modelos disponiveis no servidor local "
+            "compativel com OpenAI (padrao Ollama)."
+        ),
+    )
+    parser.add_argument(
+        "--engine-url", default=None,
+        help="URL base a sondar (padrao %s)." % DEFAULT_ENGINE_URL,
+    )
+    args = parser.parse_args(argv)
+    return cmd_discover_models(engine_url=args.engine_url)
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] == "apply":
@@ -2754,6 +3013,10 @@ def main(argv=None):
         return cmd_restore_cli(argv[1:])
     if argv and argv[0] == "retry":
         return cmd_retry_cli(argv[1:])
+    if argv and argv[0] == "reapply":
+        return cmd_reapply_cli(argv[1:])
+    if argv and argv[0] == "discover-models":
+        return cmd_discover_models_cli(argv[1:])
     if argv and argv[0] == "no-tokens":
         return cmd_no_tokens_cli(argv[1:])
     if argv and argv[0] == "low-cost":

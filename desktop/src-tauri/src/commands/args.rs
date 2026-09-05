@@ -85,6 +85,12 @@ pub struct RetryRequest {
     pub engine_model: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReapplyRequest {
+    pub scan_jsonl: PathBuf,
+    pub output_dir: PathBuf,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
@@ -191,6 +197,18 @@ pub fn build_detect_adapter_args(root: &std::path::Path) -> SidecarCommand {
     )
 }
 
+/// Model discovery has one declared, read-only sidecar mode. Like adapter detection it
+/// accepts no frontend-provided switches beyond the engine URL and emits no job events,
+/// because it produces no artifacts.
+pub fn build_discover_models_args(engine_url: Option<&str>) -> SidecarCommand {
+    let mut args = vec![OsString::from("discover-models")];
+    if let Some(engine_url) = engine_url {
+        args.push(OsString::from("--engine-url"));
+        args.push(OsString::from(engine_url));
+    }
+    command(SidecarProgram::Translator, args, &[])
+}
+
 pub fn build_translation_args(
     request: &TranslationRequest,
     options: &TranslationBuildOptions,
@@ -229,6 +247,18 @@ pub fn build_retry_args(request: &RetryRequest) -> SidecarCommand {
             engine_model: request.engine_model.clone(),
         },
     );
+    events_jsonl(&mut args);
+    command(
+        SidecarProgram::Translator,
+        args,
+        &["translationCsv", "translationReport"],
+    )
+}
+
+pub fn build_reapply_args(request: &ReapplyRequest) -> SidecarCommand {
+    let mut args = os_args(&["reapply", "--scan"]);
+    args.push(request.scan_jsonl.as_os_str().to_owned());
+    push_path(&mut args, "--out-dir", &request.output_dir);
     events_jsonl(&mut args);
     command(
         SidecarProgram::Translator,
@@ -742,6 +772,8 @@ mod tests {
             output_dir: PathBuf::from("C:/Projetos/translated"),
             mode,
             chunk_size: 8,
+            engine_url: None,
+            engine_model: None,
         }
     }
 }

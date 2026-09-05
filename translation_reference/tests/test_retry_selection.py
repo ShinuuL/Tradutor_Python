@@ -17,6 +17,7 @@ temporarios ficam em tests/tmp_retry (limpo no tearDown).
 import shutil
 import sys
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 from unittest import mock
 
@@ -226,6 +227,7 @@ class RetryCliTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(TMP, ignore_errors=True)
 
+
     def _retry_argv(self, extra=None):
         argv = [
             "retry",
@@ -360,6 +362,65 @@ class RetryCliTests(unittest.TestCase):
                 [],
                 "status invalido nao pode construir engine",
             )
+
+
+class ReapplyCliTests(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(TMP, ignore_errors=True)
+        TMP.mkdir(parents=True)
+        self.scan = TMP / "scan.jsonl"
+        rows = [
+            make_row("T000001", "data/Actors.json", 0, "アレックス"),
+            make_row("T000002", "data/Actors.json", 0, "ブライアン"),
+        ]
+        rows[0]["source_key"] = "$[1].name"
+        rows[1]["source_key"] = "$[2].name"
+        import json
+        with open(self.scan, "w", encoding="utf-8", newline="\n") as fh:
+            for row in rows:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        self.out_dir = TMP / "reapply_out"
+        self.out_dir.mkdir()
+        with open(self.out_dir / tcli.REPORT_CSV, "w", encoding="utf-8-sig", newline="") as fh:
+            import csv
+            writer = csv.DictWriter(fh, fieldnames=tcli.CSV_FIELDS)
+            writer.writeheader()
+            writer.writerows([
+                {"item_id": "T000001", "status": "failed", "file": "data/Actors.json", "line": 0,
+                 "source_key": "$[1].name", "source": "アレックス", "translated": "Alex", "notes": "bloqueado"},
+                {"item_id": "T000002", "status": "failed", "file": "data/Actors.json", "line": 0,
+                 "source_key": "$[2].name", "source": "ブライアン", "translated": "ブライアン", "notes": "bloqueado"},
+            ])
+
+    def tearDown(self):
+        shutil.rmtree(TMP, ignore_errors=True)
+
+    def test_reapply_uses_saved_translations_without_an_engine(self):
+        result = tcli.cmd_reapply(SimpleNamespace(scan=str(self.scan), out_dir=str(self.out_dir)), return_result=True)
+
+        self.assertEqual(result.exit_code, 0)
+        report = {row["item_id"]: row for row in read_csv_rows(self.out_dir / tcli.REPORT_CSV)}
+        self.assertEqual(report["T000001"]["status"], "llm")
+        self.assertEqual(report["T000002"]["status"], "failed")
+        translated = __import__("json").loads((self.out_dir / "data" / "Actors.json").read_text(encoding="utf-8-sig"))
+        self.assertEqual(translated[1]["name"], "Alex")
+        self.assertEqual(translated[2]["name"], "ブライアン")
+
+    def test_reapply_accepts_a_renumbered_or_changed_scan_when_files_remain(self):
+        import json
+        rows = [json.loads(line) for line in self.scan.read_text(encoding="utf-8").splitlines()]
+        rows[0]["text"] = "texto de outra varredura"
+        self.scan.write_text(
+            "\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n",
+            encoding="utf-8",
+        )
+
+        result = tcli.cmd_reapply(
+            SimpleNamespace(scan=str(self.scan), out_dir=str(self.out_dir)),
+            return_result=True,
+        )
+        self.assertEqual(result.exit_code, 0)
+        self.assertTrue((self.out_dir / "data" / "Actors.json").exists())
 
 
 class RetryMergeTests(unittest.TestCase):

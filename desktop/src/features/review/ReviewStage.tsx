@@ -10,6 +10,7 @@ import {
   type Updater,
 } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import type {
   ArtifactPreview,
   JobEvent,
@@ -18,7 +19,7 @@ import type {
   ReviewRow,
   ReviewSort,
 } from "../../domain/contracts";
-import { loadReview, previewArtifact, startSelectedRetry } from "../../ipc/client";
+import { linkExistingTranslation, loadReview, previewArtifact, startReapplyReport, startSelectedRetry } from "../../ipc/client";
 import { useWorkflow } from "../../state/workflow";
 
 const EMPTY_COUNTS: ReviewCounts = {
@@ -38,6 +39,8 @@ const EMPTY_PAGE: ReviewPage = {
   pageSize: 25,
   totalPages: 0,
 };
+
+const FAILED_SELECTION_PAGE_SIZE = 50;
 
 const statusLabels: Record<string, string> = {
   tm_hit: "Memória",
@@ -111,11 +114,18 @@ export function ReviewStage() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string>();
   const [retrying, setRetrying] = useState(false);
+  const [reapplying, setReapplying] = useState(false);
+  const [selectingFailures, setSelectingFailures] = useState(false);
   const [retryError, setRetryError] = useState<string>();
+  const [reapplyError, setReapplyError] = useState<string>();
   const [preview, setPreview] = useState<ArtifactPreview>();
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string>();
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [translatedDir, setTranslatedDir] = useState("");
+  const [scanJsonl, setScanJsonl] = useState("");
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string>();
   const retryButtonRef = useRef<HTMLButtonElement>(null);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
   const previewHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -195,7 +205,7 @@ export function ReviewStage() {
     columns,
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => row.itemId,
-    enableRowSelection: (row) => !retrying && eligibleForRetry(row.original),
+    enableRowSelection: (row) => !retrying && !reapplying && !selectingFailures && eligibleForRetry(row.original),
     manualFiltering: true,
     manualSorting: true,
     manualPagination: true,
@@ -206,16 +216,13 @@ export function ReviewStage() {
     onSortingChange: (updater) => {
       setSorting((previous) => resolveUpdater(updater, previous).slice(0, 1));
       setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-      setRowSelection({});
     },
     onColumnFiltersChange: (updater) => {
       setColumnFilters((previous) => resolveUpdater(updater, previous));
       setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-      setRowSelection({});
     },
     onPaginationChange: (updater) => {
       setPagination((previous) => resolveUpdater(updater, previous));
-      setRowSelection({});
     },
   });
 
@@ -240,11 +247,13 @@ export function ReviewStage() {
       .then((page) => {
         if (!active) return;
         setReviewPage(page);
-        setRowSelection((previous) => Object.fromEntries(
-          page.rows
-            .filter((row) => previous[row.itemId] && eligibleForRetry(row))
-            .map((row) => [row.itemId, true]),
-        ));
+        setRowSelection((previous) => {
+          const next = { ...previous };
+          for (const row of page.rows) {
+            if (!eligibleForRetry(row)) delete next[row.itemId];
+          }
+          return next;
+        });
         if (page.reportArtifactId) {
           dispatch({
             type: "reviewLoaded",
@@ -287,6 +296,7 @@ export function ReviewStage() {
     if (!retryRun || (retryRun.jobId && retryRun.jobId !== jobId)) return false;
     retryRunRef.current = undefined;
     setRetrying(false);
+    setRowSelection({});
     setRefreshVersion((previous) => previous + 1);
     return true;
   };
@@ -311,9 +321,41 @@ export function ReviewStage() {
     }
   };
 
-  const selectedItemIds = reviewPage.rows
-    .filter((row) => rowSelection[row.itemId] && eligibleForRetry(row))
-    .map((row) => row.itemId);
+  const selectedItemIds = Object.keys(rowSelection).filter((itemId) => rowSelection[itemId]);
+
+  const selectAllFailures = async () => {
+    if (!managedProjectId || selectingFailures || retrying || reapplying || reviewPage.counts.failed === 0) return;
+    setSelectingFailures(true);
+    setRetryError(undefined);
+    try {
+      const failedItemIds: string[] = [];
+      let page = 0;
+      let totalPages = 1;
+      do {
+        const failedPage = await loadReview({
+          projectId: managedProjectId,
+          status: "failed",
+          sortBy: (activeSort?.id ?? "itemId") as ReviewSort,
+          sortDirection: activeSort?.desc ? "descending" : "ascending",
+          page,
+          pageSize: FAILED_SELECTION_PAGE_SIZE,
+        });
+        failedItemIds.push(...failedPage.rows
+          .filter((row) => row.status === "failed")
+          .map((row) => row.itemId));
+        totalPages = failedPage.totalPages;
+        page += 1;
+      } while (page < totalPages);
+      setRowSelection((previous) => ({
+        ...previous,
+        ...Object.fromEntries(failedItemIds.map((itemId) => [itemId, true])),
+      }));
+    } catch {
+      setRetryError("Não foi possível selecionar todas as falhas. Tente novamente.");
+    } finally {
+      setSelectingFailures(false);
+    }
+  };
 
   const retrySelection = async () => {
     if (!managedProjectId || !reportArtifactId || selectedItemIds.length === 0) return;
@@ -338,6 +380,40 @@ export function ReviewStage() {
     }
   };
 
+  const reapplyExistingTranslations = async () => {
+    if (!managedProjectId || !reportArtifactId || retrying || reapplying) return;
+    setReapplying(true);
+    setReapplyError(undefined);
+    const onReapplyEvent = (event: JobEvent) => {
+      if (event.event === "started") dispatch({ type: "jobStarted", jobId: event.jobId, operation: event.operation });
+      if (event.event === "progress") dispatch({ type: "jobProgressed", jobId: event.jobId, completed: event.completed, total: event.total });
+      if (event.event === "log") dispatch({ type: "jobEventLogged", jobId: event.jobId, level: event.level, message: event.message });
+      if (event.event === "error") {
+        dispatch({ type: "jobFailed", jobId: event.jobId, message: "A reaplicação falhou.", recoverable: true });
+        setReapplyError("A reaplicação falhou. O relatório anterior foi preservado.");
+        setReapplying(false);
+      }
+      if (event.event === "finished") {
+        dispatch({ type: "jobFinished", jobId: event.jobId, outcome: event.outcome });
+        if (event.outcome === "succeeded" || event.outcome === "needs_review") {
+          setRefreshVersion((previous) => previous + 1);
+        } else {
+          setReapplyError(event.outcome === "cancelled"
+            ? "A reaplicação foi cancelada."
+            : "A reaplicação falhou. O relatório anterior foi preservado.");
+        }
+        setReapplying(false);
+      }
+    };
+    try {
+      const jobId = await startReapplyReport({ projectId: managedProjectId, reportArtifactId }, onReapplyEvent);
+      dispatch({ type: "jobStarted", jobId, operation: "retry" });
+    } catch {
+      setReapplyError("A reaplicação não pôde ser iniciada. Tente novamente.");
+      setReapplying(false);
+    }
+  };
+
   const showPreview = async () => {
     if (!reportArtifactId) return;
     setPreviewLoading(true);
@@ -356,11 +432,87 @@ export function ReviewStage() {
     requestAnimationFrame(() => previewButtonRef.current?.focus());
   };
 
+  const selectTranslatedDirectory = async () => {
+    const selected = await open({
+      directory: true,
+      multiple: false,
+      title: "Selecione a pasta traduzido",
+    });
+    if (typeof selected === "string") {
+      setTranslatedDir(selected);
+      setLinkError(undefined);
+    }
+  };
+
+  const selectScan = async () => {
+    const selected = await open({
+      directory: false,
+      multiple: false,
+      title: "Selecione o relatório de varredura (.jsonl)",
+      filters: [{ name: "Relatório de varredura", extensions: ["jsonl"] }],
+    });
+    if (typeof selected === "string") {
+      setScanJsonl(selected);
+      setLinkError(undefined);
+    }
+  };
+
+  const linkExistingReport = async () => {
+    if (!translatedDir || linking) return;
+    setLinking(true);
+    setLinkError(undefined);
+    try {
+      const linked = await linkExistingTranslation({
+        translatedDir,
+        ...(scanJsonl ? { scanJsonl } : {}),
+      });
+      dispatch({
+        type: "reviewLoaded",
+        projectId: linked.projectId,
+        reportArtifactId: linked.reportArtifactId,
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "";
+      setLinkError(detail || "Não foi possível vincular a pasta traduzida. Confirme o relatório e tente novamente.");
+    } finally {
+      setLinking(false);
+    }
+  };
+
   if (!managedProjectId) {
     return (
-      <section aria-labelledby="review-stage-title">
-        <h2 id="review-stage-title">Revisar</h2>
-        <p role="status">Nenhum relatório gerenciado está disponível para revisão.</p>
+      <section className="review-stage review-link" aria-labelledby="review-stage-title">
+        <header className="review-heading">
+          <div>
+            <p className="eyebrow">Retomar resultado</p>
+            <h2 id="review-stage-title">Revisar</h2>
+            <p>Selecione a pasta <code>traduzido</code> já gerada para liberar a revisão sem refazer Preparar ou Traduzir.</p>
+          </div>
+        </header>
+        <p role="status">Nenhum relatório gerenciado está disponível para revisão. Vincule um resultado já gerado abaixo.</p>
+        <div className="form-grid">
+          <label>
+            Pasta traduzida
+            <input aria-label="Pasta traduzida" value={translatedDir} readOnly placeholder=".../projeto/traduzido" />
+          </label>
+          <button type="button" onClick={() => void selectTranslatedDirectory()}>
+            Selecionar pasta traduzido
+          </button>
+          <label>
+            Relatório de varredura (opcional)
+            <input aria-label="Relatório de varredura" value={scanJsonl} readOnly placeholder="Escolha apenas se houver mais de um JSONL" />
+          </label>
+          <button type="button" onClick={() => void selectScan()}>
+            Selecionar JSONL
+          </button>
+          <p>Por segurança, a pasta deve pertencer a um projeto gerenciado e conter <code>translation_report.csv</code>. Se houver um único JSONL em <code>scan</code>, ele é encontrado automaticamente.</p>
+        </div>
+        <div className="review-link-actions">
+          <button type="button" onClick={() => void linkExistingReport()} disabled={!translatedDir || linking}>
+            {linking ? "Vinculando relatório…" : "Vincular relatório para revisão"}
+          </button>
+        </div>
+        {linkError && <p role="alert">{linkError}</p>}
       </section>
     );
   }
@@ -412,10 +564,24 @@ export function ReviewStage() {
           Limpar ordenação
         </button>
         <button
+          type="button"
+          onClick={() => void selectAllFailures()}
+          disabled={reviewPage.counts.failed === 0 || retrying || reapplying || selectingFailures}
+        >
+          {selectingFailures ? "Selecionando falhas…" : "Selecionar todas as falhas"}
+        </button>
+        <button
+          type="button"
+          onClick={() => void reapplyExistingTranslations()}
+          disabled={!reportArtifactId || retrying || reapplying || selectingFailures}
+        >
+          {reapplying ? "Reaplicando traduções…" : "Reaplicar traduções existentes"}
+        </button>
+        <button
           ref={retryButtonRef}
           type="button"
           onClick={retrySelection}
-          disabled={selectedItemIds.length === 0 || retrying}
+          disabled={selectedItemIds.length === 0 || retrying || reapplying || selectingFailures}
         >
           {retrying
             ? "Iniciando repetição…"
@@ -425,6 +591,7 @@ export function ReviewStage() {
 
       {loadError && <p role="alert">{loadError}</p>}
       {retryError && <p role="alert">{retryError}</p>}
+      {reapplyError && <p role="alert">{reapplyError}</p>}
       {previewError && <p role="alert">{previewError}</p>}
       {loading && <p role="status">Atualizando itens da revisão…</p>}
 

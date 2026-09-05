@@ -9,6 +9,7 @@ import {
   confirmRestore,
   importTm,
   latestManifestArtifact,
+  linkExistingTranslation,
   loadJobHistory,
   loadPersistedState,
   loadReview,
@@ -21,6 +22,7 @@ import {
   savePreferences,
   startLowCost,
   startNoTokens,
+  startReapplyReport,
   startSelectedRetry,
   startScan,
   startTranslation,
@@ -100,6 +102,22 @@ test("strips free translation-memory paths from translation IPC payloads", async
   }
 });
 
+test("links only the selected translated directory and optional managed scan", async () => {
+  invokeMock.mockResolvedValue({ projectId: "game-1", reportArtifactId: "artifact-1" });
+
+  await expect(linkExistingTranslation({
+    translatedDir: "C:/Managed/game-1/traduzido",
+    scanJsonl: "C:/Managed/game-1/scan/scan.jsonl",
+  })).resolves.toEqual({ projectId: "game-1", reportArtifactId: "artifact-1" });
+
+  expect(invokeMock).toHaveBeenCalledWith("link_existing_translation", {
+    request: {
+      translatedDir: "C:/Managed/game-1/traduzido",
+      scanJsonl: "C:/Managed/game-1/scan/scan.jsonl",
+    },
+  });
+});
+
 test("converts Tauri failures into a user-safe error and logs technical details", async () => {
   invokeMock.mockRejectedValue("sidecar process exited with code 1");
   const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -147,6 +165,7 @@ test("exposes one typed call for every remaining approved command", async () => 
     { projectId: "game-1", reportArtifactId: "artifact-7", itemIds: ["2", "9"] },
     onEvent,
   );
+  await startReapplyReport({ projectId: "game-1", reportArtifactId: "artifact-7" }, onEvent);
   await startNoTokens({ scanJsonl: "scan.jsonl", outputDir: "out", engineName: "renpy" }, onEvent);
   await startLowCost({ scanJsonl: "scan.jsonl", outputDir: "out", chunkSize: 8, threshold: 5 }, onEvent);
   await cancelJob("job-11");
@@ -164,6 +183,7 @@ test("exposes one typed call for every remaining approved command", async () => 
 
   expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
     "start_selected_retry",
+    "start_reapply_report",
     "start_no_tokens",
     "start_low_cost",
     "cancel_job",
@@ -179,7 +199,7 @@ test("exposes one typed call for every remaining approved command", async () => 
     "open_artifact",
     "import_tm",
   ]);
-  expect(invokeMock.mock.calls[3]?.[1]).toEqual({ jobId: "job-11" });
+  expect(invokeMock.mock.calls[4]?.[1]).toEqual({ jobId: "job-11" });
   expect(invokeMock.mock.calls[0]?.[1]).toEqual({
     request: {
       projectId: "game-1",
@@ -191,15 +211,15 @@ test("exposes one typed call for every remaining approved command", async () => 
   expect(JSON.stringify(invokeMock.mock.calls[0]?.[1])).not.toMatch(
     /scanJsonl|outputDir|iApproveWriteGameFiles/i,
   );
-  expect(invokeMock.mock.calls[5]?.[1]).toEqual({ request: { reportArtifactId: "report-registered-1" } });
-  expect(JSON.stringify(invokeMock.mock.calls[5]?.[1])).not.toMatch(
+  expect(invokeMock.mock.calls[6]?.[1]).toEqual({ request: { reportArtifactId: "report-registered-1" } });
+  expect(JSON.stringify(invokeMock.mock.calls[6]?.[1])).not.toMatch(
     /translatedDir|gameRoot|path|iApproveWriteGameFiles/i,
   );
-  expect(invokeMock.mock.calls[6]?.[1]).toEqual({ request: { confirmationToken: "confirm-1", summaryHash: "hash-1" } });
-  expect(invokeMock.mock.calls[11]?.[1]).toBeUndefined();
-  expect(invokeMock.mock.calls[12]?.[1]).toEqual({ artifactId: "artifact-2" });
-  expect(invokeMock.mock.calls[13]?.[1]).toEqual({ artifactId: "artifact-1" });
-  for (const index of [0, 1, 2, 7, 10]) {
+  expect(invokeMock.mock.calls[7]?.[1]).toEqual({ request: { confirmationToken: "confirm-1", summaryHash: "hash-1" } });
+  expect(invokeMock.mock.calls[12]?.[1]).toBeUndefined();
+  expect(invokeMock.mock.calls[13]?.[1]).toEqual({ artifactId: "artifact-2" });
+  expect(invokeMock.mock.calls[14]?.[1]).toEqual({ artifactId: "artifact-1" });
+  for (const index of [0, 1, 2, 3, 8, 11]) {
     expect(invokeMock.mock.calls[index]?.[1]).toEqual(expect.objectContaining({ channel: expect.any(Channel) }));
   }
 });

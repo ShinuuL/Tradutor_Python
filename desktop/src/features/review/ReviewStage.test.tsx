@@ -6,15 +6,21 @@ import type { ReviewPage } from "../../domain/contracts";
 import { WorkflowProvider, useWorkflow } from "../../state/workflow";
 import { ReviewStage } from "./ReviewStage";
 
-const { loadReviewMock, previewArtifactMock, startSelectedRetryMock } = vi.hoisted(() => ({
+const { linkExistingTranslationMock, loadReviewMock, openMock, previewArtifactMock, startReapplyReportMock, startSelectedRetryMock } = vi.hoisted(() => ({
+  linkExistingTranslationMock: vi.fn(),
   loadReviewMock: vi.fn(),
+  openMock: vi.fn(),
   previewArtifactMock: vi.fn(),
+  startReapplyReportMock: vi.fn(),
   startSelectedRetryMock: vi.fn(),
 }));
 
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: openMock }));
 vi.mock("../../ipc/client", () => ({
+  linkExistingTranslation: linkExistingTranslationMock,
   loadReview: loadReviewMock,
   previewArtifact: previewArtifactMock,
+  startReapplyReport: startReapplyReportMock,
   startSelectedRetry: startSelectedRetryMock,
 }));
 
@@ -133,9 +139,13 @@ function renderCurrentReviewWithOlderHistory() {
 }
 
 beforeEach(() => {
+  linkExistingTranslationMock.mockReset();
   loadReviewMock.mockReset();
+  openMock.mockReset();
   previewArtifactMock.mockReset();
+  startReapplyReportMock.mockReset();
   startSelectedRetryMock.mockReset();
+  linkExistingTranslationMock.mockResolvedValue({ projectId: "game-1", reportArtifactId: "artifact-report-7" });
   loadReviewMock.mockResolvedValue(firstPage);
   previewArtifactMock.mockResolvedValue({
     artifactId: "artifact-report-7",
@@ -143,6 +153,7 @@ beforeEach(() => {
     truncated: false,
   });
   startSelectedRetryMock.mockResolvedValue("job-retry-1");
+  startReapplyReportMock.mockResolvedValue("job-reapply-1");
 });
 
 test("shows global review counts and the semantic server page", async () => {
@@ -169,6 +180,20 @@ test("does not load a persisted recent project without a managed review pair", (
 
   expect(screen.getByRole("status")).toHaveTextContent("Nenhum relatório gerenciado");
   expect(loadReviewMock).not.toHaveBeenCalled();
+});
+
+test("links an existing translated directory and loads its managed review", async () => {
+  openMock.mockResolvedValue("C:/Managed/game-1/traduzido");
+  renderUnseededReview();
+
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar pasta traduzido" }));
+  await waitFor(() => expect(screen.getByLabelText("Pasta traduzida")).toHaveValue("C:/Managed/game-1/traduzido"));
+  fireEvent.click(screen.getByRole("button", { name: "Vincular relatório para revisão" }));
+
+  await waitFor(() => expect(linkExistingTranslationMock).toHaveBeenCalledWith({
+    translatedDir: "C:/Managed/game-1/traduzido",
+  }));
+  expect(await screen.findByRole("table", { name: "Itens para revisão" })).toBeInTheDocument();
 });
 
 test("loads the managed current review instead of an older persisted project", async () => {
@@ -241,7 +266,68 @@ test("retries only eligible selected rows with managed identifiers", async () =>
   );
 });
 
-test("clears page-scoped selection when the filter or page changes", async () => {
+test("reapplies saved translations without selecting rows or starting an engine retry", async () => {
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Reaplicar traduções existentes" }));
+
+  await waitFor(() => expect(startReapplyReportMock).toHaveBeenCalledOnce());
+  expect(startReapplyReportMock.mock.calls[0]?.[0]).toEqual({
+    projectId: "game-1",
+    reportArtifactId: "artifact-report-7",
+  });
+  expect(startSelectedRetryMock).not.toHaveBeenCalled();
+});
+
+test("selects failed items across all review pages before retrying them", async () => {
+  const failedPageOne: ReviewPage = {
+    ...firstPage,
+    rows: [firstPage.rows[0]!],
+    total: 2,
+    page: 0,
+    pageSize: 50,
+    totalPages: 2,
+  };
+  const failedPageTwo: ReviewPage = {
+    ...failedPageOne,
+    rows: [{
+      itemId: "R-77",
+      status: "failed",
+      file: "dialogue/finale.rpy",
+      line: "77",
+      source: "Até logo",
+      translated: "",
+      notes: "Falha isolada",
+    }],
+    page: 1,
+  };
+  loadReviewMock.mockImplementation((request) => Promise.resolve(
+    request.status === "failed"
+      ? request.page === 0 ? failedPageOne : failedPageTwo
+      : firstPage,
+  ));
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar todas as falhas" }));
+
+  await waitFor(() => expect(loadReviewMock).toHaveBeenCalledWith({
+    projectId: "game-1",
+    status: "failed",
+    sortBy: "itemId",
+    sortDirection: "ascending",
+    page: 1,
+    pageSize: 50,
+  }));
+  fireEvent.click(screen.getByRole("button", { name: "Repetir 2 itens selecionados" }));
+
+  await waitFor(() => expect(startSelectedRetryMock).toHaveBeenCalledWith(expect.objectContaining({
+    itemIds: ["R-10", "R-77"],
+  }), expect.any(Function)));
+});
+
+test("preserves selection when the filter or page changes", async () => {
   renderReview();
   await screen.findByRole("table", { name: "Itens para revisão" });
 
@@ -256,11 +342,10 @@ test("clears page-scoped selection when the filter or page changes", async () =>
     target: { value: "failed" },
   });
   await screen.findByText("Atualizando itens da revisão…");
-  expect(firstSelection).not.toBeChecked();
+  expect(firstSelection).toBeChecked();
   await act(async () => resolveFilter(firstPage));
   await waitFor(() => expect(screen.queryByText("Atualizando itens da revisão…")).not.toBeInTheDocument());
 
-  fireEvent.click(firstSelection);
   const nextPage = screen.getByRole("button", { name: "Próxima página" });
   let resolvePage!: (page: ReviewPage) => void;
   loadReviewMock.mockImplementationOnce(() => new Promise<ReviewPage>((resolve) => {
@@ -268,7 +353,7 @@ test("clears page-scoped selection when the filter or page changes", async () =>
   }));
   fireEvent.click(nextPage);
   await screen.findByText("Atualizando itens da revisão…");
-  expect(firstSelection).not.toBeChecked();
+  expect(firstSelection).toBeChecked();
   await act(async () => resolvePage({ ...firstPage, page: 1 }));
   await waitFor(() => expect(screen.queryByText("Atualizando itens da revisão…")).not.toBeInTheDocument());
 });

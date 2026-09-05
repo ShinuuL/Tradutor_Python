@@ -57,7 +57,9 @@ impl Default for SafePreferences {
     fn default() -> Self {
         Self {
             last_report_directory: None,
-            engine_url: "http://localhost:11434".into(),
+            // Prefixo compativel com OpenAI incluido: o motor monta
+            // "{base}/chat/completions" e a raiz nua devolveria 404 sempre.
+            engine_url: "http://localhost:11434/v1".into(),
             engine_model: String::new(),
             scan_preset: "completo".into(),
             max_file_mb: 64,
@@ -289,6 +291,30 @@ const fn default_scan_batch_size() -> u32 {
     500
 }
 
+/// Modelos anunciados por um servidor local compativel com OpenAI.
+/// `reachable == false` com `error` preenchido e resultado valido, nao
+/// falha: a interface precisa distinguir "servidor apagado" de "erro de
+/// execucao" para orientar o usuario a ligar o Ollama.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveredEngine {
+    pub base_url: String,
+    pub label: String,
+    pub models: Vec<String>,
+    pub reachable: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct EngineDiscovery {
+    pub servers: Vec<DiscoveredEngine>,
+    pub default_base_url: String,
+    pub default_model: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[serde(deny_unknown_fields)]
@@ -306,6 +332,12 @@ pub struct TranslationRequest {
     pub output_dir: PathBuf,
     pub mode: Operation,
     pub chunk_size: u8,
+    /// Optional so the full-translation path honours the model picked in the UI instead of
+    /// silently falling back to the sidecar defaults. Absent means "sidecar default".
+    #[serde(default)]
+    pub engine_url: Option<String>,
+    #[serde(default)]
+    pub engine_model: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,6 +347,14 @@ pub struct RetrySelectionRequest {
     pub project_id: String,
     pub report_artifact_id: String,
     pub item_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[serde(deny_unknown_fields)]
+pub struct ReapplyReportRequest {
+    pub project_id: String,
+    pub report_artifact_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -635,6 +675,18 @@ impl RetrySelectionRequest {
     }
 }
 
+impl ReapplyReportRequest {
+    pub fn validate(&self) -> Result<(), ContractError> {
+        if self.project_id.trim().is_empty() {
+            return Err(ContractError::EmptyProjectId);
+        }
+        if self.report_artifact_id.trim().is_empty() {
+            return Err(ContractError::EmptyReportArtifactId);
+        }
+        Ok(())
+    }
+}
+
 fn nearest_existing_ancestor(path: &Path) -> Option<&Path> {
     std::iter::successors(Some(path), |candidate| candidate.parent())
         .find(|candidate| candidate.exists())
@@ -727,6 +779,8 @@ mod tests {
             output_dir: PathBuf::from("output"),
             mode: Operation::Translate,
             chunk_size: 51,
+            engine_url: None,
+            engine_model: None,
         };
         assert_eq!(request.validate(), Err(ContractError::InvalidChunkSize));
     }
@@ -813,6 +867,8 @@ mod tests {
             output_dir: root.join("outside/output"),
             mode: Operation::Translate,
             chunk_size: 1,
+            engine_url: None,
+            engine_model: None,
         };
         assert!(request.validate_in_project(&project).is_err());
         std::fs::remove_dir_all(root).expect("cleanup");

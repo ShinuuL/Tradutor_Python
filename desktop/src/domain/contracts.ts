@@ -50,6 +50,20 @@ export interface JobHistoryPage extends HistoryPageRequest {
   totalPages: number;
 }
 
+export interface DiscoveredEngine {
+  baseUrl: string;
+  label: string;
+  models: string[];
+  reachable: boolean;
+  error: string | null;
+}
+
+export interface EngineDiscovery {
+  servers: DiscoveredEngine[];
+  defaultBaseUrl: string;
+  defaultModel: string | null;
+}
+
 export interface AdapterDetection {
   engine: string;
   adapter: string;
@@ -76,6 +90,8 @@ export interface TranslationRequest {
   outputDir: string;
   mode: "translate";
   chunkSize: number;
+  engineUrl?: string;
+  engineModel?: string;
 }
 
 export interface ManagedJobStart {
@@ -87,6 +103,11 @@ export interface RetrySelectionRequest {
   projectId: string;
   reportArtifactId: string;
   itemIds: string[];
+}
+
+export interface ReapplyReportRequest {
+  projectId: string;
+  reportArtifactId: string;
 }
 
 export interface NoTokensRequest {
@@ -153,6 +174,16 @@ export interface ReviewRequest {
   sortDirection: SortDirection;
   page: number;
   pageSize: number;
+}
+
+export interface ExistingTranslationLinkRequest {
+  translatedDir: string;
+  scanJsonl?: string;
+}
+
+export interface ExistingTranslationLink {
+  projectId: string;
+  reportArtifactId: string;
 }
 
 export interface ReviewRow {

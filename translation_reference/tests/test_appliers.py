@@ -252,6 +252,21 @@ class JsonApplierTests(AppliersCase):
         self.assertEqual(results[0]["status"], "needs_review")
         self.assertFalse((OUT / "data" / "Actors.json").exists())
 
+    def test_json_applies_valid_siblings_when_one_translation_is_unchanged(self):
+        rows = [
+            make_row("data/Actors.json", 0, ALEX_JSON, "Alex", source_key="$[1].name"),
+            make_row("data/Actors.json", 0, BRIAN_JSON, BRIAN_JSON, source_key="$[2].name", item_id="T000002"),
+        ]
+
+        results = appliers.apply_to_copy({"data/Actors.json": rows}, FIXTURES, OUT)
+
+        self.assertEqual([result["status"] for result in results], ["applied", "failed"])
+        self.assertIn("permaneceu igual", results[1]["notes"][0])
+        translated = json.loads((OUT / "data" / "Actors.json").read_text(encoding="utf-8-sig"))
+        self.assertEqual(translated[1]["name"], "Alex")
+        self.assertEqual(translated[2]["name"], BRIAN_JSON)
+        self.assert_originals_intact()
+
 
 class NeedsReviewAndFailureTests(AppliersCase):
     def test_needs_review_when_placeholder_dropped(self):

@@ -4,7 +4,8 @@ use crate::confirmation::{
 };
 use crate::contracts::{
     derive_persisted_artifact_id, matches_persisted_artifact_kind, PrepareApplyRequest,
-    PrepareRestoreRequest, RegisteredArtifactReference, RetrySelectionRequest, SafeValidationIssue,
+    PrepareRestoreRequest, ReapplyReportRequest, RegisteredArtifactReference, RetrySelectionRequest,
+    SafeValidationIssue,
 };
 use csv::ReaderBuilder;
 use serde::{Deserialize, Serialize};
@@ -76,6 +77,21 @@ pub struct ReviewPage {
     pub page_size: u16,
     pub total_pages: u32,
     pub report_artifact_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingTranslationLink {
+    pub project_id: String,
+    pub report_artifact_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExistingTranslationLinkRequest {
+    pub translated_dir: PathBuf,
+    #[serde(default)]
+    pub scan_jsonl: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +197,8 @@ pub enum ReportError {
     RetryReportProjectMismatch,
     #[error("project scan JSONL is missing")]
     MissingProjectScan,
+    #[error("more than one project scan JSONL was found; select the scan report to use")]
+    AmbiguousProjectScan,
     #[error("retry report has no registered scan/output association")]
     MissingRetryAssociation,
 }
@@ -358,10 +376,89 @@ impl ReportState {
         projects_dir: &Path,
         request: ReviewRequest,
     ) -> Result<ReviewPage, ReportError> {
-        let mut page = load_review(projects_dir, request.clone())?;
-        let (project_dir, report) = review_report_path(projects_dir, &request.project_id)?;
+
+        let (project_dir, report) = self.current_review_report_path(projects_dir, &request.project_id)?;
+        let mut page = load_review_from_path(&report, request.clone())?;
         page.report_artifact_id = Some(self.current_review_artifact_id(&project_dir, &report)?);
         Ok(page)
+    }
+
+    pub fn link_existing_translated_directory(
+        &mut self,
+        projects_dir: &Path,
+        translated_dir: &Path,
+        selected_scan: Option<&Path>,
+    ) -> Result<ExistingTranslationLink, ReportError> {
+        let translated_dir = translated_dir
+            .canonicalize()
+            .map_err(|_| ReportError::UnmanagedTranslatedDirectory)?;
+        if translated_dir.file_name().and_then(|value| value.to_str()) != Some("traduzido") {
+            return Err(ReportError::UnmanagedTranslatedDirectory);
+        }
+        let report = translated_dir.join(REVIEW_REPORT_NAME);
+        let project = translated_dir.parent().ok_or(ReportError::UnmanagedTranslatedDirectory)?;
+        let scan = resolve_project_scan(project, selected_scan)?;
+        let report_artifact_id = self.register_retry_association(projects_dir, &scan, &translated_dir, &report)?;
+        let project_id = project.file_name().ok_or(ReportError::UnknownProject)?
+            .to_string_lossy().into_owned();
+        Ok(ExistingTranslationLink { project_id, report_artifact_id })
+    }
+}
+
+fn resolve_project_scan(project: &Path, selected_scan: Option<&Path>) -> Result<PathBuf, ReportError> {
+    if let Some(scan) = selected_scan {
+        let scan = scan.canonicalize().map_err(|_| ReportError::MissingProjectScan)?;
+        if !scan.is_file()
+            || !scan.starts_with(project)
+            || !scan.extension().and_then(|value| value.to_str()).is_some_and(|value| value.eq_ignore_ascii_case("jsonl"))
+        {
+            return Err(ReportError::MissingProjectScan);
+        }
+        return Ok(scan);
+    }
+
+    let mut scans = Vec::new();
+    collect_jsonl_files(&project.join("scan"), &mut scans)?;
+    match scans.len() {
+        0 => Err(ReportError::MissingProjectScan),
+        1 => Ok(scans.remove(0)),
+        _ => Err(ReportError::AmbiguousProjectScan),
+    }
+}
+
+fn collect_jsonl_files(directory: &Path, scans: &mut Vec<PathBuf>) -> Result<(), ReportError> {
+    let entries = fs::read_dir(directory).map_err(|_| ReportError::MissingProjectScan)?;
+    for entry in entries {
+        let path = entry.map_err(|_| ReportError::MissingProjectScan)?.path();
+        if path.is_dir() {
+            collect_jsonl_files(&path, scans)?;
+        } else if path.is_file()
+            && path.extension().and_then(|value| value.to_str()).is_some_and(|value| value.eq_ignore_ascii_case("jsonl"))
+        {
+            scans.push(path.canonicalize().map_err(|_| ReportError::MissingProjectScan)?);
+        }
+    }
+    Ok(())
+}
+
+impl ReportState {
+    fn current_review_report_path(
+        &self,
+        projects_dir: &Path,
+        project_id: &str,
+    ) -> Result<(PathBuf, PathBuf), ReportError> {
+        let project_dir = resolve_project(projects_dir, project_id)?;
+        if let Some((_report_artifact_id, association)) = self
+            .retry_associations
+            .iter()
+            .find(|(_, association)| association.canonical_project == project_dir)
+        {
+            let report = association.canonical_output_dir.join(REVIEW_REPORT_NAME);
+            if report.is_file() {
+                return Ok((project_dir, report));
+            }
+        }
+        review_report_path(projects_dir, project_id)
     }
 
     pub fn preview_artifact(&self, artifact_id: &str) -> Result<ArtifactPreview, ReportError> {
@@ -568,6 +665,63 @@ impl ReportState {
             scan_jsonl,
             output_dir,
             item_ids: selected,
+        })
+    }
+
+    /// Resolves a persisted review report back to the scan and translated output it owns.
+    /// Unlike a selected retry, this intentionally does not inspect row eligibility: all
+    /// already saved translations are reapplied by the sidecar without contacting an engine.
+    pub fn authorize_reapply(
+        &self,
+        projects_dir: &Path,
+        request: ReapplyReportRequest,
+    ) -> Result<ResolvedRetrySelection, ReportError> {
+        request
+            .validate()
+            .map_err(|_| ReportError::RetryReportProjectMismatch)?;
+        let project_dir = resolve_project(projects_dir, &request.project_id)?;
+        let report = self.artifacts.resolve(&request.report_artifact_id)?;
+        let registered_report = self
+            .artifacts
+            .entries
+            .get(&request.report_artifact_id)
+            .ok_or(ReportError::UnknownArtifact)?;
+        if registered_report.kind != ArtifactKind::ReviewCsv
+            || registered_report.canonical_project != project_dir
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        let association = self
+            .retry_associations
+            .get(&request.report_artifact_id)
+            .ok_or(ReportError::MissingRetryAssociation)?;
+        let output_dir = association
+            .canonical_output_dir
+            .canonicalize()
+            .map_err(|_| ReportError::RetryReportProjectMismatch)?;
+        if association.canonical_project != project_dir
+            || output_dir != association.canonical_output_dir
+            || report != output_dir.join(REVIEW_REPORT_NAME)
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        let scan_jsonl = self.artifacts.resolve(&association.scan_artifact_id)?;
+        let registered_scan = self
+            .artifacts
+            .entries
+            .get(&association.scan_artifact_id)
+            .ok_or(ReportError::UnknownArtifact)?;
+        if registered_scan.kind != ArtifactKind::ScanJsonl
+            || registered_scan.canonical_project != project_dir
+            || !scan_jsonl.starts_with(&project_dir)
+        {
+            return Err(ReportError::RetryReportProjectMismatch);
+        }
+        Ok(ResolvedRetrySelection {
+            project_dir,
+            scan_jsonl,
+            output_dir,
+            item_ids: Vec::new(),
         })
     }
 
@@ -1097,15 +1251,15 @@ fn persisted_artifact_kind(kind: &str, path: &Path) -> Option<ArtifactKind> {
 }
 
 pub fn load_review(projects_dir: &Path, request: ReviewRequest) -> Result<ReviewPage, ReportError> {
-    let project_dir = resolve_project(projects_dir, &request.project_id)?;
-    let report = project_dir.join("reports").join(REVIEW_REPORT_NAME);
-    if !report.is_file() {
-        return Err(ReportError::MissingReviewReport);
-    }
+    let (_, report) = review_report_path(projects_dir, &request.project_id)?;
+    load_review_from_path(&report, request)
+}
+
+fn load_review_from_path(report: &Path, request: ReviewRequest) -> Result<ReviewPage, ReportError> {
     let filter = ReviewFilter::parse_status(request.status)?;
     let mut reader = ReaderBuilder::new()
         .flexible(true)
-        .from_path(&report)
+        .from_path(report)
         .map_err(|error| ReportError::Csv(error.to_string()))?;
     let mut rows = reader
         .deserialize::<CsvReviewRow>()
@@ -2506,7 +2660,7 @@ mod tests {
         let _cleanup = Cleanup(root.clone());
         let projects = root.join("projects");
         let project = projects.join("game-1");
-        let report = project.join("reports").join(REVIEW_REPORT_NAME);
+        let report = project.join("traduzido").join(REVIEW_REPORT_NAME);
         fs::create_dir_all(report.parent().expect("report parent")).expect("create report dir");
         fs::write(
             &report,
@@ -2549,7 +2703,7 @@ mod tests {
         assert_eq!(
             selection.output_dir,
             project
-                .join("reports")
+                .join("traduzido")
                 .canonicalize()
                 .expect("canonical output dir")
         );
@@ -3542,5 +3696,38 @@ mod tests {
                 .to_string_lossy()
                 .as_ref()
         );
+    }
+    #[test]
+    fn links_an_existing_translated_directory_to_its_single_project_scan() {
+        let root = workspace("existing-translated-directory");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("lulumachi");
+        let translated = project.join("traduzido");
+        let report = translated.join(REVIEW_REPORT_NAME);
+        let scan = project.join("scan").join("run.jsonl");
+        let game = root.join("game");
+        fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(scan.parent().expect("scan parent")).expect("create scan directory");
+        fs::create_dir_all(&game).expect("create game directory");
+        fs::write(translated.join("data.txt"), "approved translation").expect("write translation");
+        fs::write(&report, "item_id,status\n1,llm\n").expect("write report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string())
+            .expect("write scan");
+
+        let mut state = ReportState::default();
+        let linked = state
+            .link_existing_translated_directory(&projects, &translated, None)
+            .expect("link existing output");
+
+        assert_eq!(linked.project_id, "lulumachi");
+        assert!(state
+            .prepare_apply(
+                &projects,
+                PrepareApplyRequest {
+                    report_artifact_id: linked.report_artifact_id,
+                },
+            )
+            .is_ok());
     }
 }

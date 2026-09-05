@@ -1,17 +1,18 @@
 pub mod args;
 
 use crate::commands::args::{
-    build_apply_args, build_detect_adapter_args, build_low_cost_args, build_no_tokens_args,
-    build_restore_args, build_retry_args, build_scan_args, build_translation_args,
-    with_managed_translation_memory, LowCostRequest, NoTokensRequest, RetryRequest,
-    ScanBuildOptions, TranslationBuildOptions,
+    build_apply_args, build_detect_adapter_args, build_discover_models_args, build_low_cost_args,
+    build_no_tokens_args, build_reapply_args, build_restore_args, build_retry_args, build_scan_args,
+    build_translation_args, with_managed_translation_memory, LowCostRequest, NoTokensRequest,
+    ReapplyRequest, RetryRequest, ScanBuildOptions, TranslationBuildOptions,
 };
 use crate::confirmation::{ApplySummary, ConfirmationError};
 use crate::contracts::{
     validate_adapter_root, AdapterDetection, ApplyConfirmationRequest, ContractError,
-    ImportTranslationMemoryRequest, JobEvent, ManagedJobStart, Operation, PrepareApplyRequest,
-    PrepareRestoreRequest, RestoreConfirmationRequest, RetrySelectionRequest, SafeCommandError,
-    ScanRequest, TranslationRequest,
+    EngineDiscovery, ImportTranslationMemoryRequest, JobEvent, ManagedJobStart, Operation,
+    PrepareApplyRequest, PrepareRestoreRequest, ReapplyReportRequest, RestoreConfirmationRequest,
+    RetrySelectionRequest,
+    SafeCommandError, ScanRequest, TranslationRequest,
 };
 use crate::jobs::supervisor::{
     ArtifactValidator, JobEventSink, JobId, JobSupervisor, SupervisorError,
@@ -20,7 +21,8 @@ use crate::paths::AppPaths;
 use crate::persistence::{PersistenceStore, PersistingJobEventSink};
 use crate::reports::{
     import_translation_memory, resolve_project, ApplyAuthorization, ApprovedActionError,
-    ArtifactPreview, ReportError, ReportState, RestoreSummary, ReviewPage, ReviewRequest,
+    ArtifactPreview, ExistingTranslationLink, ExistingTranslationLinkRequest, ReportError, ReportState,
+    RestoreSummary, ReviewPage, ReviewRequest,
 };
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -96,6 +98,12 @@ pub enum CommandError {
     AdapterDetectionSidecar(String),
     #[error("adapter detection sidecar returned invalid JSON")]
     InvalidAdapterDetectionOutput,
+    #[error("model discovery sidecar failed: {0}")]
+    EngineDiscoverySidecar(String),
+    #[error("model discovery sidecar returned invalid JSON")]
+    InvalidEngineDiscoveryOutput,
+    #[error("engine URL must be an http(s) address without whitespace")]
+    InvalidEngineUrl,
     #[error("report request could not be completed: {0}")]
     Report(#[from] ReportError),
     #[error("apply confirmation is invalid: {0}")]
@@ -182,10 +190,11 @@ where
 pub fn start_scan_job<S: JobEventSink>(
     supervisor: &JobSupervisor,
     project_dir: &Path,
-    request: ScanRequest,
+    mut request: ScanRequest,
     sink: S,
 ) -> Result<JobId, CommandError> {
     request.validate_in_project(project_dir)?;
+    request.output_base = project_dir.join("scan");
     let artifacts = ArtifactValidator::from_project_root(project_dir)?;
     Ok(supervisor.start(
         Operation::Scan,
@@ -299,6 +308,43 @@ fn start_selected_retry_with_managed_memory<S: JobEventSink>(
         .map_err(CommandError::from)
 }
 
+fn start_reapply_report_in_project<S: JobEventSink>(
+    supervisor: &JobSupervisor,
+    projects_dir: &Path,
+    reports: &Mutex<ReportState>,
+    request: ReapplyReportRequest,
+    sink: S,
+) -> Result<JobId, CommandError> {
+    request.validate()?;
+    let project_dir = resolve_project(projects_dir, &request.project_id)?;
+    let artifacts = ArtifactValidator::from_project_root(&project_dir)?;
+    supervisor
+        .start_after_preflight(Operation::Retry, artifacts, sink, || {
+            let resolved = reports
+                .lock()
+                .map_err(|_| SupervisorError::Preflight("report state is unavailable".into()))?
+                .authorize_reapply(projects_dir, request)
+                .map_err(|error| SupervisorError::Preflight(error.to_string()))?;
+            if resolved.project_dir != project_dir {
+                return Err(SupervisorError::Preflight(
+                    "reapply project association changed".into(),
+                ));
+            }
+            validate_translation_inputs(
+                &resolved.project_dir,
+                &resolved.scan_jsonl,
+                &resolved.output_dir,
+                1,
+            )
+            .map_err(|error| SupervisorError::Preflight(error.to_string()))?;
+            Ok(build_reapply_args(&ReapplyRequest {
+                scan_jsonl: resolved.scan_jsonl,
+                output_dir: resolved.output_dir,
+            }))
+        })
+        .map_err(CommandError::from)
+}
+
 pub fn start_no_tokens_in_project<S: JobEventSink>(
     supervisor: &JobSupervisor,
     project_dir: &Path,
@@ -400,13 +446,74 @@ pub fn detect_adapter(
     .map_err(|error| error.to_string())
 }
 
+/// The engine URL crosses into a sidecar argument list, so it is validated here rather
+/// than trusted: only an http(s) address with no whitespace and no leading dash is
+/// accepted, which keeps a crafted value from being read as another CLI switch.
+pub(crate) fn validate_engine_url(engine_url: &str) -> Result<(), CommandError> {
+    let trimmed = engine_url.trim();
+    let looks_like_url = trimmed.starts_with("http://") || trimmed.starts_with("https://");
+    if !looks_like_url || trimmed != engine_url || engine_url.chars().any(char::is_whitespace) {
+        return Err(CommandError::InvalidEngineUrl);
+    }
+    Ok(())
+}
+
+pub(crate) fn discover_models_from_sidecar<F>(
+    engine_url: Option<&str>,
+    execute: F,
+) -> Result<EngineDiscovery, CommandError>
+where
+    F: FnOnce(
+        crate::commands::args::SidecarCommand,
+    ) -> Result<AdapterDetectionSidecarOutput, CommandError>,
+{
+    if let Some(engine_url) = engine_url {
+        validate_engine_url(engine_url)?;
+    }
+    let output = execute(build_discover_models_args(engine_url))?;
+    if output.exit_code != Some(0) {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(CommandError::EngineDiscoverySidecar(if detail.is_empty() {
+            "exited without a success status".into()
+        } else {
+            detail
+        }));
+    }
+    serde_json::from_slice::<EngineDiscovery>(&output.stdout)
+        .map_err(|_| CommandError::InvalidEngineDiscoveryOutput)
+}
+
+/// Lists the models the local OpenAI-compatible server advertises, so the UI can offer a
+/// picker instead of a free-text field where a typo becomes an HTTP 404 mid-batch.
+#[tauri::command]
+pub fn discover_models(
+    app_handle: tauri::AppHandle,
+    engine_url: Option<String>,
+) -> Result<EngineDiscovery, String> {
+    discover_models_from_sidecar(engine_url.as_deref(), |command| {
+        let sidecar = app_handle
+            .shell()
+            .sidecar(command.program.runtime_name())
+            .map_err(|error| CommandError::EngineDiscoverySidecar(error.to_string()))?
+            .args(command.args);
+        let output = tauri::async_runtime::block_on(sidecar.output())
+            .map_err(|error| CommandError::EngineDiscoverySidecar(error.to_string()))?;
+        Ok(AdapterDetectionSidecarOutput {
+            exit_code: output.status.code(),
+            stdout: output.stdout,
+            stderr: output.stderr,
+        })
+    })
+    .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 pub fn start_translation(
     app_handle: tauri::AppHandle,
     supervisor: tauri::State<'_, JobSupervisor>,
     request: TranslationRequest,
     channel: tauri::ipc::Channel<JobEvent>,
-) -> Result<JobId, String> {
+) -> Result<ManagedJobStart, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     let project = translation_project(
         &paths.projects_dir,
@@ -420,8 +527,18 @@ pub fn start_translation(
         .map_err(|error| error.to_string())?;
     let artifacts =
         ArtifactValidator::from_project_root(&project).map_err(|error| error.to_string())?;
+    if let Some(engine_url) = request.engine_url.as_deref() {
+        validate_engine_url(engine_url).map_err(|error| error.to_string())?;
+    }
     let command = with_managed_translation_memory(
-        build_translation_args(&request, &TranslationBuildOptions::default()),
+        build_translation_args(
+            &request,
+            &TranslationBuildOptions {
+                engine_url: request.engine_url.clone(),
+                engine_model: request.engine_model.clone(),
+                ..TranslationBuildOptions::default()
+            },
+        ),
         &paths.global_tm_path(),
         &paths.sqlite_tm_path(),
     );
@@ -434,6 +551,11 @@ pub fn start_translation(
             output_dir: request.output_dir.clone(),
         },
     };
+    let project_id = project
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .ok_or_else(|| ContractError::OutsideProject.to_string())?;
+
     supervisor
         .start(
             Operation::Translate,
@@ -441,6 +563,10 @@ pub fn start_translation(
             artifacts,
             persisted_sink_for_project(&app_handle, &project, sink)?,
         )
+        .map(|job_id| ManagedJobStart {
+            job_id: job_id.as_str().to_owned(),
+            project_id: project_id.clone(),
+        })
         .map_err(|error| error.to_string())
 }
 
@@ -507,6 +633,35 @@ pub fn start_selected_retry(
 }
 
 #[tauri::command]
+pub fn start_reapply_report(
+    app_handle: tauri::AppHandle,
+    supervisor: tauri::State<'_, JobSupervisor>,
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: ReapplyReportRequest,
+    channel: tauri::ipc::Channel<JobEvent>,
+) -> Result<JobId, String> {
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    let project = resolve_project(&paths.projects_dir, &request.project_id)
+        .map_err(|error| error.to_string())?;
+    let sink = TranslationArtifactSink {
+        app_handle: app_handle.clone(),
+        channel,
+        projects_dir: paths.projects_dir.clone(),
+        registration: TranslationArtifactRegistration::RetrySource {
+            report_artifact_id: request.report_artifact_id.clone(),
+        },
+    };
+    start_reapply_report_in_project(
+        supervisor.inner(),
+        &paths.projects_dir,
+        reports.inner(),
+        request,
+        persisted_sink_for_project(&app_handle, &project, sink)?,
+    )
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn start_no_tokens(
     app_handle: tauri::AppHandle,
     supervisor: tauri::State<'_, JobSupervisor>,
@@ -555,7 +710,7 @@ pub fn start_low_cost(
     supervisor: tauri::State<'_, JobSupervisor>,
     request: LowCostRequest,
     channel: tauri::ipc::Channel<JobEvent>,
-) -> Result<JobId, String> {
+) -> Result<ManagedJobStart, String> {
     let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
     let project = translation_project(
         &paths.projects_dir,
@@ -569,6 +724,11 @@ pub fn start_low_cost(
     }
     let artifacts =
         ArtifactValidator::from_project_root(&project).map_err(|error| error.to_string())?;
+    let project_id = project
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .ok_or_else(|| ContractError::OutsideProject.to_string())?;
+
     let command = with_managed_translation_memory(
         build_low_cost_args(&request),
         &paths.global_tm_path(),
@@ -581,6 +741,10 @@ pub fn start_low_cost(
             artifacts,
             persisted_sink_for_project(&app_handle, &project, channel)?,
         )
+        .map(|job_id| ManagedJobStart {
+            job_id: job_id.as_str().to_owned(),
+            project_id: project_id.clone(),
+        })
         .map_err(|error| error.to_string())
 }
 
@@ -603,6 +767,24 @@ pub fn load_review(
         .lock()
         .map_err(|_| "report state is unavailable".to_owned())?
         .load_review(&paths.projects_dir, request)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn link_existing_translation(
+    app_handle: tauri::AppHandle,
+    reports: tauri::State<'_, Mutex<ReportState>>,
+    request: ExistingTranslationLinkRequest,
+) -> Result<ExistingTranslationLink, String> {
+    let paths = AppPaths::resolve(&app_handle).map_err(|error| error.to_string())?;
+    reports
+        .lock()
+        .map_err(|_| "report state is unavailable".to_owned())?
+        .link_existing_translated_directory(
+            &paths.projects_dir,
+            &request.translated_dir,
+            request.scan_jsonl.as_deref(),
+        )
         .map_err(|error| error.to_string())
 }
 
@@ -960,6 +1142,8 @@ fn validate_translation_inputs(
         output_dir: output_dir.to_owned(),
         mode: Operation::Translate,
         chunk_size,
+        engine_url: None,
+        engine_model: None,
     }
     .validate_in_project(project_dir)
     .map_err(CommandError::from)
@@ -968,16 +1152,17 @@ fn validate_translation_inputs(
 #[cfg(test)]
 mod tests {
     use super::{
-        detect_adapter_from_sidecar, register_translation_csv_artifact, start_confirmed_apply,
-        start_low_cost_in_project, start_no_tokens_in_project, start_retry_in_project,
+        detect_adapter_from_sidecar, discover_models_from_sidecar,
+        register_translation_csv_artifact, start_confirmed_apply, start_low_cost_in_project,
+        start_no_tokens_in_project, start_retry_in_project, start_scan_job,
         start_selected_retry_in_project, start_translation_for_project, translation_project,
-        AdapterDetectionSidecarOutput, CommandError, ManifestRegistrationTracker,
-        TranslationArtifactRegistration,
+        validate_engine_url, AdapterDetectionSidecarOutput, CommandError,
+        ManifestRegistrationTracker, TranslationArtifactRegistration,
     };
     use crate::commands::args::{LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand};
     use crate::contracts::{
         ContractError, Operation, PrepareApplyRequest, PrepareRestoreRequest,
-        RetrySelectionRequest, TranslationRequest,
+        RetrySelectionRequest, ScanOptions, ScanRequest, TranslationRequest,
     };
     use crate::jobs::runner::{
         JobControl, JobRunner, RunnerError, RunnerEvent, RunningJob, SpawnedJob,
@@ -989,6 +1174,77 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{mpsc, Arc, Mutex};
+
+    #[test]
+    fn model_discovery_executes_only_the_declared_read_only_sidecar_command() {
+        let result = discover_models_from_sidecar(None, |command| {
+            assert_eq!(command.program.runtime_name(), "translate_game_text");
+            assert_eq!(command.args, vec![std::ffi::OsString::from("discover-models")]);
+            assert!(command.required_artifact_kinds.is_empty());
+            Ok(AdapterDetectionSidecarOutput {
+                exit_code: Some(0),
+                stdout: br#"{"servers":[{"baseUrl":"http://localhost:11434/v1","label":"Ollama","models":["qwen2.5:7b-instruct"],"reachable":true,"error":null}],"defaultBaseUrl":"http://localhost:11434/v1","defaultModel":"qwen2.5:7b-instruct"}"#.to_vec(),
+                stderr: Vec::new(),
+            })
+        })
+        .expect("parse model discovery");
+
+        assert_eq!(result.default_model.as_deref(), Some("qwen2.5:7b-instruct"));
+        assert_eq!(result.servers[0].models, vec!["qwen2.5:7b-instruct"]);
+    }
+
+    #[test]
+    fn model_discovery_reports_an_unreachable_server_as_data_not_as_a_failure() {
+        let result = discover_models_from_sidecar(Some("http://localhost:9999/v1"), |command| {
+            assert_eq!(
+                command.args,
+                vec![
+                    std::ffi::OsString::from("discover-models"),
+                    std::ffi::OsString::from("--engine-url"),
+                    std::ffi::OsString::from("http://localhost:9999/v1"),
+                ]
+            );
+            Ok(AdapterDetectionSidecarOutput {
+                exit_code: Some(0),
+                stdout: br#"{"servers":[{"baseUrl":"http://localhost:9999/v1","label":"Ollama","models":[],"reachable":false,"error":"sem resposta"}],"defaultBaseUrl":"http://localhost:9999/v1","defaultModel":null}"#.to_vec(),
+                stderr: Vec::new(),
+            })
+        })
+        .expect("an offline server is a valid result the UI must render");
+
+        assert!(!result.servers[0].reachable);
+        assert_eq!(result.default_model, None);
+    }
+
+    #[test]
+    fn model_discovery_rejects_an_engine_url_that_could_be_read_as_another_switch() {
+        for hostile in [
+            "--engine-url",
+            "http://localhost:1 --tm",
+            " http://localhost:1",
+        ] {
+            let error = discover_models_from_sidecar(Some(hostile), |_| {
+                panic!("the sidecar must not run for {hostile}")
+            })
+            .expect_err("hostile engine URL must be rejected before spawning");
+            assert!(matches!(error, CommandError::InvalidEngineUrl));
+        }
+        assert!(validate_engine_url("http://localhost:11434/v1").is_ok());
+    }
+
+    #[test]
+    fn model_discovery_surfaces_a_failed_sidecar_exit() {
+        let error = discover_models_from_sidecar(None, |_| {
+            Ok(AdapterDetectionSidecarOutput {
+                exit_code: Some(2),
+                stdout: Vec::new(),
+                stderr: b"boom".to_vec(),
+            })
+        })
+        .expect_err("a non-zero exit is an execution failure, not a discovery result");
+
+        assert!(matches!(error, CommandError::EngineDiscoverySidecar(detail) if detail == "boom"));
+    }
 
     #[test]
     fn adapter_detection_executes_only_the_declared_read_only_sidecar_command() {
@@ -1013,6 +1269,50 @@ mod tests {
         assert_eq!(result.engine, "renpy");
         assert_eq!(result.metadata["rpy_count"], 1);
         fs::remove_dir_all(root).expect("remove adapter fixture");
+    }
+
+    #[test]
+    fn scan_writes_artifacts_under_the_managed_project_directory() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-9-tests")
+            .join(format!("scan-output-prefix-{}", std::process::id()));
+        let _cleanup = TestWorkspaceCleanup(root.clone());
+        let project = root.join("projects").join("lulumachi");
+        let game = root.join("game");
+        fs::create_dir_all(&project).expect("create managed project");
+        fs::create_dir_all(&game).expect("create game fixture");
+
+        let runner = CapturingRunner::new(vec![RunnerEvent::Exited(0)]);
+        let captured = runner.command.clone();
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+        let (sender, _receiver) = mpsc::channel();
+
+        start_scan_job(
+            &supervisor,
+            &project,
+            ScanRequest {
+                roots: vec![game],
+                output_base: project.clone(),
+                max_file_mb: 32,
+                scan_options: ScanOptions::default(),
+            },
+            sender,
+        )
+        .expect("start scan");
+
+        let command = captured
+            .lock()
+            .expect("command lock")
+            .clone()
+            .expect("captured command");
+        let output_argument = command
+            .args
+            .windows(2)
+            .find(|arguments| arguments[0] == "--out")
+            .expect("scan output argument")[1]
+            .clone();
+
+        assert_eq!(output_argument, project.join("scan").into_os_string());
     }
 
     #[test]
@@ -1154,6 +1454,8 @@ mod tests {
             output_dir: root.join("desktop"),
             mode: Operation::Translate,
             chunk_size: 1,
+            engine_url: None,
+            engine_model: None,
         };
         let (sender, _receiver) = mpsc::channel();
 

@@ -114,11 +114,44 @@ export type WorkflowAction =
   | { type: "jobArtifacted"; jobId: string; kind: string; path: string }
   | { type: "jobCancelled"; jobId: string };
 
+const EXTENDED_LENGTH_PREFIX = "\\\\?\\";
+const EXTENDED_LENGTH_UNC_PREFIX = "\\\\?\\UNC\\";
+
+/// O `canonicalize()` do Rust devolve caminhos com o prefixo de comprimento
+/// estendido do Windows (`\\?\`), que vaza pelos eventos de artefato e
+/// aparece na tela como se fosse defeito. O prefixo só importa para o SO
+/// abrir caminhos acima de 260 caracteres; para exibir — e para devolver ao
+/// host, que recanonicaliza — ele é ruído. A forma UNC (`\\?\UNC\servidor`)
+/// precisa virar `\\servidor`, senão o caminho deixa de apontar para a rede.
+export function toDisplayPath(rawPath: string): string {
+  if (rawPath.startsWith(EXTENDED_LENGTH_UNC_PREFIX)) {
+    return `\\\\${rawPath.slice(EXTENDED_LENGTH_UNC_PREFIX.length)}`;
+  }
+  if (rawPath.startsWith(EXTENDED_LENGTH_PREFIX)) {
+    return rawPath.slice(EXTENDED_LENGTH_PREFIX.length);
+  }
+  return rawPath;
+}
+
+/// Caminhos chegam do host no formato nativo do Windows (barras invertidas),
+/// mas um projeto importado pode trazer barras normais: os dois separadores
+/// sao aceitos e o que predomina no caminho e reutilizado ao compor.
+export function parentDirectoryOf(filePath: string): string | null {
+  const lastSeparator = Math.max(filePath.lastIndexOf("\\"), filePath.lastIndexOf("/"));
+  if (lastSeparator <= 0) return null;
+  return filePath.slice(0, lastSeparator);
+}
+
+export function joinPath(directory: string, segment: string): string {
+  const separator = directory.includes("\\") ? "\\" : "/";
+  return `${directory.replace(/[\\/]+$/, "")}${separator}${segment}`;
+}
+
 export const initialWorkflowState: WorkflowState = {
   activeStage: "prepare",
   status: "blocked",
   prepare: { roots: [], outputBase: "", maxFileMb: 64, scanPreset: "completo", scanOptions: { extensions: [], context: 2, batchSize: 16, dedupe: true, skipPluginJs: true } },
-  translate: { mode: "translate", outputDir: "", chunkSize: 16, threshold: 0.8, engineUrl: "http://localhost:11434", engineModel: "" },
+  translate: { mode: "translate", outputDir: "", chunkSize: 16, threshold: 0.8, engineUrl: "http://localhost:11434/v1", engineModel: "" },
   logs: [],
   artifacts: [],
   persistence: {
@@ -126,7 +159,7 @@ export const initialWorkflowState: WorkflowState = {
     schemaVersion: 0,
     preferences: {
       lastReportDirectory: null,
-      engineUrl: "http://localhost:11434",
+      engineUrl: "http://localhost:11434/v1",
       engineModel: "",
       scanPreset: "completo",
       maxFileMb: 64,
@@ -289,13 +322,30 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
         state.prepare,
         action.payload,
       );
-    case "scanCompleted":
+    case "scanCompleted": {
+      // A saida precisa ficar DENTRO do projeto gerenciado (o host recusa
+      // qualquer outro caminho com OutsideProject). Deixar o campo vazio
+      // convidava a apontar a pasta do jogo, que so pode ser escrita na
+      // etapa Aplicar, com backup e aprovacao. Uma saida ja valida ao lado
+      // do scan remove esse convite; escolha anterior do usuario mandada.
+      const scanJsonl = toDisplayPath(action.scanJsonl);
+      const projectDir = parentDirectoryOf(scanJsonl);
+      const suggestedOutput = projectDir === null
+        ? state.translate.outputDir
+        : joinPath(projectDir, "traduzido");
       return {
         ...state,
         activeStage: "translate",
         status: "ready",
-        translate: { ...state.translate, scanJsonl: action.scanJsonl },
+        translate: {
+          ...state.translate,
+          scanJsonl,
+          outputDir: state.translate.outputDir.trim() === ""
+            ? suggestedOutput
+            : state.translate.outputDir,
+        },
       };
+    }
     case "reviewLoaded":
       return {
         ...state,
@@ -413,10 +463,10 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
             : "error";
       return {
         ...state,
-        activeStage: action.outcome === "needs_review" ? "review" : state.activeStage,
+        activeStage: action.outcome === "needs_review" || shouldOpenReview(state.job, action.outcome) ? "review" : state.activeStage,
         status,
         job: { ...state.job, outcome: action.outcome },
-        review: action.outcome === "needs_review" && state.job.operation === "noTokens"
+        review: shouldOpenReview(state.job, action.outcome)
           ? state.job.projectId ? { projectId: state.job.projectId } : undefined
           : state.review,
         error: action.outcome === "failed"
@@ -437,7 +487,7 @@ export function workflowReducer(state: WorkflowState, action: WorkflowAction): W
       return { ...state, logs: [...state.logs, { level: action.level, message: action.message }] };
     case "jobArtifacted":
       if (state.job?.id !== action.jobId) return state;
-      return { ...state, artifacts: [...state.artifacts, { kind: action.kind, path: action.path }] };
+      return { ...state, artifacts: [...state.artifacts, { kind: action.kind, path: toDisplayPath(action.path) }] };
     case "jobCancelled":
       if (state.job?.id !== action.jobId) return state;
       return { ...state, status: "ready", job: { ...state.job, outcome: "cancelled" } };
@@ -532,4 +582,10 @@ function historyPageFrom(page: JobHistoryPage): JobHistoryPage {
     pageSize: page.pageSize,
     totalPages: page.totalPages,
   };
+}
+
+function shouldOpenReview(job: WorkflowJob, outcome: JobOutcome): boolean {
+  return Boolean(job.projectId)
+    && (outcome === "needs_review" || outcome === "succeeded")
+    && ["translate", "noTokens", "lowCost", "retry"].includes(job.operation);
 }

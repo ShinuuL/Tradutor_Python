@@ -61,6 +61,26 @@ export function PrepareStage() {
     if (typeof selection === "string") configure({ outputBase: selection });
   };
 
+  const openExistingScan = async () => {
+    try {
+      const selection = await open({
+        directory: false,
+        multiple: false,
+        title: "Selecione uma varredura existente",
+        filters: [{ name: "Varredura JSONL", extensions: ["jsonl"] }],
+      });
+      if (typeof selection !== "string") return;
+      if (!selection.toLowerCase().endsWith(".jsonl")) {
+        setValidationMessage("Selecione o arquivo .jsonl da varredura.");
+        return;
+      }
+      dispatch({ type: "translationConfigured", payload: { ...state.translate, outputDir: "" } });
+      dispatch({ type: "scanCompleted", scanJsonl: selection });
+    } catch {
+      setValidationMessage("Não foi possível abrir a varredura existente. Tente novamente.");
+    }
+  };
+
   const submit = async () => {
     if (prepare.roots.length === 0 || !prepare.outputBase.trim()) {
       setValidationMessage("Selecione ao menos uma pasta de jogo e um destino para o relatório.");
@@ -87,6 +107,7 @@ export function PrepareStage() {
   return (
     <section className="stage-form" aria-labelledby="prepare-stage-title">
       <h2 id="prepare-stage-title">Preparar</h2>
+      <button type="button" onClick={() => void openExistingScan()} disabled={state.status === "running"}>Usar varredura existente</button>
       <p className="persistent-notice" role="status">A varredura é somente leitura e não modifica arquivos do jogo.</p>
       <div className="field-group">
         <label htmlFor="game-roots">Pastas de jogo</label>

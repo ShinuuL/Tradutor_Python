@@ -29,6 +29,7 @@ payload, ordem e contagem sem rede externa.
 """
 import json
 import socket
+import time
 import sys
 import threading
 import unittest
@@ -59,6 +60,7 @@ class _FakeState:
         self.forced_status = None   # se definido, toda resposta usa esse status
         self.fixed_content = None   # se definido, content devolvido literalmente
         self.malformed_body = False  # se True, responde 200 sem campo choices
+        self.sleep_seconds = 0      # atraso antes de responder (testa prazo)
         # Se definido, toda resposta "echo" OMITE as linhas cujo texto contém
         # esse marcador (simula contagem divergente persiste no sub-intervalo).
         self.drop_lines_containing = None
@@ -122,7 +124,10 @@ def _make_handler(state):
                 drop_marker = state.drop_lines_containing
                 preamble = state.preamble
                 preamble_only_above = state.preamble_only_above
+                sleep_seconds = state.sleep_seconds
 
+            if sleep_seconds:
+                time.sleep(sleep_seconds)
             if fail_500:
                 self._send_json(500, {"error": "instavel"})
                 return
@@ -639,6 +644,176 @@ class ResponseContractTests(EngineCase):
             self.make_engine().translate_batch(["テスト"])
 
         self.assert_error_is_clean(ctx)
+
+
+class MultilineProtocolTests(EngineCase):
+    """Texto com quebra REAL nao pode desalinhar o protocolo por linha.
+
+    Sem o sentinela a requisicao ganha linhas extras, a contagem ainda
+    "fecha" e a segunda metade do texto some em silencio: corrupcao pior
+    que uma falha, porque nao aparece em nenhum relatorio.
+    """
+
+    def test_real_newline_is_escaped_before_reaching_the_protocol(self):
+        self.make_engine().translate_batch(["A\nB", "C"])
+
+        content = self.user_content_of(0)
+        self.assertEqual(len(content.splitlines()), 2)
+        self.assertIn("A<br>B", content)
+
+    def test_real_newline_is_restored_in_the_translation(self):
+        translations = self.make_engine().translate_batch(["A\nB", "C"])
+
+        self.assertEqual(translations, ["[1]A\nB", "[2]C"])
+
+    def test_original_line_ending_is_preserved(self):
+        translations = self.make_engine().translate_batch(["A\r\nB"])
+
+        self.assertEqual(translations, ["[1]A\r\nB"])
+
+    def test_text_without_newline_keeps_a_literal_br_untouched(self):
+        translations = self.make_engine().translate_batch(["A<br>B"])
+
+        self.assertEqual(translations, ["[1]A<br>B"])
+
+
+class ErrorDetailTests(EngineCase):
+    """O erro precisa dizer o que corrigir, nao so o codigo HTTP."""
+
+    def test_http_error_names_the_model_and_quotes_the_server_body(self):
+        self.server.state.forced_status = 404
+
+        with self.assertRaises(translation_engine.TranslationError) as ctx:
+            self.make_engine(model="ausente").translate_batch(["テスト"])
+
+        message = str(ctx.exception)
+        self.assert_error_is_clean(ctx)
+        self.assertIn("ausente", message)
+        self.assertIn(self.server.base_url, message)
+        self.assertIn("forjado", message)
+
+    def test_divergent_chunk_error_shows_the_start_of_the_response(self):
+        self.server.state.fixed_content = "so uma linha veio"
+
+        with self.assertRaises(translation_engine.TranslationError) as ctx:
+            self.make_engine().translate_batch(["一", "二"])
+
+        self.assertIn("so uma linha veio", str(ctx.exception))
+
+
+class WarmUpTests(EngineCase):
+    """O aquecimento paga o carregamento do modelo fora do lote real."""
+
+    def test_warm_up_sends_one_request_and_reports_success(self):
+        self.assertIsNone(self.make_engine().warm_up())
+        self.assertEqual(self.request_count(), 1)
+
+    def test_warm_up_never_raises_when_the_server_is_down(self):
+        engine = translation_engine.OpenAICompatEngine(
+            base_url="http://127.0.0.1:%d/v1" % _free_tcp_port(),
+            timeout=2,
+            retries=0,
+        )
+
+        detail = engine.warm_up()
+
+        self.assertIsInstance(detail, str)
+        self.assertTrue(detail.isascii())
+
+
+class BaseUrlNormalizationTests(unittest.TestCase):
+    """URL sem o prefixo OpenAI e a causa de 404 em TODA requisicao."""
+
+    def test_bare_root_receives_the_openai_prefix(self):
+        self.assertEqual(
+            translation_engine.normalize_engine_base_url("http://localhost:11434"),
+            "http://localhost:11434/v1",
+        )
+
+    def test_trailing_slash_is_not_mistaken_for_a_path(self):
+        self.assertEqual(
+            translation_engine.normalize_engine_base_url("http://localhost:11434/"),
+            "http://localhost:11434/v1",
+        )
+
+    def test_an_explicit_path_is_preserved(self):
+        # So o autor sabe onde montou o servidor: /api, proxy, ou o proprio
+        # /v1 ja escrito. Nenhum deles pode ganhar um /v1 extra.
+        for url in (
+            "http://localhost:11434/v1",
+            "http://127.0.0.1:1234/api",
+            "http://localhost:8080/proxy/v1",
+        ):
+            self.assertEqual(translation_engine.normalize_engine_base_url(url), url)
+
+    def test_the_engine_normalizes_the_url_it_was_built_with(self):
+        engine = translation_engine.OpenAICompatEngine(
+            base_url="http://localhost:11434"
+        )
+
+        self.assertEqual(engine.base_url, "http://localhost:11434/v1")
+
+
+class RequestDeadlineTests(unittest.TestCase):
+    """Prazo por requisicao: o que separava travamento de falha rapida."""
+
+    def make_engine(self, **overrides):
+        options = {"timeout": 270, "chunk_size": 16, "retries": 2}
+        options.update(overrides)
+        return translation_engine.OpenAICompatEngine(**options)
+
+    def test_timeout_shrinks_with_the_subdivided_chunk(self):
+        # Sem isso um item isolado herda o prazo do lote cheio e a
+        # subdivisao, que existe para isolar o problema rapido, vira a
+        # propria demora.
+        engine = self.make_engine()
+
+        self.assertEqual(engine.timeout_for(16), 270)
+        self.assertLess(engine.timeout_for(8), engine.timeout_for(16))
+        self.assertLess(engine.timeout_for(1), engine.timeout_for(8))
+
+    def test_timeout_never_drops_below_the_floor(self):
+        engine = self.make_engine()
+
+        self.assertGreaterEqual(
+            engine.timeout_for(1), translation_engine._MIN_REQUEST_TIMEOUT_SECONDS
+        )
+
+    def test_timeout_never_exceeds_the_configured_deadline(self):
+        engine = self.make_engine()
+
+        self.assertLessEqual(engine.timeout_for(999), 270)
+
+
+class TimeoutRetryBudgetTests(EngineCase):
+    """Estouro de prazo nao pode consumir o orcamento inteiro de retry."""
+
+    def test_a_stalling_server_is_not_retried_to_exhaustion(self):
+        # O servidor fake dorme alem do prazo: com retry cego, N tentativas
+        # custam N vezes o prazo e, com subdivisao recursiva por cima, viram
+        # a hora de aparente travamento relatada pelo usuario.
+        self.server.state.sleep_seconds = 3
+
+        with self.assertRaises(translation_engine.TranslationUnavailableError):
+            self.make_engine(timeout=1, retries=5, chunk_size=1).translate_batch(
+                ["テスト"]
+            )
+
+        self.assertLessEqual(
+            self.request_count(),
+            translation_engine._MAX_TIMEOUT_ATTEMPTS + 1,
+            "estouro de prazo repetido deve parar cedo, nao gastar todo o retry",
+        )
+
+    def test_a_flaky_server_still_gets_the_full_retry_budget(self):
+        # Erro 5xx transitorio continua valendo repeticao: o teto novo e so
+        # para prazo estourado.
+        self.server.state.pending_500 = 2
+
+        result = self.make_engine(retries=2).translate_batch(["テスト"])
+
+        self.assertEqual(result, ["[1]テスト"])
+        self.assertEqual(self.request_count(), 3)
 
 
 if __name__ == "__main__":

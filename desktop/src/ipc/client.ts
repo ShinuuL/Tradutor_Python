@@ -3,6 +3,9 @@ import type {
   ApplyAuthorization,
   AdapterDetection,
   ArtifactPreview,
+  EngineDiscovery,
+  ExistingTranslationLink,
+  ExistingTranslationLinkRequest,
   PrepareApplyRequest,
   ApplySummary,
   CancelResult,
@@ -20,6 +23,7 @@ import type {
   RecentProjectReference,
   RestoreSummary,
   RetrySelectionRequest,
+  ReapplyReportRequest,
   ReviewPage,
   ReviewRequest,
   ScanRequest,
@@ -82,12 +86,16 @@ export async function startScan(request: ScanRequest, onEvent: JobEventHandler):
   return invoke<string>("start_scan", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
-export async function startTranslation(request: TranslationRequest, onEvent: JobEventHandler): Promise<string> {
-  return invoke<string>("start_translation", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
+export async function startTranslation(request: TranslationRequest, onEvent: JobEventHandler): Promise<ManagedJobStart> {
+  return invoke<ManagedJobStart>("start_translation", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
 export async function startSelectedRetry(request: RetrySelectionRequest, onEvent: JobEventHandler): Promise<string> {
   return invoke<string>("start_selected_retry", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
+}
+
+export async function startReapplyReport(request: ReapplyReportRequest, onEvent: JobEventHandler): Promise<string> {
+  return invoke<string>("start_reapply_report", { request, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
 export async function startNoTokens(request: NoTokensRequest, onEvent: JobEventHandler): Promise<ManagedJobStart> {
@@ -99,7 +107,7 @@ export async function startNoTokens(request: NoTokensRequest, onEvent: JobEventH
   return invoke<ManagedJobStart>("start_no_tokens", { request: safeRequest, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
-export async function startLowCost(request: LowCostRequest, onEvent: JobEventHandler): Promise<string> {
+export async function startLowCost(request: LowCostRequest, onEvent: JobEventHandler): Promise<ManagedJobStart> {
   const safeRequest: LowCostRequest = {
     scanJsonl: request.scanJsonl,
     outputDir: request.outputDir,
@@ -108,7 +116,7 @@ export async function startLowCost(request: LowCostRequest, onEvent: JobEventHan
     ...(request.engineUrl ? { engineUrl: request.engineUrl } : {}),
     ...(request.engineModel ? { engineModel: request.engineModel } : {}),
   };
-  return invoke<string>("start_low_cost", { request: safeRequest, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
+  return invoke<ManagedJobStart>("start_low_cost", { request: safeRequest, channel: channelFor(onEvent) }).catch((error) => { throw appError(error); });
 }
 
 export async function cancelJob(jobId: string): Promise<CancelResult> {
@@ -119,8 +127,24 @@ export async function detectAdapter(root: string): Promise<AdapterDetection> {
   return invoke<AdapterDetection>("detect_adapter", { root }).catch((error) => { throw appError(error); });
 }
 
+export async function discoverModels(engineUrl?: string): Promise<EngineDiscovery> {
+  return invoke<EngineDiscovery>("discover_models", engineUrl ? { engineUrl } : {})
+    .catch((error) => { throw appError(error); });
+}
+
 export async function loadReview(request: ReviewRequest): Promise<ReviewPage> {
   return invoke<ReviewPage>("load_review", { request }).catch((error) => { throw appError(error); });
+}
+
+export async function linkExistingTranslation(
+  request: ExistingTranslationLinkRequest,
+): Promise<ExistingTranslationLink> {
+  const safeRequest: ExistingTranslationLinkRequest = {
+    translatedDir: request.translatedDir,
+    ...(request.scanJsonl ? { scanJsonl: request.scanJsonl } : {}),
+  };
+  return invoke<ExistingTranslationLink>("link_existing_translation", { request: safeRequest })
+    .catch((error) => { throw appError(error); });
 }
 
 export async function prepareApply(request: PrepareApplyRequest): Promise<ApplySummary> {

@@ -384,6 +384,7 @@ def _verify_json_structure(orig_data, new_data, expected_changed):
     old_leaves = _collect_leaves(orig_data)
     new_leaves = _collect_leaves(new_data)
     problems = []
+    unchanged_expected = set()
     for path in sorted(set(old_leaves) | set(new_leaves)):
         old_value = old_leaves.get(path, _MISSING)
         new_value = new_leaves.get(path, _MISSING)
@@ -393,9 +394,10 @@ def _verify_json_structure(orig_data, new_data, expected_changed):
             problems.append("folha %s foi alterada sem autorizacao" % path)
         elif should_change and not changed:
             problems.append("folha %s deveria ter sido traduzida mas permaneceu igual" % path)
+            unchanged_expected.add(path)
     if _shape(orig_data) != _shape(new_data):
         problems.append("estrutura ou ordem de chaves do JSON foi alterada")
-    return problems
+    return problems, unchanged_expected
 
 
 def _apply_json(src_path, out_path, rel_file, rows):
@@ -490,22 +492,38 @@ def _apply_json(src_path, out_path, rel_file, rows):
         dumped += "\n"
 
     problems = []
+    unchanged_expected = set()
     try:
         reparsed = json.loads(dumped)
     except json.JSONDecodeError as exc:
         reparsed = None
         problems.append("dump nao reparseia (%s)" % exc)
     if reparsed is not None:
-        problems.extend(_verify_json_structure(pristine, reparsed, expected_changed))
+        structure_problems, unchanged_expected = _verify_json_structure(
+            pristine, reparsed, expected_changed
+        )
+        problems.extend(structure_problems)
 
     audits = [_make_audit(rel_file, d["row"], d["status"], d["notes"]) for d in decisions]
 
-    if not expected_changed or problems:
+    blocking_problems = [
+        problem for problem in problems
+        if not problem.startswith("folha ") or "deveria ter sido traduzida mas permaneceu igual" not in problem
+    ]
+    if not expected_changed or blocking_problems:
         for audit in audits:
             if audit["status"] is None:
                 audit["status"] = "failed"
-                audit["notes"] = list(problems) or ["nenhuma traducao aplicavel"]
+                audit["notes"] = list(blocking_problems) or ["nenhuma traducao aplicavel"]
         return audits
+
+    for audit in audits:
+        source_key = str(audit["source_key"]).strip()
+        if audit["status"] is None and source_key in unchanged_expected:
+            audit["status"] = "failed"
+            audit["notes"] = [
+                "folha %s deveria ter sido traduzida mas permaneceu igual" % source_key
+            ]
 
     payload = dumped.encode("utf-8")
     if bom_present:

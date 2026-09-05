@@ -5,6 +5,7 @@ import { loadJobHistory, loadPersistedState, savePreferences } from "../ipc/clie
 import {
   canSelectStage,
   startPersistenceHydration,
+  toDisplayPath,
   initialWorkflowState,
   useWorkflow,
   WorkflowProvider,
@@ -221,6 +222,24 @@ test("uses the current job managed project when a fresh no-tokens run needs revi
 
   expect(completed.review).toEqual({ projectId: "fresh-game" });
   expect(JSON.stringify(completed.review)).not.toMatch(/older-game|older-report-artifact/);
+});
+
+test("opens review for a completed full translation from its managed project", () => {
+  const running = workflowReducer(initialWorkflowState, {
+    type: "jobStarted",
+    jobId: "full-translation",
+    operation: "translate",
+    projectId: "lulumachi",
+  });
+
+  const completed = workflowReducer(running, {
+    type: "jobFinished",
+    jobId: "full-translation",
+    outcome: "succeeded",
+  });
+
+  expect(completed.activeStage).toBe("review");
+  expect(completed.review).toEqual({ projectId: "lulumachi" });
 });
 
 test("tracks progress for the active job", () => {
@@ -621,4 +640,31 @@ test("keeps a rejected preference revision pending and retries the latest safe e
     engineModel: "retry-model",
   });
   expect(JSON.stringify(savePreferencesMock.mock.calls[1]?.[0])).not.toMatch(/roots|scanJsonl|outputDir|gameTm|globalTm|token|authorization/i);
+});
+
+test("hides the Windows extended-length prefix that leaks from canonicalized paths", () => {
+  expect(toDisplayPath("\\\\?\\C:\\Users\\kinga\\Documentos\\scan.jsonl"))
+    .toBe("C:\\Users\\kinga\\Documentos\\scan.jsonl");
+});
+
+test("keeps a UNC path pointing at the network when the prefix is removed", () => {
+  // Cortar so os 4 primeiros caracteres deixaria "UNC\\servidor", que nao
+  // aponta para lugar nenhum.
+  expect(toDisplayPath("\\\\?\\UNC\\servidor\\compartilhamento\\scan.jsonl"))
+    .toBe("\\\\servidor\\compartilhamento\\scan.jsonl");
+});
+
+test("leaves an ordinary path untouched", () => {
+  expect(toDisplayPath("C:\\Jogos\\Lulumachi")).toBe("C:\\Jogos\\Lulumachi");
+  expect(toDisplayPath("/home/user/scan.jsonl")).toBe("/home/user/scan.jsonl");
+});
+
+test("strips the prefix from the scan path that opens the translate stage", () => {
+  const state = workflowReducer(initialWorkflowState, {
+    type: "scanCompleted",
+    scanJsonl: "\\\\?\\C:\\Projetos\\Lulumachi\\scan.jsonl",
+  });
+
+  expect(state.translate.scanJsonl).toBe("C:\\Projetos\\Lulumachi\\scan.jsonl");
+  expect(state.translate.outputDir).toBe("C:\\Projetos\\Lulumachi\\traduzido");
 });
