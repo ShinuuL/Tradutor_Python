@@ -186,7 +186,12 @@ export function canSelectStage(state: WorkflowState, stage: WorkflowStage): bool
     case "translate":
       return Boolean(state.translate.scanJsonl);
     case "review":
-      return state.job?.outcome === "needs_review" || state.job?.outcome === "succeeded";
+      // Um projeto vinculado libera Revisar sem job: e o caso de retomar um
+      // resultado ja traduzido, em que nada foi executado nesta sessao. Sem
+      // isso a etapa se fechava assim que o usuario saisse dela.
+      return Boolean(state.review?.projectId)
+        || state.job?.outcome === "needs_review"
+        || state.job?.outcome === "succeeded";
     case "apply": {
       const job = state.job;
       if (!job) return false;

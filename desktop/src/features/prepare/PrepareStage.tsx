@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 import type { AdapterDetection, JobEvent, ScanOptions } from "../../domain/contracts";
-import { detectAdapter, startScan } from "../../ipc/client";
+import { detectAdapter, linkExistingTranslation, startScan } from "../../ipc/client";
 import { useWorkflow } from "../../state/workflow";
 
 const presets: Record<string, ScanOptions> = {
@@ -81,6 +81,28 @@ export function PrepareStage() {
     }
   };
 
+  const resumeTranslatedFolder = async () => {
+    try {
+      const selection = await open({
+        directory: true,
+        multiple: false,
+        title: "Selecione a pasta traduzido já gerada",
+      });
+      if (typeof selection !== "string") return;
+      const linked = await linkExistingTranslation({ translatedDir: selection });
+      dispatch({ type: "reviewLoaded", projectId: linked.projectId, reportArtifactId: linked.reportArtifactId });
+      dispatch({ type: "stageSelected", stage: "review" });
+    } catch (error) {
+      // O host recusa pasta com outro nome, projeto fora do diretorio
+      // gerenciado e varredura ausente ou ambigua. O motivo vem dele e e o
+      // que diz ao usuario qual das tres coisas corrigir, entao e repassado.
+      const detail = error instanceof Error ? error.message : "";
+      setValidationMessage(detail.trim() === ""
+        ? "Não foi possível vincular a pasta traduzida. Confirme que ela se chama traduzido e fica dentro da pasta do projeto."
+        : `Não foi possível vincular a pasta traduzida: ${detail}`);
+    }
+  };
+
   const submit = async () => {
     if (prepare.roots.length === 0 || !prepare.outputBase.trim()) {
       setValidationMessage("Selecione ao menos uma pasta de jogo e um destino para o relatório.");
@@ -107,7 +129,10 @@ export function PrepareStage() {
   return (
     <section className="stage-form" aria-labelledby="prepare-stage-title">
       <h2 id="prepare-stage-title">Preparar</h2>
-      <button type="button" onClick={() => void openExistingScan()} disabled={state.status === "running"}>Usar varredura existente</button>
+      <div className="resume-actions">
+        <button type="button" onClick={() => void openExistingScan()} disabled={state.status === "running"}>Usar varredura existente</button>
+        <button type="button" onClick={() => void resumeTranslatedFolder()} disabled={state.status === "running"}>Retomar resultado já traduzido</button>
+      </div>
       <p className="persistent-notice" role="status">A varredura é somente leitura e não modifica arquivos do jogo.</p>
       <div className="field-group">
         <label htmlFor="game-roots">Pastas de jogo</label>

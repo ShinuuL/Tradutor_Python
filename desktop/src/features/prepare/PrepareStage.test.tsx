@@ -3,15 +3,16 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { WorkflowProvider, useWorkflow } from "../../state/workflow";
 import { PrepareStage } from "./PrepareStage";
 
-const { openMock, detectAdapterMock, startScanMock } = vi.hoisted(() => ({ openMock: vi.fn(), detectAdapterMock: vi.fn(), startScanMock: vi.fn() }));
+const { openMock, detectAdapterMock, startScanMock, linkExistingTranslationMock } = vi.hoisted(() => ({ openMock: vi.fn(), detectAdapterMock: vi.fn(), startScanMock: vi.fn(), linkExistingTranslationMock: vi.fn() }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: openMock }));
-vi.mock("../../ipc/client", () => ({ detectAdapter: detectAdapterMock, startScan: startScanMock }));
+vi.mock("../../ipc/client", () => ({ detectAdapter: detectAdapterMock, startScan: startScanMock, linkExistingTranslation: linkExistingTranslationMock }));
 
 beforeEach(() => {
   openMock.mockReset();
   detectAdapterMock.mockReset();
   startScanMock.mockReset();
+  linkExistingTranslationMock.mockReset();
 });
 
 function ExistingScanFixture() {
@@ -21,6 +22,8 @@ function ExistingScanFixture() {
     <output aria-label="Translation destination">{state.translate.outputDir}</output>
     <output aria-label="Translation scan">{state.translate.scanJsonl}</output>
     <output aria-label="Active stage">{state.activeStage}</output>
+    <output aria-label="Review project">{state.review?.projectId ?? ""}</output>
+    <output aria-label="Review artifact">{state.review?.reportArtifactId ?? ""}</output>
     <PrepareStage />
   </>;
 }
@@ -35,6 +38,36 @@ test("opens an existing scan and replaces the old project's translation destinat
   expect(screen.getByLabelText("Translation destination")).toHaveTextContent("C:/Reports/Lulumachi_reinicio/traduzido");
   expect(screen.getByLabelText("Active stage")).toHaveTextContent("translate");
   expect(startScanMock).not.toHaveBeenCalled();
+});
+
+// A tela de vincular da etapa Revisar diz "sem refazer Preparar ou Traduzir",
+// mas so renderiza sem projeto gerenciado — e Revisar so abria com um job
+// concluido, que exige justamente Preparar e Traduzir. Sem uma porta em
+// Preparar, retomar um resultado antigo era impossivel num inicio frio.
+test("resumes an already translated folder from Prepare and opens Review", async () => {
+  openMock.mockResolvedValue("C:/Reports/Lulumachi/traduzido");
+  linkExistingTranslationMock.mockResolvedValue({ projectId: "Lulumachi", reportArtifactId: "artifact-report-7" });
+  render(<WorkflowProvider hydrateOnMount={false}><ExistingScanFixture /></WorkflowProvider>);
+
+  fireEvent.click(screen.getByRole("button", { name: "Retomar resultado já traduzido" }));
+
+  await waitFor(() => expect(screen.getByLabelText("Active stage")).toHaveTextContent("review"));
+  expect(linkExistingTranslationMock).toHaveBeenCalledWith({ translatedDir: "C:/Reports/Lulumachi/traduzido" });
+  expect(screen.getByLabelText("Review project")).toHaveTextContent("Lulumachi");
+  expect(screen.getByLabelText("Review artifact")).toHaveTextContent("artifact-report-7");
+  expect(startScanMock).not.toHaveBeenCalled();
+});
+
+test("keeps the user in Prepare and explains when the translated folder cannot be linked", async () => {
+  openMock.mockResolvedValue("C:/Reports/Lulumachi/traduzido");
+  linkExistingTranslationMock.mockRejectedValue(new Error("MissingProjectScan"));
+  render(<WorkflowProvider hydrateOnMount={false}><ExistingScanFixture /></WorkflowProvider>);
+
+  fireEvent.click(screen.getByRole("button", { name: "Retomar resultado já traduzido" }));
+
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("MissingProjectScan"));
+  expect(screen.getByLabelText("Active stage")).toHaveTextContent("prepare");
+  expect(screen.getByLabelText("Review project")).toHaveTextContent("");
 });
 
 test("keeps the read-only scan warning and starts a configured scan", async () => {
