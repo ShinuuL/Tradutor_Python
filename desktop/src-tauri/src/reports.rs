@@ -417,6 +417,20 @@ fn resolve_project_scan(project: &Path, selected_scan: Option<&Path>) -> Result<
         return Ok(scan);
     }
 
+    // `start_scan_job` passa `--out <projeto>/scan` e o extrator anexa as
+    // extensoes: o resultado e o ARQUIVO `<projeto>/scan.jsonl`, ao lado de
+    // `scan.csv` e `scan.summary.md`. Procurar so por uma PASTA `scan/`
+    // fazia a deteccao falhar em todo projeto gerado pelo aplicativo, e o
+    // usuario tinha de apontar o .jsonl a mao para liberar a revisao. O
+    // nome canonico vence; a varredura da pasta continua para layouts que
+    // agrupam varias execucoes.
+    let canonical_scan = project.join("scan.jsonl");
+    if canonical_scan.is_file() {
+        return canonical_scan
+            .canonicalize()
+            .map_err(|_| ReportError::MissingProjectScan);
+    }
+
     let mut scans = Vec::new();
     collect_jsonl_files(&project.join("scan"), &mut scans)?;
     match scans.len() {
@@ -3729,5 +3743,40 @@ mod tests {
                 },
             )
             .is_ok());
+    }
+    /// `start_scan_job` passa `--out <projeto>/scan` e o extrator anexa as
+    /// extensoes, produzindo `<projeto>/scan.jsonl` — nunca uma pasta `scan/`.
+    /// A deteccao automatica so lia `read_dir(<projeto>/scan)`, entao falhava
+    /// em todo projeto gerado pelo proprio aplicativo e obrigava o usuario a
+    /// apontar o arquivo a mao para liberar a revisao.
+    #[test]
+    fn links_an_existing_translated_directory_to_the_scan_the_app_itself_writes() {
+        let root = workspace("existing-translated-directory-flat-scan");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("lulumachi");
+        let translated = project.join("traduzido");
+        let report = translated.join(REVIEW_REPORT_NAME);
+        let scan = project.join("scan.jsonl");
+        let game = root.join("game");
+        fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(&game).expect("create game directory");
+        fs::write(&report, "item_id,status
+1,llm
+").expect("write report");
+        fs::write(&scan, serde_json::json!({ "root": game }).to_string()).expect("write scan");
+        // Irmaos que o extrator sempre grava ao lado do .jsonl nao podem
+        // tornar a deteccao ambigua.
+        fs::write(project.join("scan.csv"), "item_id
+").expect("write scan csv");
+        fs::write(project.join("scan.summary.md"), "# resumo
+").expect("write summary");
+
+        let mut state = ReportState::default();
+        let linked = state
+            .link_existing_translated_directory(&projects, &translated, None)
+            .expect("link existing output");
+
+        assert_eq!(linked.project_id, "lulumachi");
     }
 }
