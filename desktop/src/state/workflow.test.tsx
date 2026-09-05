@@ -529,7 +529,9 @@ test("persists the selected scan preset through a whitelisted preference DTO", a
   const saved = savePreferencesMock.mock.calls[0]?.[0];
   expect(saved).toMatchObject({
     scanPreset: "auditoria",
-    scanContext: 8,
+    // `scanContext` nao e mais escolhido por preset nem enviado ao worker;
+    // segue na preferencia so por compatibilidade, com valor inerte.
+    scanContext: 180,
     scanBatchSize: 8,
     dedupe: false,
     skipPluginJs: false,

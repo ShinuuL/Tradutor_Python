@@ -63,7 +63,7 @@ def scan_plugin_rows(game_root):
     for path in ext.iter_files(game_root):
         if path.suffix.lower() != ".js":
             continue
-        rows.extend(ext.scan_file(path, game_root, 180))
+        rows.extend(ext.scan_file(path, game_root))
     return rows
 
 

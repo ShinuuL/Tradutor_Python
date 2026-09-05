@@ -32,7 +32,6 @@ pub struct SidecarCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanBuildOptions {
     pub extensions: Vec<OsString>,
-    pub context: u32,
     pub batch_size: u32,
     pub dedupe: bool,
     pub skip_plugin_js: bool,
@@ -42,7 +41,6 @@ impl Default for ScanBuildOptions {
     fn default() -> Self {
         Self {
             extensions: Vec::new(),
-            context: 180,
             batch_size: 500,
             dedupe: false,
             skip_plugin_js: false,
@@ -54,7 +52,6 @@ impl From<&ScanOptions> for ScanBuildOptions {
     fn from(options: &ScanOptions) -> Self {
         Self {
             extensions: options.extensions.iter().map(OsString::from).collect(),
-            context: options.context,
             batch_size: options.batch_size,
             dedupe: options.dedupe,
             skip_plugin_js: options.skip_plugin_js,
@@ -169,7 +166,6 @@ pub fn build_scan_args(request: &ScanRequest, options: &ScanBuildOptions) -> Sid
         .collect::<Vec<_>>();
     push_path(&mut args, "--out", &request.output_base);
     push_number(&mut args, "--max-file-mb", request.max_file_mb);
-    push_number(&mut args, "--context", options.context);
     push_number(&mut args, "--batch-size", options.batch_size);
     for extension in &options.extensions {
         push_value(&mut args, "--include-ext", extension.clone());
@@ -454,7 +450,6 @@ mod tests {
             &request,
             &ScanBuildOptions {
                 extensions: os(&[".dat", ".bin"]),
-                context: 240,
                 batch_size: 200,
                 dedupe: true,
                 skip_plugin_js: true,
@@ -477,8 +472,6 @@ mod tests {
                 "C:/Projetos/scan",
                 "--max-file-mb",
                 "64",
-                "--context",
-                "240",
                 "--batch-size",
                 "200",
                 "--include-ext",

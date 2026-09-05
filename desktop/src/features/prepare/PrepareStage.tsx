@@ -4,11 +4,18 @@ import type { AdapterDetection, JobEvent, ScanOptions } from "../../domain/contr
 import { detectAdapter, linkExistingTranslation, startScan } from "../../ipc/client";
 import { useWorkflow } from "../../state/workflow";
 
+// O extrator aplicava `context` como corte de CARACTERES do texto a traduzir,
+// e estes presets mandavam 1..8: toda origem virava um fragmento, que o
+// applier depois substituia dentro de palavras maiores. A opção não é mais
+// enviada ao worker nem editável na tela; o campo sobrevive no contrato só
+// para não invalidar preferências já gravadas, com um valor único e inerte.
+const OBSOLETE_SCAN_CONTEXT = 180;
+
 const presets: Record<string, ScanOptions> = {
-  rapido: { extensions: [".rpy", ".json"], context: 1, batchSize: 32, dedupe: true, skipPluginJs: true },
-  completo: { extensions: [".rpy", ".json", ".ks", ".txt"], context: 3, batchSize: 16, dedupe: true, skipPluginJs: true },
-  jogaveis: { extensions: [".rpy", ".json", ".ks"], context: 2, batchSize: 16, dedupe: true, skipPluginJs: true },
-  auditoria: { extensions: [".rpy", ".json", ".ks", ".txt", ".csv"], context: 8, batchSize: 8, dedupe: false, skipPluginJs: false },
+  rapido: { context: OBSOLETE_SCAN_CONTEXT, extensions: [".rpy", ".json"], batchSize: 32, dedupe: true, skipPluginJs: true },
+  completo: { context: OBSOLETE_SCAN_CONTEXT, extensions: [".rpy", ".json", ".ks", ".txt"], batchSize: 16, dedupe: true, skipPluginJs: true },
+  jogaveis: { context: OBSOLETE_SCAN_CONTEXT, extensions: [".rpy", ".json", ".ks"], batchSize: 16, dedupe: true, skipPluginJs: true },
+  auditoria: { context: OBSOLETE_SCAN_CONTEXT, extensions: [".rpy", ".json", ".ks", ".txt", ".csv"], batchSize: 8, dedupe: false, skipPluginJs: false },
 };
 
 function csvToExtensions(value: string): string[] {
@@ -108,7 +115,7 @@ export function PrepareStage() {
       setValidationMessage("Selecione ao menos uma pasta de jogo e um destino para o relatório.");
       return;
     }
-    if (prepare.maxFileMb <= 0 || prepare.scanOptions.context < 1 || prepare.scanOptions.batchSize < 1) {
+    if (prepare.maxFileMb <= 0 || prepare.scanOptions.batchSize < 1) {
       setValidationMessage("Os limites numéricos devem ser maiores que zero.");
       return;
     }
@@ -156,7 +163,6 @@ export function PrepareStage() {
         <div className="form-grid">
           <label>Extensões<input value={extensionsToCsv(prepare.scanOptions.extensions)} onChange={(event) => configureOptions({ extensions: csvToExtensions(event.target.value) })} placeholder=".rpy, .json" /></label>
           <label>Tamanho máximo (MB)<input type="number" min="1" value={prepare.maxFileMb} onChange={(event) => configure({ maxFileMb: Number(event.target.value) })} /></label>
-          <label>Linhas de contexto<input type="number" min="1" max="10000" value={prepare.scanOptions.context} onChange={(event) => configureOptions({ context: Number(event.target.value) })} /></label>
           <label>Tamanho do lote<input type="number" min="1" max="10000" value={prepare.scanOptions.batchSize} onChange={(event) => configureOptions({ batchSize: Number(event.target.value) })} /></label>
           <label><input type="checkbox" checked={prepare.scanOptions.dedupe} onChange={(event) => configureOptions({ dedupe: event.target.checked })} /> Deduplicar textos</label>
           <label><input type="checkbox" checked={prepare.scanOptions.skipPluginJs} onChange={(event) => configureOptions({ skipPluginJs: event.target.checked })} /> Proteger plugins JavaScript</label>

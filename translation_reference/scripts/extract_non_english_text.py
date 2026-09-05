@@ -97,7 +97,14 @@ def parse_args():
         help="Extra file extension to scan, for example --include-ext .dat",
     )
     parser.add_argument("--max-file-mb", type=int, default=25)
-    parser.add_argument("--context", type=int, default=180)
+    # OBSOLETO: cortava o texto extraido em N caracteres. O applier procura
+    # a origem dentro do arquivo antes de escrever, entao uma origem truncada
+    # casa dentro de outra palavra e corrompe o arquivo. Continua aceito para
+    # nao quebrar chamadas gravadas, mas nao tem efeito.
+    parser.add_argument(
+        "--context", type=int, default=180,
+        help="Obsoleto e sem efeito; o texto extraido nunca e truncado.",
+    )
     parser.add_argument(
         "--dedupe",
         action="store_true",
@@ -264,17 +271,37 @@ def snippets_from_line(line, extension):
     return [line]
 
 
-def json_leaf_strings(value, path="$"):
+# Comandos de evento do RPG Maker cujos `parameters` sao TEXTO DE TELA.
+# Todo o resto que aparece em `parameters` carrega codigo, identificador ou
+# configuracao de plugin: Script (355/655) e Conditional Branch (111) sao
+# passados por `eval()` e um texto no lugar vira SyntaxError; Label (118) e
+# Jump to Label (119) sao o mesmo identificador em dois lugares e traduzir um
+# deles quebra o salto; Plugin Command (356/357) e uma chamada com argumentos;
+# Comment (108/408) costuma guardar configuracao lida por plugin (<NoMinimap>);
+# Set Movement Route (205) aninha comandos proprios, incluindo Script.
+EVENT_TEXT_CODES = frozenset({401, 405, 102, 402, 320, 324, 325})
+
+
+def json_leaf_strings(value, path="$", inside_code=False):
     if isinstance(value, dict):
+        # Um comando de evento e sempre {"code": int, "parameters": [...]}.
+        # `code` sozinho nao basta: outros documentos usam essa chave como
+        # dado comum (um idioma "PT-BR", por exemplo).
+        command_code = value.get("code") if "parameters" in value else None
+        is_command = isinstance(command_code, int) and not isinstance(command_code, bool)
         for key, child in value.items():
             child_path = f"{path}.{key}"
-            yield from json_leaf_strings(child, child_path)
+            child_inside_code = inside_code
+            if is_command and key == "parameters":
+                child_inside_code = command_code not in EVENT_TEXT_CODES
+            yield from json_leaf_strings(child, child_path, child_inside_code)
     elif isinstance(value, list):
         for index, child in enumerate(value):
             child_path = f"{path}[{index}]"
-            yield from json_leaf_strings(child, child_path)
+            yield from json_leaf_strings(child, child_path, inside_code)
     elif isinstance(value, str):
-        yield path, value
+        if not inside_code:
+            yield path, value
 
 
 def json_key_priority(source_key, base_priority):
@@ -296,7 +323,7 @@ def find_line_number(text, snippet):
     return text.count("\n", 0, index) + 1
 
 
-def scan_json_file(path, root, context, category, base_priority):
+def scan_json_file(path, root, category, base_priority):
     text, encoding = read_text(path)
     if text is None:
         return
@@ -304,7 +331,7 @@ def scan_json_file(path, root, context, category, base_priority):
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        yield from scan_text_file(path, root, context, category, base_priority)
+        yield from scan_text_file(path, root, category, base_priority)
         return
 
     rel_path = path.relative_to(root) if path.is_relative_to(root) else path
@@ -325,11 +352,11 @@ def scan_json_file(path, root, context, category, base_priority):
             "category": category,
             "priority": json_key_priority(source_key, base_priority),
             "source_key": source_key,
-            "text": clean[:context],
+            "text": clean,
         }
 
 
-def scan_text_file(path, root, context, category, base_priority):
+def scan_text_file(path, root, category, base_priority):
     text, encoding = read_text(path)
     if text is None:
         return
@@ -355,16 +382,16 @@ def scan_text_file(path, root, context, category, base_priority):
                 "category": category,
                 "priority": base_priority,
                 "source_key": "",
-                "text": clean[:context],
+                "text": clean,
             }
 
 
-def scan_file(path, root, context):
+def scan_file(path, root):
     category, base_priority = classify_path(path.relative_to(root) if path.is_relative_to(root) else path)
     if path.suffix.lower() == ".json":
-        yield from scan_json_file(path, root, context, category, base_priority)
+        yield from scan_json_file(path, root, category, base_priority)
     else:
-        yield from scan_text_file(path, root, context, category, base_priority)
+        yield from scan_text_file(path, root, category, base_priority)
 
 
 def output_paths(base):
@@ -459,7 +486,7 @@ def main():
                 continue
             if is_probably_binary(path):
                 continue
-            rows.extend(scan_file(path, root if root.is_dir() else path.parent, args.context))
+            rows.extend(scan_file(path, root if root.is_dir() else path.parent))
 
     rows, plugin_js_ignored = apply_plugin_js_mode(rows, args.plugin_js_mode)
     original_count = len(rows)
