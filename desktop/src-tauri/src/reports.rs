@@ -12,15 +12,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Digest;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use thiserror::Error;
 
 pub const MAX_REVIEW_PAGE_SIZE: u16 = 100;
-const REVIEW_REPORT_NAME: &str = "translation_report.csv";
+pub(crate) const REVIEW_REPORT_NAME: &str = "translation_report.csv";
 const MAX_ARTIFACT_PREVIEW_BYTES: usize = 8 * 1024;
 const ALLOWED_STATUSES: &[&str] = &["tm_hit", "llm", "needs_review", "failed", "pending", "skip"];
 static TM_IMPORT_LOCKS: OnceLock<Mutex<BTreeMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
@@ -397,7 +397,7 @@ impl ReportState {
         }
         let report = translated_dir.join(REVIEW_REPORT_NAME);
         let project = translated_dir.parent().ok_or(ReportError::UnmanagedTranslatedDirectory)?;
-        let scan = resolve_project_scan(project, selected_scan)?;
+        let scan = resolve_project_scan(project, selected_scan, &report)?;
         let report_artifact_id = self.register_retry_association(projects_dir, &scan, &translated_dir, &report)?;
         let project_id = project.file_name().ok_or(ReportError::UnknownProject)?
             .to_string_lossy().into_owned();
@@ -405,7 +405,11 @@ impl ReportState {
     }
 }
 
-fn resolve_project_scan(project: &Path, selected_scan: Option<&Path>) -> Result<PathBuf, ReportError> {
+fn resolve_project_scan(
+    project: &Path,
+    selected_scan: Option<&Path>,
+    report: &Path,
+) -> Result<PathBuf, ReportError> {
     if let Some(scan) = selected_scan {
         let scan = scan.canonicalize().map_err(|_| ReportError::MissingProjectScan)?;
         if !scan.is_file()
@@ -417,27 +421,119 @@ fn resolve_project_scan(project: &Path, selected_scan: Option<&Path>) -> Result<
         return Ok(scan);
     }
 
-    // `start_scan_job` passa `--out <projeto>/scan` e o extrator anexa as
-    // extensoes: o resultado e o ARQUIVO `<projeto>/scan.jsonl`, ao lado de
-    // `scan.csv` e `scan.summary.md`. Procurar so por uma PASTA `scan/`
-    // fazia a deteccao falhar em todo projeto gerado pelo aplicativo, e o
-    // usuario tinha de apontar o .jsonl a mao para liberar a revisao. O
-    // nome canonico vence; a varredura da pasta continua para layouts que
-    // agrupam varias execucoes.
-    let canonical_scan = project.join("scan.jsonl");
-    if canonical_scan.is_file() {
-        return canonical_scan
-            .canonicalize()
-            .map_err(|_| ReportError::MissingProjectScan);
+    let candidates = project_scan_candidates(project)?;
+    if candidates.is_empty() {
+        return Err(ReportError::MissingProjectScan);
     }
 
-    let mut scans = Vec::new();
-    collect_jsonl_files(&project.join("scan"), &mut scans)?;
-    match scans.len() {
-        0 => Err(ReportError::MissingProjectScan),
-        1 => Ok(scans.remove(0)),
+    // Um projeto pode guardar varias varreduras — uma parcial da primeira
+    // tentativa e outra completa feita depois. `reapply` e `retry` exigem
+    // metadados de TODO arquivo citado no relatorio e abortam nomeando os
+    // que faltam; escolher pelo nome sorteava qual das duas ia falhar. A
+    // cobertura do relatorio e o criterio que decide, entao a associacao ja
+    // nasce utilizavel.
+    let required = report_files(report)?;
+    for candidate in &candidates {
+        if scan_covers(candidate, &required)? {
+            return Ok(candidate.clone());
+        }
+    }
+
+    // Nenhuma cobre: uma varredura sozinha e melhor que recusar, porque o
+    // erro do worker nomeia os arquivos ausentes e orienta a correcao.
+    match candidates.len() {
+        1 => Ok(candidates.into_iter().next().expect("one candidate")),
         _ => Err(ReportError::AmbiguousProjectScan),
     }
+}
+
+/// `start_scan_job` passa `--out <projeto>/scan` e o extrator anexa as
+/// extensoes, produzindo o ARQUIVO `<projeto>/scan.jsonl` ao lado de
+/// `scan.csv` e `scan.summary.md`. Procurar so por uma PASTA `scan/` fazia a
+/// deteccao falhar em todo projeto gerado pelo aplicativo. O nome canonico
+/// vem primeiro; os demais mantem ordem estavel entre execucoes.
+fn project_scan_candidates(project: &Path) -> Result<Vec<PathBuf>, ReportError> {
+    let mut candidates = Vec::new();
+    let canonical = project.join("scan.jsonl");
+    if canonical.is_file() {
+        candidates.push(canonical.canonicalize().map_err(|_| ReportError::MissingProjectScan)?);
+    }
+
+    let mut others = Vec::new();
+    let entries = fs::read_dir(project).map_err(|_| ReportError::MissingProjectScan)?;
+    for entry in entries {
+        let path = entry.map_err(|_| ReportError::MissingProjectScan)?.path();
+        if path.is_file()
+            && path.extension().and_then(|value| value.to_str()).is_some_and(|value| value.eq_ignore_ascii_case("jsonl"))
+        {
+            others.push(path.canonicalize().map_err(|_| ReportError::MissingProjectScan)?);
+        }
+    }
+    let scan_dir = project.join("scan");
+    if scan_dir.is_dir() {
+        collect_jsonl_files(&scan_dir, &mut others)?;
+    }
+    others.sort();
+    for path in others {
+        if !candidates.contains(&path) {
+            candidates.push(path);
+        }
+    }
+    Ok(candidates)
+}
+
+/// Caminhos chegam com separador do Windows e caixa variavel entre o CSV e o
+/// JSONL; a comparacao normaliza os dois para nao errar por formatacao.
+fn normalized_relative_file(value: &str) -> String {
+    value.replace('\\', "/").to_ascii_lowercase()
+}
+
+fn report_files(report: &Path) -> Result<HashSet<String>, ReportError> {
+    let mut reader = ReaderBuilder::new()
+        .flexible(true)
+        .from_path(report)
+        .map_err(|error| ReportError::Csv(error.to_string()))?;
+    let headers = reader
+        .headers()
+        .map_err(|error| ReportError::Csv(error.to_string()))?
+        .clone();
+    let Some(file_column) = headers.iter().position(|name| name.trim() == "file") else {
+        return Ok(HashSet::new());
+    };
+    let mut files = HashSet::new();
+    for record in reader.records() {
+        let record = record.map_err(|error| ReportError::Csv(error.to_string()))?;
+        if let Some(value) = record.get(file_column) {
+            if !value.trim().is_empty() {
+                files.insert(normalized_relative_file(value));
+            }
+        }
+    }
+    Ok(files)
+}
+
+fn scan_covers(scan: &Path, required: &HashSet<String>) -> Result<bool, ReportError> {
+    if required.is_empty() {
+        return Ok(true);
+    }
+    let file = fs::File::open(scan).map_err(|_| ReportError::MissingProjectScan)?;
+    let mut missing = required.clone();
+    for line in BufReader::new(file).lines() {
+        let line = line.map_err(|_| ReportError::MissingProjectScan)?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if let Some(entry) = value.get("file").and_then(Value::as_str) {
+            missing.remove(&normalized_relative_file(entry));
+            if missing.is_empty() {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 fn collect_jsonl_files(directory: &Path, scans: &mut Vec<PathBuf>) -> Result<(), ReportError> {
@@ -3778,5 +3874,66 @@ mod tests {
             .expect("link existing output");
 
         assert_eq!(linked.project_id, "lulumachi");
+    }
+    /// Um projeto pode ter uma varredura parcial da primeira tentativa e uma
+    /// completa feita depois. Escolher pelo nome pegava a parcial, e reapply
+    /// e retry abortavam com "o scan atual nao contem metadados para
+    /// arquivos do relatorio" — sem meio de trocar a varredura ja vinculada.
+    #[test]
+    fn links_the_scan_that_actually_covers_the_report_not_the_first_by_name() {
+        let root = workspace("existing-translated-directory-partial-scan");
+        let _cleanup = Cleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("lulumachi");
+        let translated = project.join("traduzido");
+        let report = translated.join(REVIEW_REPORT_NAME);
+        let game = root.join("game");
+        fs::create_dir_all(&translated).expect("create translated directory");
+        fs::create_dir_all(&game).expect("create game directory");
+        // O CSV grava separador do Windows; a comparacao precisa normalizar.
+        fs::write(
+            &report,
+            "item_id,status,file\n1,llm,www\\data\\Map001.json\n2,llm,www\\data\\Map007.json\n",
+        )
+        .expect("write report");
+        // Parcial: cobre so Map001, mas vence pelo nome canonico.
+        fs::write(
+            project.join("scan.jsonl"),
+            serde_json::json!({ "root": game, "file": "www\\data\\Map001.json" }).to_string(),
+        )
+        .expect("write partial scan");
+        // Completa: cobre os dois arquivos citados no relatorio.
+        let full = project.join("scan_full_reapply.jsonl");
+        fs::write(
+            &full,
+            format!(
+                "{}\n{}\n",
+                serde_json::json!({ "root": game, "file": "www\\data\\Map001.json" }),
+                serde_json::json!({ "root": game, "file": "www\\data\\Map007.json" }),
+            ),
+        )
+        .expect("write full scan");
+
+        let chosen = resolve_project_scan(&project, None, &report).expect("resolve scan");
+
+        assert_eq!(chosen, full.canonicalize().expect("canonical full scan"));
+
+        // Uma escolha explicita continua mandando, mesmo sem cobrir tudo.
+        let partial = project.join("scan.jsonl");
+        let canonical_project = project.canonicalize().expect("canonical project");
+        assert_eq!(
+            resolve_project_scan(&canonical_project, Some(&partial), &report)
+                .expect("explicit scan"),
+            partial.canonicalize().expect("canonical partial scan")
+        );
+
+        let mut state = ReportState::default();
+        assert_eq!(
+            state
+                .link_existing_translated_directory(&projects, &translated, None)
+                .expect("link existing output")
+                .project_id,
+            "lulumachi"
+        );
     }
 }

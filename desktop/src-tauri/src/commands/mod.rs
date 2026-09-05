@@ -22,7 +22,7 @@ use crate::persistence::{PersistenceStore, PersistingJobEventSink};
 use crate::reports::{
     import_translation_memory, resolve_project, ApplyAuthorization, ApprovedActionError,
     ArtifactPreview, ExistingTranslationLink, ExistingTranslationLinkRequest, ReportError, ReportState,
-    RestoreSummary, ReviewPage, ReviewRequest,
+    RestoreSummary, ReviewPage, ReviewRequest, REVIEW_REPORT_NAME,
 };
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -108,6 +108,8 @@ pub enum CommandError {
     Report(#[from] ReportError),
     #[error("apply confirmation is invalid: {0}")]
     Confirmation(#[from] ConfirmationError),
+    #[error("the output directory already holds a translation report")]
+    ReportWouldBeOverwritten,
 }
 
 fn managed_project_for_path(
@@ -206,6 +208,19 @@ pub fn start_scan_job<S: JobEventSink>(
 
 /// Translation always validates the report and output directory against the managed project root
 /// before the runner is asked to create a child process.
+/// `write_csv_report` abre `translation_report.csv` com `"w"`: traduzir sobre
+/// uma pasta que ja tem relatorio o substitui inteiro, sem merge. Só `retry`
+/// e `reapply` chamam `merge_csv_after_retry`. Como a saida sugerida aponta
+/// para a pasta do projeto, iniciar uma traducao por engano em cima de um
+/// resultado pronto apagava traducoes e decisoes de revisao em silencio.
+/// Reaplicar e repetir continuam livres: eles preservam o relatorio.
+fn refuse_existing_report(output_dir: &Path) -> Result<(), CommandError> {
+    if output_dir.join(REVIEW_REPORT_NAME).is_file() {
+        return Err(CommandError::ReportWouldBeOverwritten);
+    }
+    Ok(())
+}
+
 pub fn start_translation_for_project<S: JobEventSink>(
     supervisor: &JobSupervisor,
     project_dir: &Path,
@@ -216,6 +231,7 @@ pub fn start_translation_for_project<S: JobEventSink>(
         return Err(CommandError::Request(ContractError::InvalidTranslationMode));
     }
     request.validate_in_project(project_dir)?;
+    refuse_existing_report(&request.output_dir)?;
     let artifacts = ArtifactValidator::from_project_root(project_dir)?;
     Ok(supervisor.start(
         Operation::Translate,
@@ -355,6 +371,7 @@ pub fn start_no_tokens_in_project<S: JobEventSink>(
     if request.engine_name.trim().is_empty() {
         return Err(CommandError::EmptyEngineName);
     }
+    refuse_existing_report(&request.output_dir)?;
     let artifacts = ArtifactValidator::from_project_root(project_dir)?;
     Ok(supervisor.start(
         Operation::NoTokens,
@@ -379,6 +396,7 @@ pub fn start_low_cost_in_project<S: JobEventSink>(
     if request.threshold == 0 {
         return Err(CommandError::InvalidLowCostThreshold);
     }
+    refuse_existing_report(&request.output_dir)?;
     let artifacts = ArtifactValidator::from_project_root(project_dir)?;
     Ok(supervisor.start(
         Operation::LowCost,
@@ -1157,7 +1175,7 @@ mod tests {
         start_no_tokens_in_project, start_retry_in_project, start_scan_job,
         start_selected_retry_in_project, start_translation_for_project, translation_project,
         validate_engine_url, AdapterDetectionSidecarOutput, CommandError,
-        ManifestRegistrationTracker, TranslationArtifactRegistration,
+        ManifestRegistrationTracker, TranslationArtifactRegistration, REVIEW_REPORT_NAME,
     };
     use crate::commands::args::{LowCostRequest, NoTokensRequest, RetryRequest, SidecarCommand};
     use crate::contracts::{
@@ -1441,6 +1459,81 @@ mod tests {
                 manifest_artifact_id: reports.latest_manifest_artifact_id().expect("latest"),
             })
             .is_ok());
+    }
+
+    /// `write_csv_report` trunca o relatorio e so retry/reapply fazem merge.
+    /// Com a saida sugerida caindo na pasta do projeto, um clique em iniciar
+    /// substituia um resultado pronto sem aviso: as traducoes e as decisoes
+    /// de revisao ja registradas sumiam. O processo nem chega a nascer.
+    #[test]
+    fn translation_refuses_to_start_over_an_existing_report_instead_of_overwriting_it() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(".task-11-tests")
+            .join(format!("report-overwrite-{}", std::process::id()));
+        let _cleanup = TestWorkspaceCleanup(root.clone());
+        let projects = root.join("projects");
+        let project = projects.join("lulumachi");
+        let output = project.join("traduzido");
+        let scan = project.join("scan.jsonl");
+        fs::create_dir_all(&output).expect("create output");
+        fs::write(&scan, "{}
+").expect("write scan");
+        fs::write(output.join(REVIEW_REPORT_NAME), "item_id,status
+1,llm
+")
+            .expect("write existing report");
+        let runner = CountingRunner::default();
+        let starts = runner.starts.clone();
+        let supervisor = JobSupervisor::new(Arc::new(runner));
+        let (sender, _receiver) = mpsc::channel();
+
+        let result = start_translation_for_project(
+            &supervisor,
+            &project,
+            TranslationRequest {
+                scan_jsonl: scan.clone(),
+                output_dir: output.clone(),
+                mode: Operation::Translate,
+                chunk_size: 1,
+                engine_url: None,
+                engine_model: None,
+            },
+            sender,
+        );
+
+        assert_eq!(result, Err(CommandError::ReportWouldBeOverwritten));
+        assert_eq!(starts.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            fs::read_to_string(output.join(REVIEW_REPORT_NAME)).expect("report kept"),
+            "item_id,status
+1,llm
+"
+        );
+
+        // Uma pasta de saida ainda sem relatorio segue livre.
+        let fresh = project.join("traduzido-2");
+        fs::create_dir_all(&fresh).expect("create fresh output");
+        let (sender, _receiver) = mpsc::channel();
+        let fresh_result = start_translation_for_project(
+            &supervisor,
+            &project,
+            TranslationRequest {
+                scan_jsonl: scan,
+                output_dir: fresh,
+                mode: Operation::Translate,
+                chunk_size: 1,
+                engine_url: None,
+                engine_model: None,
+            },
+            sender,
+        );
+        // O runner de teste recusa executar de proposito; o que importa e que
+        // a guarda deixou passar e a requisicao chegou ao spawn.
+        assert!(
+            !matches!(fresh_result, Err(CommandError::ReportWouldBeOverwritten)),
+            "pasta sem relatorio nao pode ser barrada, veio {fresh_result:?}"
+        );
+        assert_eq!(starts.load(Ordering::SeqCst), 1);
     }
 
     #[test]

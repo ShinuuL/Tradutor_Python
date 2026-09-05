@@ -102,6 +102,19 @@ function SortableHeader({
   );
 }
 
+// Mensagens do worker podem trazer caminho absoluto da maquina, que a tela
+// nao pode exibir. Mas as recusas que o usuario precisa ler para agir — a
+// varredura sem metadados de um arquivo, a raiz ausente no scan — citam
+// caminhos relativos a pasta do jogo. Entao o motivo passa quando esta livre
+// de caminho absoluto, e so nesse caso; do contrario sobra o texto generico.
+const ABSOLUTE_PATH = /[a-z]:[\\/]|\\\\|(?:^|\s)\/\S/i;
+
+function withReason(base: string, reason?: string): string {
+  const detail = (reason ?? "").trim();
+  if (detail === "" || ABSOLUTE_PATH.test(detail)) return base;
+  return `${base} Motivo: ${detail}`;
+}
+
 export function ReviewStage() {
   const { state, dispatch } = useWorkflow();
   const managedProjectId = state.review?.projectId;
@@ -306,8 +319,8 @@ export function ReviewStage() {
     if (event.event === "progress") dispatch({ type: "jobProgressed", jobId: event.jobId, completed: event.completed, total: event.total });
     if (event.event === "log") dispatch({ type: "jobEventLogged", jobId: event.jobId, level: event.level, message: event.message });
     if (event.event === "error") {
-      dispatch({ type: "jobFailed", jobId: event.jobId, message: "A repetição falhou.", recoverable: true });
-      restoreRetrySelection(event.jobId, "A repetição falhou. Revise a seleção e tente novamente.");
+      dispatch({ type: "jobFailed", jobId: event.jobId, message: withReason("A repetição falhou.", event.message), recoverable: true });
+      restoreRetrySelection(event.jobId, withReason("A repetição falhou. Revise a seleção e tente novamente.", event.message));
     }
     if (event.event === "finished") {
       dispatch({ type: "jobFinished", jobId: event.jobId, outcome: event.outcome });
@@ -389,8 +402,8 @@ export function ReviewStage() {
       if (event.event === "progress") dispatch({ type: "jobProgressed", jobId: event.jobId, completed: event.completed, total: event.total });
       if (event.event === "log") dispatch({ type: "jobEventLogged", jobId: event.jobId, level: event.level, message: event.message });
       if (event.event === "error") {
-        dispatch({ type: "jobFailed", jobId: event.jobId, message: "A reaplicação falhou.", recoverable: true });
-        setReapplyError("A reaplicação falhou. O relatório anterior foi preservado.");
+        dispatch({ type: "jobFailed", jobId: event.jobId, message: withReason("A reaplicação falhou.", event.message), recoverable: true });
+        setReapplyError(withReason("A reaplicação falhou. O relatório anterior foi preservado.", event.message));
         setReapplying(false);
       }
       if (event.event === "finished") {

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { useEffect } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { JobEventHandler } from "../../ipc/client";
-import type { ReviewPage } from "../../domain/contracts";
+import type { JobEvent, ReviewPage } from "../../domain/contracts";
 import { WorkflowProvider, useWorkflow } from "../../state/workflow";
 import { ReviewStage } from "./ReviewStage";
 
@@ -278,6 +278,49 @@ test("reapplies saved translations without selecting rows or starting an engine 
     reportArtifactId: "artifact-report-7",
   });
   expect(startSelectedRetryMock).not.toHaveBeenCalled();
+});
+
+// O worker recusa nomeando o motivo — "o scan atual nao contem metadados
+// para arquivos do relatorio: www/data/Map007.json, ..." — e essa e a unica
+// frase que diz o que corrigir. A tela mostrava so "falhou" e descartava o
+// resto, deixando o usuario sem saida.
+test("shows the worker reason when a reapply fails instead of only saying it failed", async () => {
+  startReapplyReportMock.mockImplementation(async (_request: unknown, onEvent: (event: JobEvent) => void) => {
+    queueMicrotask(() => onEvent({
+      event: "error",
+      jobId: "job-reapply-1",
+      message: "O scan atual nao contem metadados para arquivos do relatorio: www/data/Map007.json.",
+      exitCode: 2,
+    } as JobEvent));
+    return "job-reapply-1";
+  });
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Reaplicar traduções existentes" }));
+
+  const alert = await screen.findByText(/A reaplicação falhou/);
+  expect(alert).toHaveTextContent("www/data/Map007.json");
+  expect(alert).toHaveTextContent("O relatório anterior foi preservado.");
+});
+
+test("shows the worker reason when a retry fails instead of only saying it failed", async () => {
+  startSelectedRetryMock.mockImplementation(async (_request: unknown, onEvent: (event: JobEvent) => void) => {
+    queueMicrotask(() => onEvent({
+      event: "error",
+      jobId: "job-retry-1",
+      message: "Raiz do jogo nao encontrada nas linhas do scan.",
+      exitCode: 2,
+    } as JobEvent));
+    return "job-retry-1";
+  });
+  renderReview();
+  await screen.findByRole("table", { name: "Itens para revisão" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Selecionar item R-10" }));
+  fireEvent.click(screen.getByRole("button", { name: /Repetir 1 item/ }));
+
+  const alert = await screen.findByText(/A repetição falhou/);
+  expect(alert).toHaveTextContent("Raiz do jogo nao encontrada");
 });
 
 test("selects failed items across all review pages before retrying them", async () => {
