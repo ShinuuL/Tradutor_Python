@@ -105,6 +105,48 @@ test("only selects stages whose workflow prerequisites are available", () => {
   expect(canSelectStage(applying, "apply")).toBe(true);
 });
 
+// Retomar um resultado ja traduzido nao executa job nenhum: o usuario
+// vincula a pasta, revisa e quer justamente aplicar. Exigir um job
+// bem-sucedido NESTA sessao trancava Aplicar para sempre nesse fluxo — que
+// e o unico em que a etapa e o objetivo. O host revalida a associacao e
+// sela o resumo antes de qualquer escrita, entao a porta aqui e navegacao.
+test("unlocks apply for a resumed managed report that has no job in this session", () => {
+  const linked = workflowReducer(initialWorkflowState, {
+    type: "reviewLoaded",
+    projectId: "Lulumachi",
+    reportArtifactId: "report-registered-7",
+  });
+
+  expect(canSelectStage(linked, "apply")).toBe(true);
+
+  // Sem relatorio gerenciado registrado continua fechada.
+  expect(canSelectStage(initialWorkflowState, "apply")).toBe(false);
+});
+
+test("keeps apply out of the way while a job is still running", () => {
+  const linked = workflowReducer(initialWorkflowState, {
+    type: "reviewLoaded",
+    projectId: "Lulumachi",
+    reportArtifactId: "report-registered-7",
+  });
+  const running = workflowReducer(linked, {
+    type: "jobStarted",
+    jobId: "reapply-1",
+    operation: "retry",
+  });
+
+  expect(running.status).toBe("running");
+  expect(canSelectStage(running, "apply")).toBe(false);
+
+  const finished = workflowReducer(running, {
+    type: "jobFinished",
+    jobId: "reapply-1",
+    outcome: "succeeded",
+  });
+
+  expect(canSelectStage(finished, "apply")).toBe(true);
+});
+
 function WorkflowConsumer() {
   const { state, dispatch } = useWorkflow();
 

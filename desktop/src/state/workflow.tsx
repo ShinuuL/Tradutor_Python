@@ -193,12 +193,17 @@ export function canSelectStage(state: WorkflowState, stage: WorkflowStage): bool
         || state.job?.outcome === "needs_review"
         || state.job?.outcome === "succeeded";
     case "apply": {
+      if (!state.review?.reportArtifactId) return false;
       const job = state.job;
-      if (!job) return false;
-      return Boolean(state.review?.reportArtifactId)
-        && (["apply", "restore"].includes(job.operation)
-          || (job.outcome === "succeeded"
-            && ["translate", "retry", "lowCost"].includes(job.operation)));
+      // Retomar um resultado ja traduzido nao executa job nenhum: vincula a
+      // pasta, revisa e aplica. Exigir um job bem-sucedido NESTA sessao
+      // trancava Aplicar justamente no fluxo em que ela e o objetivo. O
+      // relatorio gerenciado registrado e a condicao real — prepare_apply
+      // revalida a associacao e sela o resumo antes de qualquer escrita.
+      if (!job) return true;
+      // Com job em curso, a etapa acompanha apply/restore e espera o
+      // termino bem-sucedido de qualquer coisa que regrave o relatorio.
+      return ["apply", "restore"].includes(job.operation) || job.outcome === "succeeded";
     }
   }
 }
