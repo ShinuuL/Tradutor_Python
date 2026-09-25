@@ -264,11 +264,32 @@ def apply_plugin_js_mode(rows, mode):
     return kept, ignored
 
 
+def _line_parts(line, extension):
+    """Yield ``(snippet, outside_literal)`` parts from one source line."""
+    if extension not in {".rpy", ".py", ".js", ".ts", ".json", ".lua"}:
+        yield line, False
+        return
+
+    matches = list(STRING_LITERAL.finditer(line))
+    if not matches:
+        yield line, True
+        return
+
+    cursor = 0
+    for match in matches:
+        outside = line[cursor : match.start()]
+        if outside:
+            yield outside, True
+        yield match.group("body"), False
+        cursor = match.end()
+
+    outside = line[cursor:]
+    if outside:
+        yield outside, True
+
+
 def snippets_from_line(line, extension):
-    if extension in {".rpy", ".py", ".js", ".ts", ".json", ".lua"}:
-        literals = [match.group("body") for match in STRING_LITERAL.finditer(line)]
-        return literals or [line]
-    return [line]
+    return [snippet for snippet, _outside_literal in _line_parts(line, extension)]
 
 
 # Comandos de evento do RPG Maker cujos `parameters` sao TEXTO DE TELA.
@@ -365,8 +386,11 @@ def scan_text_file(path, root, category, base_priority):
     for line_no, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
-        for snippet in snippets_from_line(line, path.suffix.lower()):
+        for snippet, outside_literal in _line_parts(line, path.suffix.lower()):
             found = reasons_for(snippet)
+            outside_cjk = outside_literal and CJK_PATTERN.search(snippet)
+            if outside_cjk:
+                found.append("cjk_outside_string")
             if not found:
                 continue
             clean = snippet.strip()

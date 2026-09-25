@@ -15,6 +15,10 @@
     "grep_app": {
       "type": "http",
       "url": "https://mcp.grep.app"
+    },
+    "tradutordgames": {
+      "command": "python",
+      "args": ["translation_reference/mcp/server.py"]
     }
   }
 }
