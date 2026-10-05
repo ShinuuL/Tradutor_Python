@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tradutordgames"
+version = "0.4.0"
+description = "Servidor MCP que varre pastas de jogos e extrai textos nao-ingleses para traducao auditavel."
+requires-python = ">=3.11"
+keywords = ["mcp", "game", "translation", "localization", "scanner", "japanese"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Localization",
+    "Topic :: Text Processing :: Linguistic",
+]
+# O nucleo do pipeline (scanner/appliers/adapters/validators/TM) e SOMENTE
+# biblioteca padrao. A unica dependencia de terceiros do produto e o SDK MCP,
+# usado exclusivamente por tradutordgames.mcp_server.server.
+dependencies = ["mcp[cli]>=2.2.0,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+tradutordgames-mcp = "tradutordgames.mcp_server.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-p no:cacheprovider"
+xfail_strict = true

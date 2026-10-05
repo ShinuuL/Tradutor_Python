@@ -9,10 +9,6 @@ reports/
 build/
 dist/
 *.spec.bak
-desktop/src-tauri/binaries/*.exe
-desktop/dist/
-desktop/node_modules/
-desktop/src-tauri/target/
 
 # === Python ===
 __pycache__/
@@ -44,15 +40,10 @@ Thumbs.db
 
 # === Workspaces de agentes ===
 .worktrees/
-.superpowers/
 
-# === PyInstaller intermediarios ===
+# === Spec de build (PyInstaller nao faz mais parte do projeto) ===
 *.manifest
 *.spec
-!translation_reference/build/
-!translation_reference/build/tauri/
-!translation_reference/build/tauri/*.spec
-!translation_reference/build/tauri/utf8_stdio_hook.py
 
 # === Logs ===
 *.log

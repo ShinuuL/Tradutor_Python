@@ -1,0 +1,52 @@
+# .dockerignore do Dockerfile MCP (src/tradutordgames/mcp_server/Dockerfile).
+# Contexto de build: raiz do repositório — evita enviar ao daemon VCS,
+# ambientes virtuais, jogos de teste, relatórios e artefatos locais.
+#
+# ATENÇÃO (dívida): o Docker só lê `.dockerignore` na RAIZ do contexto (ou o
+# Dockerfile específico via <dockerfile>.dockerignore a partir do Docker
+# 20.10+/BuildKit). Este nome é uma convenção do projeto, não uma feature
+# automaticamente aplicada. Para valer de fato, copie-o para `.dockerignore` na
+# raiz antes do build. Ver dívida da Etapa 5.
+
+# VCS
+.git
+.gitignore
+.gitattributes
+
+# Ambientes / ferramentas locais
+.venv
+.worktrees
+.opencode
+
+# Jogos de teste (nunca vão ao contexto)
+*Kimochi*/
+*RJ01*/
+
+# Saídas, relatórios, temporários e builds
+reports
+tmp_*/
+.pytest-tmp
+.pytest_cache
+build/
+dist/
+*.spec.bak
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+
+# Logs
+*.log
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo/
+*~
+.DS_Store
+Thumbs.db

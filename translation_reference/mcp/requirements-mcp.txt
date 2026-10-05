@@ -1,9 +1,0 @@
-# Dependência do servidor MCP (translation_reference/mcp/server.py).
-#
-# Pin documentado: linha v2 do MCP Python SDK (estável desde 2026, ver
-# https://py.sdk.modelcontextprotocol.io/). Testado nesta etapa com mcp==2.2.0.
-# Se o SDK v2 não estiver disponível, server.py faz fallback para o
-# mcp.server.fastmcp (SDK v1) com a mesma API básica usada aqui.
-#
-# Instalação: pip install -r translation_reference/mcp/requirements-mcp.txt
-mcp[cli]>=2.2.0,<3

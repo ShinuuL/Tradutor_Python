@@ -1,0 +1,12 @@
+# Dependência do servidor MCP (src/tradutordgames/mcp_server/server.py).
+#
+# Esta é a MESMA dependência declarada em pyproject.toml; este arquivo existe
+# só para quem quer instalar o SDK isoladamente, sem instalar o pacote.
+#
+# Pin documentado: linha v2 do MCP Python SDK (estável desde 2026, ver
+# https://py.sdk.modelcontextprotocol.io/). Testado nesta etapa com mcp==2.2.0.
+# Se o SDK v2 não estiver disponível, server.py faz fallback para o
+# mcp.server.fastmcp (SDK v1) com a mesma API básica usada aqui.
+#
+# Instalação: pip install -r src/tradutordgames/mcp_server/requirements-mcp.txt
+mcp[cli]>=2.2.0,<3
