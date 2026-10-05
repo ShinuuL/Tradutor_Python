@@ -1,24 +1,25 @@
 # -*- coding: utf-8 -*-
-"""Testes offline do parse/classificacao do resultado do apply na UI.
+"""Testes offline do parse/classificacao do resultado do apply.
 
-Cobertura do endurecimento autorizado (painel Tk, sem GUI real):
+Cobertura do endurecimento autorizado (sem GUI real):
 - parse_applied_count: extrai N da linha "Aplicados: N ..." do stdout;
 - classify_apply_result: exit 0 com N > 0 => success; exit 0 com N == 0 ou
   contagem ausente => WARNING (nunca sucesso); exit 3 => sem aprovacao;
   outros codigos => erro.
 
-Funcoes puras de modulo: nao instancia Tk nem abre janela.
+Funcoes puras de modulo (``scripts/lib/apply_result.py``): nao instancia Tk
+nem abre janela.
 """
 import sys
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-APP_DIR = HERE.parent / "app"
-if str(APP_DIR) not in sys.path:
-    sys.path.insert(0, str(APP_DIR))
+LIB_DIR = HERE.parent / "scripts" / "lib"
+if str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
 
-from text_scanner_app import classify_apply_result, parse_applied_count  # noqa: E402
+from apply_result import classify_apply_result, parse_applied_count  # noqa: E402
 
 
 class ParseAppliedCountTests(unittest.TestCase):

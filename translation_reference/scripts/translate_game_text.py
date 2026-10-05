@@ -104,17 +104,13 @@ if str(LIB_DIR) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
 
 import appliers  # noqa: E402
+from errors import TranslationError  # noqa: E402
 from global_tm import ChainedTM, with_global_file_prefix  # noqa: E402
+from llm_engine import OpenAICompatEngine, normalize_engine_base_url  # noqa: E402
 from name_repair import strip_spurious_brackets  # noqa: E402
+from prompt import NOTE_DIVERGENT, NOTE_UNAVAILABLE  # noqa: E402
 from tm_db import TranslationDB, hash_text as tm_hash_text  # noqa: E402
 from tm_store import TMStore  # noqa: E402
-from translation_engine import (  # noqa: E402
-    normalize_engine_base_url,
-    NOTE_DIVERGENT,
-    NOTE_UNAVAILABLE,
-    OpenAICompatEngine,
-    TranslationError,
-)
 
 __all__ = ["main", "run_translate", "classify_lowcost", "cmd_discover_models"]
 

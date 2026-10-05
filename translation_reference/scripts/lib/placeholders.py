@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """Extracao e validacao de placeholders e markup em textos de jogos.
 
-Componente F1 do design aprovado em 2026-08-22
-(docs/superpowers/specs/2026-08-22-tradutor-local-design.md).
+Componente F1 do design aprovado em 2026-08-22.
 
 Reconhece quatro familias de tokens que precisam sobreviver a traducao:
 

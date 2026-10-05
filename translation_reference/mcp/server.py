@@ -94,9 +94,9 @@ try:
     import extract_non_english_text as _ext  # noqa: E402
     from global_tm import ChainedTM  # noqa: E402
     from placeholders import validate_pair as _validate_pair  # noqa: E402
+    from prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT  # noqa: E402
     from tm_db import hash_text as _tm_hash_text  # noqa: E402
     from tm_store import TMStore  # noqa: E402
-    from translation_engine import SYSTEM_PROMPT as _SYSTEM_PROMPT  # noqa: E402
     from validators.base import (  # noqa: E402
         check_empty_translation,
         check_encoding,

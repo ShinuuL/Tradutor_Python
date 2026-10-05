@@ -30,7 +30,7 @@ for extra in (str(SCRIPTS_DIR), str(LIB_DIR)):
 import name_repair  # noqa: E402
 from name_repair import NOTE_NAME_BRACKETS, strip_spurious_brackets  # noqa: E402
 import translate_game_text as tcli  # noqa: E402
-from translation_engine import SYSTEM_PROMPT  # noqa: E402
+from prompt import SYSTEM_PROMPT  # noqa: E402
 
 
 class StripSpuriousBracketsTests(unittest.TestCase):

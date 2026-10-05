@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """Aplica traducoes gerando COPIAS em ``out_root``; originais nunca mudam.
 
-Componente do design aprovado em 2026-08-22
-(docs/superpowers/specs/2026-08-22-tradutor-local-design.md).
+Componente do design aprovado em 2026-08-22.
 
 Contrato de ``apply_to_copy``
 ----------------------------

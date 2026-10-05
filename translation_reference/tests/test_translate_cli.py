@@ -36,7 +36,8 @@ for extra in (str(SCRIPTS_DIR), str(LIB_DIR)):
         sys.path.insert(0, extra)
 
 import translate_game_text as tcli  # noqa: E402
-from translation_engine import NOTE_UNAVAILABLE, TranslationError  # noqa: E402
+from errors import TranslationError  # noqa: E402
+from prompt import NOTE_UNAVAILABLE  # noqa: E402
 
 FIXTURES_ROOT = HERE / "fixtures"
 FIXTURES_GAME = FIXTURES_ROOT / "game"

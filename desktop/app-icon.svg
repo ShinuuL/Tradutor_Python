@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="TradutorDGames">
-  <rect width="256" height="256" rx="48" fill="#101828"/>
-  <path d="M48 60h160v30h-63v106h-34V90H48z" fill="#6ee7d7"/>
-  <path d="M75 153h106v43H75z" fill="#fbbf24" opacity=".9"/>
-  <text x="128" y="184" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="25" font-weight="700" fill="#101828">TDG</text>
-</svg>

@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 """Cliente do motor LLM local compativel com a API OpenAI (chat/completions).
 
+Realocado de ``translation_engine.py`` (nome e arquivo removidos): o prompt de
+sistema, as notas de falha e a classe ``TranslationError`` sairam daqui para
+``prompt.py`` e ``errors.py``, que agora os compartilham com o servidor MCP
+e o CLI. Este modulo mantem apenas o cliente HTTP do motor.
+
 Componente do objetivo "motor de traducao local": envia lotes de textos
 para um servidor compativel com OpenAI (por padrao Ollama em
 ``http://localhost:11434/v1``) e devolve as traducoes na MESMA ordem da
@@ -14,10 +19,10 @@ Contrato de ``OpenAICompatEngine``
   kwarg opcional ``on_progress(done, total)``, chamado apos cada chunk
   resolvido, para progresso incremental no consumidor (CLI/painel).
 - O corpo JSON usa ``{"model", "messages"}`` com mensagem de sistema fixa
-  (``SYSTEM_PROMPT``) que exige preservar placeholders, markup e tags
-  ({}, %s, %d, \\n, [tags], <tags>, \\N) e devolver UMA traducao por linha,
-  na mesma ordem. A mensagem de usuario lista os textos numerados, um por
-  linha (``1. texto``).
+  (``prompt.SYSTEM_PROMPT``) que exige preservar placeholders, markup e
+  tags ({}, %s, %d, \\n, [tags], <tags>, \\N) e devolver UMA traducao por
+  linha, na mesma ordem. A mensagem de usuario lista os textos numerados,
+  um por linha (``1. texto``).
 - A resposta e lida de ``choices[0].message.content`` e recortada por
   linhas (cada linha sofre ``strip()`` e remove prefixo numerico ecoado
   pelo modelo, ex.: ``"1. texto"``/``"2) texto"`` -> ``"texto"``). Blocos
@@ -25,7 +30,8 @@ Contrato de ``OpenAICompatEngine``
   sao descartados antes do recorte. Se a contagem de linhas difere do
   numero de textos enviados, tenta um resgate: remapeia as linhas PELO
   NUMERO do protocolo ("N. texto"), ignorando preambulo/rodape sem numero;
-  so levanta ``TranslationError`` se o resgate tambem nao fechar 1..N.
+  so levanta ``errors.TranslationError`` se o resgate tambem nao fechar
+  1..N.
 - O payload inclui ``temperature`` (padrao 0.2, configuravel no
   construtor) para reduzir variacao nas respostas do modelo local.
 - Retry: erros de rede, timeout e HTTP 5xx sao re-tentados ate ``retries``
@@ -44,8 +50,8 @@ Contrato de ``OpenAICompatEngine``
   texto multilinha desalinha o chunk e perde conteudo em silencio.
 - ``warm_up()`` dispara uma requisicao curta so para carregar o modelo no
   servidor local antes do lote real; nunca levanta, devolve o erro como str.
-- ``TranslationError`` cobre rede, HTTP e resposta invalida, sempre com
-  mensagem pt-BR sem acento (ASCII puro), para nao quebrar logs/CSV no
+- ``errors.TranslationError`` cobre rede, HTTP e resposta invalida, sempre
+  com mensagem pt-BR sem acento (ASCII puro), para nao quebrar logs/CSV no
   Windows; detalhes vindos do SO sao reduzidos a ASCII antes de entrar na
   mensagem. ``TranslationUnavailableError`` (subclasse) sinaliza falha de
   rede/5xx/tentativas esgotadas, distinta de problema de protocolo.
@@ -58,27 +64,18 @@ import time
 import urllib.error
 import urllib.request
 
+try:  # importado como pacote (scripts.lib.llm_engine)
+    from .errors import TranslationError
+    from .prompt import NOTE_DIVERGENT, NOTE_UNAVAILABLE, SYSTEM_PROMPT
+except ImportError:  # import direto com scripts/lib no sys.path
+    from errors import TranslationError
+    from prompt import NOTE_DIVERGENT, NOTE_UNAVAILABLE, SYSTEM_PROMPT
+
 __all__ = [
-    "TranslationError",
     "TranslationUnavailableError",
     "OpenAICompatEngine",
     "normalize_engine_base_url",
-    "NOTE_DIVERGENT",
-    "NOTE_UNAVAILABLE",
 ]
-
-SYSTEM_PROMPT = (
-    "You are a game translator. Translate Japanese to English. "
-    "Preserve ALL placeholders, markup and tags exactly "
-    "({}, %s, %d, \\n, [tags], <tags>, \\N). "
-    "Do NOT wrap proper nouns in square brackets. "
-    "Render names in romaji/English without any brackets. "
-    "Output ONLY the translations, one per line, same order."
-)
-
-# Notas curtas de falha individual do modo resiliente (entram no CSV).
-NOTE_DIVERGENT = "chunk divergente apos subdivisao"
-NOTE_UNAVAILABLE = "motor de traducao indisponivel"
 
 # Teto de tentativas que terminam em estouro de prazo. Repetir um chunk
 # lento nao o torna rapido; uma repeticao cobre o carregamento a frio do
@@ -128,10 +125,6 @@ _NEWLINE_SPLIT_RE = re.compile("\r\n|\r|\n")
 
 # Bloco de raciocinio emitido por modelos "thinking" antes da resposta.
 _THINK_BLOCK_RE = re.compile(r"<think\b[^>]*>.*?</think\s*>", re.IGNORECASE | re.DOTALL)
-
-
-class TranslationError(Exception):
-    """Erro de rede, HTTP ou resposta invalida durante a traducao."""
 
 
 class TranslationUnavailableError(TranslationError):

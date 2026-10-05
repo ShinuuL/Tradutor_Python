@@ -83,7 +83,7 @@ class FakeEngine:
         self.mapping = dict(mapping or {})
         self.fail = fail
         self.fail_indices = set(fail_indices or ())
-        from translation_engine import TranslationError
+        from errors import TranslationError
 
         self._error_class = TranslationError
 
