@@ -134,6 +134,9 @@ REPORT_CSV = "translation_report.csv"
 REPORT_MD = "translation_report.md"
 MANIFEST_NAME = "applied_manifest.json"
 NON_GAME_FILES = frozenset({REPORT_CSV, REPORT_MD, MANIFEST_NAME})
+# Pastas de artefatos do pipeline que podem ficar ao lado da copia traduzida.
+# Nao sao conteudo do jogo e nunca podem ser copiadas para a arvore dele.
+NON_GAME_DIRS = frozenset({"_mcp_chunks"})
 STATUS_ORDER = ("tm_hit", "llm", "needs_review", "failed")
 CSV_FIELDS = [
     "item_id",
@@ -1155,6 +1158,47 @@ def normalize_manifest_entries(doc):
     return result, changed
 
 
+MANIFEST_ENTRY_FIELDS = ("file", "bak", "sha256_before", "ts")
+
+
+def _merge_manifest_entries(old_entries, plan, finalize=False):
+    """Funde o estado da aplicacao atual nas entradas do manifesto.
+
+    ``bak``/``sha256_before``/``ts`` originais nunca mudam: o ``.bak`` e a
+    referencia do ``restore``. O que se acrescenta e ``sha256_after``, o
+    hash do conteudo que NOS gravamos por ultimo, que e o que permite
+    reaplicar por cima do proprio resultado.
+
+    Com ``finalize=False`` (escrita do manifesto antes do jogo) um
+    ``sha256_after`` existente e preservado, porque o disco ainda esta
+    nele. Com ``finalize=True`` (depois do jogo) o hash vira o novo
+    estado, e e REMOVIDO dos arquivos cuja gravacao falhou -- assim a
+    proxima aplicacao ve o jogo diferente e aborta em vez de sobrescrever.
+    """
+    merged = [dict(entry) for entry in old_entries]
+    index_by_file = {}
+    for index, entry in enumerate(merged):
+        index_by_file.setdefault(str(entry.get("file")), index)
+
+    for entry in plan:
+        fields = {key: entry[key] for key in MANIFEST_ENTRY_FIELDS if key in entry}
+        after = str(entry.get("_sha256_after") or "")
+        index = index_by_file.get(str(entry["file"])) if entry.get("_registered") else None
+        if index is not None:
+            updated = dict(merged[index])
+            updated.update(fields)
+            if after:
+                updated["sha256_after"] = after
+            elif finalize:
+                updated.pop("sha256_after", None)
+            merged[index] = updated
+            continue
+        if after:
+            fields["sha256_after"] = after
+        merged.append(fields)
+    return merged
+
+
 def _approved_snapshot_candidates(translated_dir, manifest_path, manifest_sha256):
     """Carrega uma lista fechada de arquivos e preserva os bytes verificados.
 
@@ -1260,12 +1304,14 @@ def cmd_apply(
     Sem aprovacao: nenhuma escrita, exit 3.
 
     Idempotente: se o arquivo ja possui ``.bak`` e o conteudo atual do jogo
-    continua identico ao estado protegido (``sha256_before`` registrado no
-    manifesto ou, na falta deste, o hash do proprio ``.bak``), o apply
-    REAPLICA a copia traduzida MANTENDO o ``.bak`` original byte-identico
-    (nao regenera backup nem duplica entrada no manifesto). Se o arquivo do
-    jogo mudou desde entao (modificacao externa), aquele arquivo e ABORTADO
-    com nota clara e nada e escrito nele.
+    continua identico a um estado nosso (o ``sha256_after`` da ultima aplicacao,
+    ou o ``sha256_before`` registrado no manifesto quando nada foi aplicado
+    ainda; na falta de registro, o hash do proprio ``.bak``), o apply REAPLICA
+    a copia traduzida MANTENDO o ``.bak`` original byte-identico (nao regenera
+    backup nem duplica entrada no manifesto). Isso permite refazer rodadas de
+    traducao seguidas sem remover backup. Se o arquivo do jogo mudou para fora
+    dos dois estados acima (modificacao externa), aquele arquivo e ABORTADO com
+    nota clara e nada e escrito nele.
 
     Codigos de saida: 0 ok | 2 entrada invalida ou falha de gravacao |
     3 sem aprovacao | 4 nada aplicado (arquivo(s) protegido(s)).
@@ -1320,7 +1366,18 @@ def cmd_apply(
             if not path.is_file():
                 continue
             rel = path.relative_to(translated_dir).as_posix()
-            if rel in NON_GAME_FILES or rel.endswith(".tmp"):
+            parts = rel.split("/")
+            # Relatorios e manifesto sao descartados por NOME em qualquer
+            # profundidade, como o backend Rust faz. Comparar pelo caminho
+            # exato so pegaria a raiz da pasta de saida, e um relatorio
+            # aninhado viraria "payload" do jogo.
+            if path.name in NON_GAME_FILES or rel.endswith(".tmp"):
+                continue
+            # Pastas de trabalho do pipeline (chunks, prompts, controles dos
+            # workers) moram ao lado da copia traduzida e nunca devem entrar
+            # no jogo. Sem isto o apply copiava os .jsonl de chunk para dentro
+            # da arvore do jogo.
+            if any(part in NON_GAME_DIRS for part in parts[:-1]):
                 continue
             candidates.append((rel, path, None))
 
@@ -1380,15 +1437,20 @@ def cmd_apply(
                 }
             )
             continue
-        # .bak ja existe: reaplicar so se o jogo ainda estiver no estado
-        # protegido; caso contrario aborta aquele arquivo com nota clara.
+        # .bak ja existe: reaplicar so se o jogo ainda estiver em um estado
+        # que NOSEHAMOS o direito de sobrescrever. Ha dois estados validos:
+        # ``sha256_before`` (ainda nao aplicamos nada) e ``sha256_after`` da
+        # ultima aplicacao nossa (ja aplicamos e podemos refazer). Qualquer
+        # outro conteudo significa que o jogo mudou por fora e aborta.
         current_hash = sha256_of(original)
         registered = registered_by_file.get(rel)
         trusted_hash = None
+        last_applied = None
         if registered is not None and _same_path(registered.get("bak"), str(bak)):
             # Comparacao canonica: manifesto antigo pode ter gravado o .bak
             # em forma relativa ou absoluta; o arquivo fisico e o mesmo.
             trusted_hash = str(registered.get("sha256_before") or "") or None
+            last_applied = str(registered.get("sha256_after") or "") or None
         reference_hash = trusted_hash
         if reference_hash is None:
             # .bak orfao (manifesto ausente/perdido): o proprio .bak define
@@ -1397,7 +1459,10 @@ def cmd_apply(
                 reference_hash = sha256_of(bak)
             except OSError:
                 reference_hash = None
-        if reference_hash is None or current_hash != reference_hash:
+        already_applied = last_applied is not None and current_hash == last_applied
+        if reference_hash is None or (
+            current_hash != reference_hash and not already_applied
+        ):
             protected.append(
                 (
                     rel,
@@ -1427,11 +1492,7 @@ def cmd_apply(
 
     doc = old_doc or {"created": _now_iso(), "entries": []}
     doc["game_root"] = _canonical_path(game_root)
-    doc["entries"] = old_entries + [
-        {key: entry[key] for key in ("file", "bak", "sha256_before", "ts")}
-        for entry in plan
-        if not entry["_registered"]
-    ]
+    doc["entries"] = _merge_manifest_entries(old_entries, plan)
     # Manifesto gravado ANTES da primeira escrita no jogo.
     _atomic_write_text(
         manifest_path, json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
@@ -1473,6 +1534,14 @@ def cmd_apply(
             failures.append((entry["file"], _ascii(exc)))
             continue
         written += 1
+        # Estado que NOS gravamos: e o que autoriza a reaplicar por cima.
+        entry["_sha256_after"] = hashlib.sha256(source_bytes).hexdigest()
+
+    if any(entry.get("_sha256_after") for entry in plan):
+        doc["entries"] = _merge_manifest_entries(old_entries, plan, finalize=True)
+        _atomic_write_text(
+            manifest_path, json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+        )
 
     print(
         "Aplicados: %d | backup reaproveitado: %d | protegidos (jogo mudou): %d"

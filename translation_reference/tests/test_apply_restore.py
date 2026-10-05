@@ -279,6 +279,46 @@ class ApplyRestoreTests(unittest.TestCase):
         self.assertFalse((self.game_root / tcli.REPORT_CSV).exists())
         self.assertFalse((self.game_root / tcli.REPORT_MD).exists())
 
+    def test_apply_never_copies_pipeline_workspace_into_the_game(self):
+        """Pastas de trabalho (_mcp_chunks) e relatorios aninhados ficam de fora.
+
+        Sem esta exclusao o apply tratava cada .jsonl de chunk como payload e
+        tentava gravá-lo dentro da arvore do jogo, pollundo a instalacao com
+        prompts e partes de traducao.
+        """
+        chunks = self.out_dir / "_mcp_chunks"
+        (chunks / "_parts" / "chunk_1").mkdir(parents=True)
+        (chunks / "chunk_0000_0019.jsonl").write_text('{"item_id":"T1"}\n', encoding="utf-8")
+        (chunks / "_parts" / "chunk_1" / "part_00.jsonl").write_text("{}\n", encoding="utf-8")
+        (chunks / "_control").mkdir()
+        (chunks / "_control" / "worker_base.md").write_text("# base\n", encoding="utf-8")
+        # Relatorio aninhado: o filtro antigo so pegava a raiz da pasta.
+        (self.out_dir / "data" / "nested").mkdir(parents=True)
+        (self.out_dir / "data" / "nested" / tcli.REPORT_CSV).write_text(
+            "item_id,status\n1,llm\n", encoding="utf-8-sig"
+        )
+
+        buffer = StringIO()
+        with redirect_stdout(buffer):
+            code = tcli.main(
+                [
+                    "apply",
+                    "--translated-dir",
+                    str(self.out_dir),
+                    "--game-root",
+                    str(self.game_root),
+                    "--i-approve-write-game-files",
+                ]
+            )
+        output = buffer.getvalue()
+
+        self.assertEqual(code, 0)
+        self.assertIn("Aplicados: 2", output)
+        # Nenhum artefato do pipeline entrou no jogo.
+        self.assertFalse((self.game_root / "_mcp_chunks").exists())
+        self.assertFalse((self.game_root / "data" / "nested").exists())
+        self.assertIn("sem original: 0", output)
+
     def test_approved_snapshot_keeps_verified_bytes_if_a_file_changes_after_validation(self):
         approved_dir, approved_args = approved_snapshot_args(self.out_dir)
         approved_story = (approved_dir / "txt" / "story.txt").read_bytes()
@@ -625,8 +665,13 @@ class ApplyRestoreTests(unittest.TestCase):
         bak_story = self.game_root / "txt" / "story.txt.bak"
         self.assertEqual(bak_story.read_bytes(), self.story_original)
 
-    def test_apply_without_restore_protects_already_translated_state(self):
-        """Regra literal: hash atual != sha256_before => aborta com nota."""
+    def test_reapply_over_own_output_does_not_need_restore(self):
+        """Rodada seguinte sem restore: reaplica por cima do que gravamos.
+
+        Apos um apply o jogo esta no hash que NOS gravamos
+        (``sha256_after``). Reaplicar e legitimo e e o que permite refazer
+        rodadas de traducao seguidas sem remover nenhum backup.
+        """
         tcli.main(
             [
                 "apply",
@@ -637,10 +682,9 @@ class ApplyRestoreTests(unittest.TestCase):
                 "--i-approve-write-game-files",
             ]
         )
-        bak_before = {
-            p.read_bytes()
-            for p in self.game_root.rglob("*.bak")
-        }
+        bak_before = {p: p.read_bytes() for p in self.game_root.rglob("*.bak")}
+        translated_story = (self.out_dir / "txt" / "story.txt").read_bytes()
+        translated_items = (self.out_dir / "data" / "Items.json").read_bytes()
 
         buffer = StringIO()
         with redirect_stdout(buffer):
@@ -656,13 +700,86 @@ class ApplyRestoreTests(unittest.TestCase):
             )
         output = buffer.getvalue()
 
-        # Jogo traduzido difere do estado protegido (original): nada escrito.
-        self.assertEqual(code, 4)
-        self.assertIn("Aplicados: 0", output)
-        self.assertIn("protegidos (jogo mudou): 2", output)
+        self.assertEqual(code, 0)
+        self.assertIn("Aplicados: 2", output)
+        self.assertIn("backup original mantido", output)
+        # Nenhum arquivo protegido: o estado atual e o nosso proprio.
+        self.assertIn("protegidos (jogo mudou): 0", output)
+        # Jogo mantem a versao traduzida.
+        self.assertEqual(
+            (self.game_root / "txt" / "story.txt").read_bytes(), translated_story
+        )
+        self.assertEqual(
+            (self.game_root / "data" / "Items.json").read_bytes(), translated_items
+        )
+        # .bak intactos byte a byte.
+        for path, data in bak_before.items():
+            self.assertEqual(path.read_bytes(), data)
+        # sha256_before preserva o estado original (restore continua valendo)
+        # e sha256_after passa a ser o conteudo aplicado.
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        by_file = {e["file"]: e for e in manifest["entries"]}
+        story = by_file["txt/story.txt"]
+        self.assertEqual(
+            story["sha256_before"], hashlib.sha256(self.story_original).hexdigest()
+        )
+        self.assertEqual(
+            story["sha256_after"],
+            hashlib.sha256((self.game_root / "txt" / "story.txt").read_bytes()).hexdigest(),
+        )
+
+    def test_external_edit_after_apply_aborts_even_with_sha256_after(self):
+        """Aplicado e depois editado por fora: aborta, mesmo com sha256_after.
+
+        Este e o caso que a autorizacao de re-aplicacao nao pode abrir:
+        o estado atual nao e nem o original nem o que gravamos.
+        """
+        tcli.main(
+            [
+                "apply",
+                "--translated-dir",
+                str(self.out_dir),
+                "--game-root",
+                str(self.game_root),
+                "--i-approve-write-game-files",
+            ]
+        )
+        story_path = self.game_root / "txt" / "story.txt"
+        external_edit = self.story_original + b"EDIT EXTERNA DEPOIS DO APPLY\n"
+        story_path.write_bytes(external_edit)
+
+        buffer = StringIO()
+        with redirect_stdout(buffer):
+            code = tcli.main(
+                [
+                    "apply",
+                    "--translated-dir",
+                    str(self.out_dir),
+                    "--game-root",
+                    str(self.game_root),
+                    "--i-approve-write-game-files",
+                ]
+            )
+        output = buffer.getvalue()
+
+        # Items.json segue no estado nosso => reaplicado; story.txt foi
+        # editado por fora => abortado sem escrita.
+        self.assertEqual(code, 0)
+        self.assertIn("Aplicados: 1", output)
+        self.assertIn("protegidos (jogo mudou): 1", output)
         self.assertIn("jogo mudou desde o backup", output)
-        for path in self.game_root.rglob("*.bak"):
-            self.assertIn(path.read_bytes(), bak_before)
+        self.assertEqual(story_path.read_bytes(), external_edit)
+        bak_story = self.game_root / "txt" / "story.txt.bak"
+        self.assertEqual(bak_story.read_bytes(), self.story_original)
+        # O sha256_after do arquivo abortado continua registrado (o que
+        # gravamos da ultima vez) mas NAO casa mais com o disco: e essa
+        # divergencia que disparou a protecao, e ela permanece ate o arquivo
+        # voltar a ser exatamente a nossa saida.
+        manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        story = {e["file"]: e for e in manifest["entries"]}["txt/story.txt"]
+        self.assertNotEqual(
+            story["sha256_after"], hashlib.sha256(external_edit).hexdigest()
+        )
 
     def test_exit_code_4_when_nothing_written_due_to_protection(self):
         """Exit 4: written == 0 e todos os arquivos abortados por protecao."""

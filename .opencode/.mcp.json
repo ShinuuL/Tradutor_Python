@@ -17,8 +17,15 @@
       "url": "https://mcp.grep.app"
     },
     "tradutordgames": {
-      "command": "python",
-      "args": ["translation_reference/mcp/server.py"]
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-v",
+        "D:/Dev/Desenvolvimento/Projetos/TradutorDGames/reports:/app/reports",
+        "tradutordgames-mcp"
+      ]
     }
   }
 }
