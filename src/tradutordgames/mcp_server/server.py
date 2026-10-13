@@ -57,14 +57,6 @@ from pathlib import Path
 from urllib.parse import quote
 
 from tradutordgames import __version__ as _TDG_VERSION
-from tradutordgames.prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT
-from tradutordgames.tm_db import hash_text as _tm_hash_text
-from tradutordgames.validators.base import (
-    check_empty_translation,
-    check_encoding,
-    check_length_ratio,
-    check_newlines,
-)
 
 try:
     from mcp.server import MCPServer  # MCP SDK v2
@@ -95,7 +87,6 @@ SERVER_VERSION = _TDG_VERSION
 # morar em site-packages/tradutordgames/mcp_server/, parents[3] =
 # site-packages) — por isso o Dockerfile instala com ``pip install -e .``.
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
-PACKAGE_DIR = Path(__file__).resolve().parents[1]
 
 # O nucleo do pipeline e importado pelo namespace do PACOTE (``tradutordgames.*``)
 # — nada de sys.path. Vale tanto para o repo clonado (pythonpath=src do pytest /
@@ -104,7 +95,15 @@ try:
     from tradutordgames import scanner as _ext
     from tradutordgames.global_tm import ChainedTM
     from tradutordgames.placeholders import validate_pair as _validate_pair
+    from tradutordgames.prompt import SYSTEM_PROMPT as _SYSTEM_PROMPT
+    from tradutordgames.tm_db import hash_text as _tm_hash_text
     from tradutordgames.tm_store import TMStore
+    from tradutordgames.validators.base import (
+        check_empty_translation,
+        check_encoding,
+        check_length_ratio,
+        check_newlines,
+    )
     _TDG_MODULES_OK = True
 except Exception:  # pragma: no cover - ping/mcp_status continuam vivos
     _TDG_MODULES_OK = False
