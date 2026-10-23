@@ -285,9 +285,12 @@ docs\glossary.txt
 
 ### 6.4 Documentação morta (não siga)
 
+> **Atualizado em 23/10**: o `README.md` foi reescrito e agora reflete o estado real
+> (biblioteca + MCP, `src/`, 498 passed). O que continua morto/desatualizado está abaixo.
+
 | Arquivo | Problema |
 |---|---|
-| `README.md` | GUI Tkinter, `translation_reference/`, `run_scanner_app.bat`, PyInstaller: **tudo removido**. Árvore de diretórios e comandos inválidos |
+| `README.md` | **resolvido em 23/10** — reescrito; aponta `PLAYBOOK_TRADUCAO_UNITY.md` e `tools/unity/` |
 | `ROADMAP.md:38,53` | diz "Fase 6 Unity não iniciada" — mas existem `unity_extract/merge/verify` funcionais |
 | `ROADMAP.md:20` | Diz "542 passed, 1 skipped"; hoje a suíte faz **498 passed, 1 xfailed** (o xfail é o bug real do `//`, §6.3 #21). Também afirma "O Tkinter permanece como fallback e `run_scanner_app.bat` não foi removido" — **os dois foram removidos** (`4ce75ca`); não existe `translation_reference/` nem `.bat` na raiz. README e ROADMAP se contradizem: **aqui o ROADMAP está factualmente errado** |
 | `src/tradutordgames/mcp_server/README.md:234` | cita `extract_non_english_text.iter_files`, módulo inexistente (é `tradutordgames.scanner`) |
@@ -469,7 +472,7 @@ typetree das assemblies.
 | **P0** | **Feito em 21/10** — rota A do §4 (`git stash` do diff + arquivo restaurado do HEAD) | 499 coletados, 498 passed, 1 xfailed, 40 subtests | ~10 min |
 | **P1** | **Feito em 23/10** — refatoração descartada: `core.py`, `game_apply.py`, `tmp_apply.py` e `tmp_cmd_apply.txt` foram movidos para `tools/_archive/etapa3a/` (nada importava `game_apply`/`core`; evidência: `grep` sem hits fora do próprio par) | `src/tradutordgames/` sem módulo órfão; suíte segue 498 passed | ~10 min |
 | **P2** | Armadilhas silenciosas 6.2: #4 WAL, #5 raiz com `reports/`, #6 `.js`, #9 TM dir, #13 `.gitignore`, #14 glossary | cada uma com teste que falharia antes | 2–3 h |
-| **P3** | Reescrever `README.md` + `ROADMAP.md` para o estado real (§6.4) | README executável do zero numa máquina limpa | 1 h |
+| **P3** | **README feito em 23/10** (estado real + índice de docs); falta `ROADMAP.md` (§6.4) | README executável do zero numa máquina limpa | 1 h |
 | **P4** | Camada Unity de verdade: extrator por UnityPy + typetree (assets/MonoBehaviour), adapter `#US` para DLL, e pipeline de textura (staging → in-place → verify) | os 5 gates de 8.2 verdes num jogo real; `MISMATCH 0` na extração | 2–4 dias |
 | **P5** | Ligar os validators por engine no pipeline (hoje só os testes os exercitam) | `validate_pair` chamado em `run_translate`, com teste | 2 h |
 
