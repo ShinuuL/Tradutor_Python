@@ -1,0 +1,2636 @@
+[
+ {
+  "file": "sharedassets0.assets",
+  "pid": 990,
+  "field": "stores[0].displayName",
+  "text": "药店"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 990,
+  "field": "stores[1].displayName",
+  "text": "电器店"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 990,
+  "field": "stores[2].displayName",
+  "text": "超市"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 990,
+  "field": "stores[3].displayName",
+  "text": "书店"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 990,
+  "field": "stores[4].displayName",
+  "text": "玩具店"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 991,
+  "field": "displayName",
+  "text": "肛塞"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 992,
+  "field": "displayName",
+  "text": "媚药"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 993,
+  "field": "displayName",
+  "text": "眼罩"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 994,
+  "field": "displayName",
+  "text": "震动跳蛋"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 995,
+  "field": "displayName",
+  "text": "H的秘诀 初级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 996,
+  "field": "displayName",
+  "text": "H的秘诀 中级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 997,
+  "field": "displayName",
+  "text": "H的秘诀 高级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 998,
+  "field": "displayName",
+  "text": "休息之书 初级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 999,
+  "field": "displayName",
+  "text": "休息之书 中级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1000,
+  "field": "displayName",
+  "text": "休息之书 高级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1001,
+  "field": "displayName",
+  "text": "工作效率之书 初级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1002,
+  "field": "displayName",
+  "text": "工作效率之书 中级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1003,
+  "field": "displayName",
+  "text": "工作效率之书 高级"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1009,
+  "field": "displayName",
+  "text": "相机"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1010,
+  "field": "displayName",
+  "text": "灯光设备"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1011,
+  "field": "displayName",
+  "text": "麦克风"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1013,
+  "field": "displayName",
+  "text": "PC外设"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1014,
+  "field": "displayName",
+  "text": "便当"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1015,
+  "field": "displayName",
+  "text": "杯面"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1016,
+  "field": "displayName",
+  "text": "烤肉"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1017,
+  "field": "displayName",
+  "text": "做饭"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1018,
+  "field": "displayName",
+  "text": "安眠药"
+ },
+ {
+  "file": "sharedassets0.assets",
+  "pid": 1019,
+  "field": "displayName",
+  "text": "精力剂"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[0].displayName",
+  "text": "共享弱点"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[1].displayName",
+  "text": "首次插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[2].displayName",
+  "text": "夜间冲动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[3].displayName",
+  "text": "浴室"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[4].displayName",
+  "text": "后入位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[5].displayName",
+  "text": "直播玩法"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[6].displayName",
+  "text": "嫉妒"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[7].displayName",
+  "text": "直播插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[8].displayName",
+  "text": "睡姿后入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[9].displayName",
+  "text": "角色扮演"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[10].displayName",
+  "text": "车站便当"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[11].displayName",
+  "text": "后庭开发"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "eventNodes[13].displayName",
+  "text": "浴缸骑乘位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[0].displayName",
+  "text": "手交强化"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[1].displayName",
+  "text": "手法强化"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[2].displayName",
+  "text": "润滑液"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[3].displayName",
+  "text": "射精次数增加"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[4].displayName",
+  "text": "遥控跳蛋"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[5].displayName",
+  "text": "后入姿势解锁"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[6].displayName",
+  "text": "骑乘位解放"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[7].displayName",
+  "text": "高潮次数增加"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[8].displayName",
+  "text": "媚药"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[9].displayName",
+  "text": "敏感度提升"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[10].displayName",
+  "text": "直播亲热强化"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[11].displayName",
+  "text": "遮眼道具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[12].displayName",
+  "text": "精力剂"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[13].displayName",
+  "text": "角色扮演服装1"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[14].displayName",
+  "text": "猫耳"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[15].displayName",
+  "text": "敏感度MAX"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[16].displayName",
+  "text": "肛塞"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[17].displayName",
+  "text": "角色扮演服装2"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[18].displayName",
+  "text": "结局1"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 230,
+  "field": "nodes[19].displayName",
+  "text": "结局2"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 233,
+  "field": "displayName",
+  "text": "进行亲密行为"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 234,
+  "field": "displayName",
+  "text": "SNS活动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 236,
+  "field": "displayName",
+  "text": "虚拟模型制作"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 238,
+  "field": "displayName",
+  "text": "工作"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 240,
+  "field": "displayName",
+  "text": "散步"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 242,
+  "field": "displayName",
+  "text": "对话"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 244,
+  "field": "displayName",
+  "text": "睡眠"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 245,
+  "field": "displayName",
+  "text": "直播"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "displayName",
+  "text": "后入位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[0].displayName",
+  "text": "连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[1].displayName",
+  "text": "VTuber服装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[2].displayName",
+  "text": "护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[3].displayName",
+  "text": "兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[4].displayName",
+  "text": "睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[5].displayName",
+  "text": "解开胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[6].displayName",
+  "text": "穿回胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[7].displayName",
+  "text": "褪下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[8].displayName",
+  "text": "穿回内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[9].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[10].displayName",
+  "text": "脱掉短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[11].displayName",
+  "text": "穿上短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[12].displayName",
+  "text": "脱掉睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[13].displayName",
+  "text": "穿上睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[14].displayName",
+  "text": "拉下连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[15].displayName",
+  "text": "拉回连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[16].displayName",
+  "text": "脱掉连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[17].displayName",
+  "text": "穿上连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[18].displayName",
+  "text": "拉下连帽衫(过膝袜)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[19].displayName",
+  "text": "拉回连帽衫(过膝袜)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[20].displayName",
+  "text": "脱掉连帽衫(过膝袜)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[21].displayName",
+  "text": "穿上连帽衫(过膝袜)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[22].displayName",
+  "text": "脱掉裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[23].displayName",
+  "text": "穿上裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[24].displayName",
+  "text": "拉下护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[25].displayName",
+  "text": "拉回护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[26].displayName",
+  "text": "脱掉护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[27].displayName",
+  "text": "穿上护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[28].displayName",
+  "text": "脱下V外套"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[29].displayName",
+  "text": "穿上V外套"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[30].displayName",
+  "text": "脱下V短裙"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[31].displayName",
+  "text": "穿上V短裙"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[32].displayName",
+  "text": "脱下V过膝袜"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[33].displayName",
+  "text": "穿上V过膝袜"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[34].displayName",
+  "text": "拉下兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[35].displayName",
+  "text": "拉回兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[36].displayName",
+  "text": "脱掉兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[37].displayName",
+  "text": "穿上兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[38].displayName",
+  "text": "脱下腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[39].displayName",
+  "text": "穿上腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[40].displayName",
+  "text": "摘下帽子/耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[41].displayName",
+  "text": "戴上帽子/耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[42].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[43].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[44].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[45].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[46].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[47].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[48].displayName",
+  "text": "拔出"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[49].displayName",
+  "text": "开始活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[50].displayName",
+  "text": "停止活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[51].displayName",
+  "text": "内射"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[52].displayName",
+  "text": "(自动) 进入高潮"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[53].displayName",
+  "text": "(自动) 高潮结束恢复"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[54].displayName",
+  "text": "(自动) 射精结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[55].displayName",
+  "text": "右手进行肛门指技"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[56].displayName",
+  "text": "左手摸摸头"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[57].displayName",
+  "text": "松开右手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[58].displayName",
+  "text": "松开左手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 252,
+  "field": "actions[59].displayName",
+  "text": "结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[0].displayName",
+  "text": "背景"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[1].displayName",
+  "text": "男性腿部"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[2].displayName",
+  "text": "素体（女性）"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[3].displayName",
+  "text": "胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[4].displayName",
+  "text": "内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[5].displayName",
+  "text": "半脱下装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[6].displayName",
+  "text": "腿部服饰"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[7].displayName",
+  "text": "上衣前片"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[8].displayName",
+  "text": "下装前片"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[9].displayName",
+  "text": "头部饰品"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[10].displayName",
+  "text": "右手OV"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[11].displayName",
+  "text": "左手OV"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[12].displayName",
+  "text": "男性阴部外露"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 253,
+  "field": "layerSlots[13].displayName",
+  "text": "男体躯干"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "displayName",
+  "text": "前戏"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[0].displayName",
+  "text": "连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[1].displayName",
+  "text": "VTuber服装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[2].displayName",
+  "text": "护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[3].displayName",
+  "text": "兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[4].displayName",
+  "text": "睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[5].displayName",
+  "text": "解开胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[6].displayName",
+  "text": "穿回胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[7].displayName",
+  "text": "褪下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[8].displayName",
+  "text": "褪下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[9].displayName",
+  "text": "穿回内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[10].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[11].displayName",
+  "text": "褪下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[12].displayName",
+  "text": "穿回内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[13].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[14].displayName",
+  "text": "脱掉短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[15].displayName",
+  "text": "穿上短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[16].displayName",
+  "text": "脱掉睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[17].displayName",
+  "text": "穿上睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[18].displayName",
+  "text": "拉下连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[19].displayName",
+  "text": "拉回连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[20].displayName",
+  "text": "脱掉连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[21].displayName",
+  "text": "穿上连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[22].displayName",
+  "text": "脱掉裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[23].displayName",
+  "text": "穿上裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[24].displayName",
+  "text": "拉下护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[25].displayName",
+  "text": "拉回护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[26].displayName",
+  "text": "脱掉护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[27].displayName",
+  "text": "穿上护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[28].displayName",
+  "text": "移开上衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[29].displayName",
+  "text": "上衣复位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[30].displayName",
+  "text": "脱掉上衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[31].displayName",
+  "text": "穿上上衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[32].displayName",
+  "text": "拉下兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[33].displayName",
+  "text": "拉回兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[34].displayName",
+  "text": "脱掉兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[35].displayName",
+  "text": "穿上兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[36].displayName",
+  "text": "拨开兔女郎下装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[37].displayName",
+  "text": "拉回兔女郎下装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[38].displayName",
+  "text": "脱下腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[39].displayName",
+  "text": "穿上腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[40].displayName",
+  "text": "取下耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[41].displayName",
+  "text": "戴上耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[42].displayName",
+  "text": "右手摸摸头"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[43].displayName",
+  "text": "右手手交"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[44].displayName",
+  "text": "右手揉搓阴蒂"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[45].displayName",
+  "text": "松开右手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[46].displayName",
+  "text": "左手揉胸"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[47].displayName",
+  "text": "松开左手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[48].displayName",
+  "text": "右手使用跳蛋"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[49].displayName",
+  "text": "戴上猫耳"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[50].displayName",
+  "text": "取下猫耳"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[51].displayName",
+  "text": "戴上眼罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[52].displayName",
+  "text": "取下眼罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[53].displayName",
+  "text": "放入肛塞"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[54].displayName",
+  "text": "放入肛塞"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[55].displayName",
+  "text": "放入肛塞"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[56].displayName",
+  "text": "拔出肛塞"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[57].displayName",
+  "text": "(自动) 进入高潮"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[58].displayName",
+  "text": "(自动) 高潮结束恢复"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 254,
+  "field": "actions[59].displayName",
+  "text": "结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[0].displayName",
+  "text": "背景"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[1].displayName",
+  "text": "裙底"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[2].displayName",
+  "text": "连帽衫内侧(颈部)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[3].displayName",
+  "text": "手臂(<左臂)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[4].displayName",
+  "text": "袖口叠加层"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[5].displayName",
+  "text": "上半身(素体)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[6].displayName",
+  "text": "外套"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[7].displayName",
+  "text": "头部"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[8].displayName",
+  "text": "头部饰品"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[9].displayName",
+  "text": "裙前摆"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[10].displayName",
+  "text": "下半身(腿部)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[11].displayName",
+  "text": "女性私处"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[12].displayName",
+  "text": "内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[13].displayName",
+  "text": "短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[14].displayName",
+  "text": "肛塞"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[15].displayName",
+  "text": "手臂/手腕(皮肤)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[16].displayName",
+  "text": "袖口手腕"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[17].displayName",
+  "text": "表情-脸颊"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[18].displayName",
+  "text": "表情-眼睛"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[19].displayName",
+  "text": "表情-嘴"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[20].displayName",
+  "text": "眼罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[21].displayName",
+  "text": "右手OV"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 255,
+  "field": "layerSlots[22].displayName",
+  "text": "左手OV"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "displayName",
+  "text": "睡姿后入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[0].displayName",
+  "text": "连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[1].displayName",
+  "text": "VTuber服装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[2].displayName",
+  "text": "护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[3].displayName",
+  "text": "兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[4].displayName",
+  "text": "睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[5].displayName",
+  "text": "解开胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[6].displayName",
+  "text": "穿回胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[7].displayName",
+  "text": "穿上内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[8].displayName",
+  "text": "穿上内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[9].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[10].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[11].displayName",
+  "text": "脱掉短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[12].displayName",
+  "text": "穿上短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[13].displayName",
+  "text": "脱掉睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[14].displayName",
+  "text": "穿上睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[15].displayName",
+  "text": "脱掉连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[16].displayName",
+  "text": "穿上连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[17].displayName",
+  "text": "脱掉裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[18].displayName",
+  "text": "穿上裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[19].displayName",
+  "text": "脱掉护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[20].displayName",
+  "text": "穿上护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[21].displayName",
+  "text": "脱下V外套"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[22].displayName",
+  "text": "穿上V外套"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[23].displayName",
+  "text": "脱下V短裙"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[24].displayName",
+  "text": "穿上V短裙"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[25].displayName",
+  "text": "脱下V过膝袜"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[26].displayName",
+  "text": "穿上V过膝袜"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[27].displayName",
+  "text": "脱掉兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[28].displayName",
+  "text": "穿上兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[29].displayName",
+  "text": "脱下腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[30].displayName",
+  "text": "穿上腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[31].displayName",
+  "text": "穿上腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[32].displayName",
+  "text": "摘下帽子/耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[33].displayName",
+  "text": "戴上帽子/耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[34].displayName",
+  "text": "戴上帽子/耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[35].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[36].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[37].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[38].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[39].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[40].displayName",
+  "text": "拔出"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[41].displayName",
+  "text": "开始活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[42].displayName",
+  "text": "停止活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[43].displayName",
+  "text": "内射"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[44].displayName",
+  "text": "(自动) 进入高潮"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[45].displayName",
+  "text": "(自动) 高潮结束恢复"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[46].displayName",
+  "text": "(自动) 射精结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 256,
+  "field": "actions[47].displayName",
+  "text": "结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "displayName",
+  "text": "手交"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "actions[0].displayName",
+  "text": "连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "actions[1].displayName",
+  "text": "睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "actions[2].displayName",
+  "text": "开始手交"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "actions[3].displayName",
+  "text": "停止手交"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "actions[4].displayName",
+  "text": "射精"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "actions[5].displayName",
+  "text": "结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 258,
+  "field": "actions[6].displayName",
+  "text": "自动恢复"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "displayName",
+  "text": "正常位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[0].displayName",
+  "text": "连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[1].displayName",
+  "text": "VTuber服装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[2].displayName",
+  "text": "护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[3].displayName",
+  "text": "兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[4].displayName",
+  "text": "睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[5].displayName",
+  "text": "解开胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[6].displayName",
+  "text": "穿回胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[7].displayName",
+  "text": "褪下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[8].displayName",
+  "text": "穿回内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[9].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[10].displayName",
+  "text": "褪下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[11].displayName",
+  "text": "穿回内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[12].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[13].displayName",
+  "text": "脱掉短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[14].displayName",
+  "text": "穿上短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[15].displayName",
+  "text": "解开睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[16].displayName",
+  "text": "脱掉睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[17].displayName",
+  "text": "系回睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[18].displayName",
+  "text": "穿上睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[19].displayName",
+  "text": "拉下连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[20].displayName",
+  "text": "拉回连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[21].displayName",
+  "text": "脱掉连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[22].displayName",
+  "text": "穿上连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[23].displayName",
+  "text": "脱掉裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[24].displayName",
+  "text": "穿上裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[25].displayName",
+  "text": "脱掉裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[26].displayName",
+  "text": "裙子复位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[27].displayName",
+  "text": "移开上衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[28].displayName",
+  "text": "上衣复位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[29].displayName",
+  "text": "脱掉上衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[30].displayName",
+  "text": "穿上上衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[31].displayName",
+  "text": "拉下护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[32].displayName",
+  "text": "拉回护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[33].displayName",
+  "text": "脱掉护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[34].displayName",
+  "text": "穿上护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[35].displayName",
+  "text": "兔女郎装上衣移开"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[36].displayName",
+  "text": "把兔女郎装上装恢复原位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[37].displayName",
+  "text": "把兔女郎装下装移开"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[38].displayName",
+  "text": "把兔女郎装下装恢复原位"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[39].displayName",
+  "text": "脱掉兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[40].displayName",
+  "text": "穿上兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[41].displayName",
+  "text": "脱下腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[42].displayName",
+  "text": "穿上腿部护具"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[43].displayName",
+  "text": "摘下帽子/耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[44].displayName",
+  "text": "戴上帽子/耳朵"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[45].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[46].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[47].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[48].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[49].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[50].displayName",
+  "text": "拔出"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[51].displayName",
+  "text": "开始活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[52].displayName",
+  "text": "停止活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[53].displayName",
+  "text": "内射"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[54].displayName",
+  "text": "(自动) 进入高潮"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[55].displayName",
+  "text": "(自动) 高潮结束恢复"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[56].displayName",
+  "text": "(自动) 射精结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[57].displayName",
+  "text": "用右手揉胸"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[58].displayName",
+  "text": "左手揉胸"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[59].displayName",
+  "text": "右手揉搓阴蒂"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[60].displayName",
+  "text": "右手揉搓阴蒂"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[61].displayName",
+  "text": "右手揉搓阴蒂"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[62].displayName",
+  "text": "右手揉搓阴蒂"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[63].displayName",
+  "text": "右手摸摸头"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[64].displayName",
+  "text": "松开右手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[65].displayName",
+  "text": "松开左手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 260,
+  "field": "actions[66].displayName",
+  "text": "结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[0].displayName",
+  "text": "背景"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[1].displayName",
+  "text": "后颈发丝"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[2].displayName",
+  "text": "连帽衫内侧(兜帽)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[3].displayName",
+  "text": "躯干(素体)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[4].displayName",
+  "text": "睡衣敞开(胸罩内衬)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[5].displayName",
+  "text": "胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[6].displayName",
+  "text": "接触差分(背面)"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[7].displayName",
+  "text": "插入/女性生殖器"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[8].displayName",
+  "text": "内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[9].displayName",
+  "text": "裙前摆"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[10].displayName",
+  "text": "上衣前襟"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[11].displayName",
+  "text": "頭"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[12].displayName",
+  "text": "表情-眼睛"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[13].displayName",
+  "text": "表情-嘴"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[14].displayName",
+  "text": "表情-脸颊"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[15].displayName",
+  "text": "头部饰品"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[16].displayName",
+  "text": "男性外生殖器"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[17].displayName",
+  "text": "大腿"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[18].displayName",
+  "text": "男性躯体"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[19].displayName",
+  "text": "小腿肚"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[20].displayName",
+  "text": "右手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 261,
+  "field": "layerSlots[21].displayName",
+  "text": "左手"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "displayName",
+  "text": "站立后入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[0].displayName",
+  "text": "连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[1].displayName",
+  "text": "VTuber服装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[2].displayName",
+  "text": "护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[3].displayName",
+  "text": "兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[4].displayName",
+  "text": "睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[5].displayName",
+  "text": "解开胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[6].displayName",
+  "text": "穿回胸罩"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[7].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[8].displayName",
+  "text": "脱下内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[9].displayName",
+  "text": "穿上内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[10].displayName",
+  "text": "穿上内裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[11].displayName",
+  "text": "脱掉短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[12].displayName",
+  "text": "穿上短裤"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[13].displayName",
+  "text": "脱掉睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[14].displayName",
+  "text": "穿上睡衣"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[15].displayName",
+  "text": "脱掉连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[16].displayName",
+  "text": "穿上连帽衫"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[17].displayName",
+  "text": "脱掉裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[18].displayName",
+  "text": "穿上裙子"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[19].displayName",
+  "text": "脱掉护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[20].displayName",
+  "text": "穿上护士服"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[21].displayName",
+  "text": "摘下护士帽"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[22].displayName",
+  "text": "戴上护士帽"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[23].displayName",
+  "text": "脱下V外套"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[24].displayName",
+  "text": "穿上V外套"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[25].displayName",
+  "text": "脱下V短裙"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[26].displayName",
+  "text": "穿上V短裙"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[27].displayName",
+  "text": "脱掉兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[28].displayName",
+  "text": "穿上兔女郎装"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[29].displayName",
+  "text": "摘下兔女郎耳"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[30].displayName",
+  "text": "戴上兔女郎耳"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[31].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[32].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[33].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[34].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[35].displayName",
+  "text": "插入"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[36].displayName",
+  "text": "拔出"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[37].displayName",
+  "text": "开始活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[38].displayName",
+  "text": "停止活塞运动"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[39].displayName",
+  "text": "内射"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[40].displayName",
+  "text": "(自动) 进入高潮"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[41].displayName",
+  "text": "(自动) 高潮结束恢复"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[42].displayName",
+  "text": "(自动) 射精结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 262,
+  "field": "actions[43].displayName",
+  "text": "结束"
+ },
+ {
+  "file": "sharedassets2.assets",
+  "pid": 264,
+  "field": "displayName",
+  "text": "猫耳"
+ },
+ {
+  "file": "sharedassets5.assets",
+  "pid": 14,
+  "field": "displayName",
+  "text": "媚药"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[1].displayName",
+  "text": "共享弱点"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[2].displayName",
+  "text": "首次插入"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[3].displayName",
+  "text": "夜间冲动"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[4].displayName",
+  "text": "浴室"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[5].displayName",
+  "text": "浴缸骑乘位"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[6].displayName",
+  "text": "后入位"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[7].displayName",
+  "text": "直播玩法"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[8].displayName",
+  "text": "嫉妒"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[9].displayName",
+  "text": "直播插入"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[10].displayName",
+  "text": "睡姿后入"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[11].displayName",
+  "text": "角色扮演"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[12].displayName",
+  "text": "车站便当"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[13].displayName",
+  "text": "后庭开发"
+ },
+ {
+  "file": "level2",
+  "pid": 1570,
+  "field": "storyEntries[14].displayName",
+  "text": "结局"
+ },
+ {
+  "file": "level2",
+  "pid": 1610,
+  "field": "scheduledEvents[0].singleEvent.displayName",
+  "text": "初始事件"
+ },
+ {
+  "file": "level2",
+  "pid": 1610,
+  "field": "scheduledEvents[0].events[0].displayName",
+  "text": "初始事件"
+ },
+ {
+  "file": "level4",
+  "pid": 2720,
+  "field": "m_text",
+  "text": "直播"
+ }
+]

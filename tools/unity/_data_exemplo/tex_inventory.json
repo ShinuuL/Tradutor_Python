@@ -1,0 +1,938 @@
+[
+ {
+  "key": "resources.assets:33",
+  "name": "はい",
+  "file": "resources.assets",
+  "pid": 33,
+  "w": 382,
+  "h": 113,
+  "labels": [
+   "Yes"
+  ],
+  "source_png": "texstage/preview/resources__33_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 20347400,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:292",
+  "name": "いいえ",
+  "file": "resources.assets",
+  "pid": 292,
+  "w": 382,
+  "h": 113,
+  "labels": [
+   "No"
+  ],
+  "source_png": "texstage/preview/resources__292_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 123986348,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:38",
+  "name": "お仕事",
+  "file": "resources.assets",
+  "pid": 38,
+  "w": 394,
+  "h": 196,
+  "labels": [
+   "Work"
+  ],
+  "source_png": "texstage/preview/resources__38_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 20520804,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:177",
+  "name": "アイテム",
+  "file": "resources.assets",
+  "pid": 177,
+  "w": 394,
+  "h": 196,
+  "labels": [
+   "Items"
+  ],
+  "source_png": "texstage/preview/resources__177_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 97194284,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:185",
+  "name": "お散歩",
+  "file": "resources.assets",
+  "pid": 185,
+  "w": 394,
+  "h": 196,
+  "labels": [
+   "Walk"
+  ],
+  "source_png": "texstage/preview/resources__185_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 97566052,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:254",
+  "name": "お風呂",
+  "file": "resources.assets",
+  "pid": 254,
+  "w": 394,
+  "h": 196,
+  "labels": [
+   "Bath"
+  ],
+  "source_png": "texstage/preview/resources__254_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 120018628,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:279",
+  "name": "睡眠",
+  "file": "resources.assets",
+  "pid": 279,
+  "w": 394,
+  "h": 196,
+  "labels": [
+   "Sleep"
+  ],
+  "source_png": "texstage/preview/resources__279_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 122690600,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:338",
+  "name": "買い物",
+  "file": "resources.assets",
+  "pid": 338,
+  "w": 394,
+  "h": 196,
+  "labels": [
+   "Shop"
+  ],
+  "source_png": "texstage/preview/resources__338_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 145518700,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:39",
+  "name": "差分変更ボタン",
+  "file": "resources.assets",
+  "pid": 39,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Variation"
+  ],
+  "source_png": "texstage/preview/resources__39_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 20829840,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:49",
+  "name": "体位変更ボタン",
+  "file": "resources.assets",
+  "pid": 49,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Position"
+  ],
+  "source_png": "texstage/preview/resources__49_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 21058408,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:118",
+  "name": "衣装変更ボタン",
+  "file": "resources.assets",
+  "pid": 118,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Outfit"
+  ],
+  "source_png": "texstage/preview/resources__118_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 65340008,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:136",
+  "name": "服装状態ボタン",
+  "file": "resources.assets",
+  "pid": 136,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Undress"
+  ],
+  "source_png": "texstage/preview/resources__136_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 65569832,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:153",
+  "name": "アイテムボタン",
+  "file": "resources.assets",
+  "pid": 153,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Items"
+  ],
+  "source_png": "texstage/preview/resources__153_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 86753808,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:210",
+  "name": "ピストンボタン",
+  "file": "resources.assets",
+  "pid": 210,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Stroke"
+  ],
+  "source_png": "texstage/preview/resources__210_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 102937120,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:225",
+  "name": "左手ボタン",
+  "file": "resources.assets",
+  "pid": 225,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Left Hand"
+  ],
+  "source_png": "texstage/preview/resources__225_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 106944192,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:281",
+  "name": "挿入ボタン",
+  "file": "resources.assets",
+  "pid": 281,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Insert"
+  ],
+  "source_png": "texstage/preview/resources__281_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 122999776,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:328",
+  "name": "おもちゃボタン",
+  "file": "resources.assets",
+  "pid": 328,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Toys"
+  ],
+  "source_png": "texstage/preview/resources__328_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 143938080,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:335",
+  "name": "右手ボタン",
+  "file": "resources.assets",
+  "pid": 335,
+  "w": 381,
+  "h": 149,
+  "labels": [
+   "Right Hand"
+  ],
+  "source_png": "texstage/preview/resources__335_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 145291192,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:57",
+  "name": "戻るボタン",
+  "file": "resources.assets",
+  "pid": 57,
+  "w": 381,
+  "h": 148,
+  "labels": [
+   "Back"
+  ],
+  "source_png": "texstage/preview/resources__57_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 31031992,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:51",
+  "name": "射精ボタン",
+  "file": "resources.assets",
+  "pid": 51,
+  "w": 487,
+  "h": 154,
+  "labels": [
+   "Ejaculate"
+  ],
+  "source_png": "texstage/preview/resources__51_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 21285760,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:181",
+  "name": "速度1",
+  "file": "resources.assets",
+  "pid": 181,
+  "w": 203,
+  "h": 76,
+  "labels": [
+   "Speed 1"
+  ],
+  "source_png": "texstage/preview/resources__181_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 97503752,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:197",
+  "name": "速度2",
+  "file": "resources.assets",
+  "pid": 197,
+  "w": 203,
+  "h": 76,
+  "labels": [
+   "Speed 2"
+  ],
+  "source_png": "texstage/preview/resources__197_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 99118064,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:192",
+  "name": "速度3",
+  "file": "resources.assets",
+  "pid": 192,
+  "w": 203,
+  "h": 76,
+  "labels": [
+   "Speed 3"
+  ],
+  "source_png": "texstage/preview/resources__192_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 97876000,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:164",
+  "name": "速度4",
+  "file": "resources.assets",
+  "pid": 164,
+  "w": 203,
+  "h": 76,
+  "labels": [
+   "Speed 4"
+  ],
+  "source_png": "texstage/preview/resources__164_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 94605000,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:97",
+  "name": "速度5",
+  "file": "resources.assets",
+  "pid": 97,
+  "w": 203,
+  "h": 76,
+  "labels": [
+   "Speed 5"
+  ],
+  "source_png": "texstage/preview/resources__97_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 46823696,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:98",
+  "name": "Hポイント",
+  "file": "resources.assets",
+  "pid": 98,
+  "w": 437,
+  "h": 133,
+  "labels": [
+   "H Points:",
+   "Total H Points:"
+  ],
+  "source_png": "texstage/preview/resources__98_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 46885536,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:211",
+  "name": "残基",
+  "file": "resources.assets",
+  "pid": 211,
+  "w": 250,
+  "h": 130,
+  "labels": [
+   "Ejaculations:",
+   "Climaxes:"
+  ],
+  "source_png": "texstage/preview/resources__211_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 103164320,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:155",
+  "name": "本日の残り射精回数",
+  "file": "resources.assets",
+  "pid": 155,
+  "w": 383,
+  "h": 40,
+  "labels": [
+   "Ejaculations left today"
+  ],
+  "source_png": "texstage/preview/resources__155_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 86981172,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:148",
+  "name": "カウンターフレーム",
+  "file": "resources.assets",
+  "pid": 148,
+  "w": 731,
+  "h": 384,
+  "labels": [
+   "Counter"
+  ],
+  "source_png": "texstage/preview/resources__148_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 67329364,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:215",
+  "name": "タスク一覧",
+  "file": "resources.assets",
+  "pid": 215,
+  "w": 358,
+  "h": 76,
+  "labels": [
+   "Task List"
+  ],
+  "source_png": "texstage/preview/resources__215_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 104474528,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:234",
+  "name": "実績",
+  "file": "resources.assets",
+  "pid": 234,
+  "w": 345,
+  "h": 333,
+  "labels": [
+   "Achievement\nUnlocked"
+  ],
+  "source_png": "texstage/preview/resources__234_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 108352224,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:309",
+  "name": "解放",
+  "file": "resources.assets",
+  "pid": 309,
+  "w": 545,
+  "h": 259,
+  "labels": [
+   "Unlock"
+  ],
+  "source_png": "texstage/preview/resources__309_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 141816240,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:339",
+  "name": "解放不可",
+  "file": "resources.assets",
+  "pid": 339,
+  "w": 545,
+  "h": 259,
+  "labels": [
+   "Cannot Unlock",
+   "Requirements not met"
+  ],
+  "source_png": "texstage/preview/resources__339_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 145827724,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:326",
+  "name": "ノード説明",
+  "file": "resources.assets",
+  "pid": 326,
+  "w": 457,
+  "h": 205,
+  "labels": [
+   "Event node",
+   "Unlock/Upgrade node"
+  ],
+  "source_png": "texstage/preview/resources__326_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 143563048,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:66",
+  "name": "SNS活動",
+  "file": "resources.assets",
+  "pid": 66,
+  "w": 675,
+  "h": 130,
+  "labels": [
+   "Activity"
+  ],
+  "source_png": "texstage/preview/resources__66_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 31258916,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:144",
+  "name": "エッチ",
+  "file": "resources.assets",
+  "pid": 144,
+  "w": 675,
+  "h": 130,
+  "labels": [
+   "Lewd"
+  ],
+  "source_png": "texstage/preview/resources__144_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 66977748,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:200",
+  "name": "会話",
+  "file": "resources.assets",
+  "pid": 200,
+  "w": 675,
+  "h": 130,
+  "labels": [
+   "Talk"
+  ],
+  "source_png": "texstage/preview/resources__200_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 99180216,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:287",
+  "name": "V素体制作",
+  "file": "resources.assets",
+  "pid": 287,
+  "w": 675,
+  "h": 130,
+  "labels": [
+   "Model Making"
+  ],
+  "source_png": "texstage/preview/resources__287_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 123283640,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:288",
+  "name": "配信",
+  "file": "resources.assets",
+  "pid": 288,
+  "w": 675,
+  "h": 130,
+  "labels": [
+   "Stream"
+  ],
+  "source_png": "texstage/preview/resources__288_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 123634760,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:165",
+  "name": "ロード",
+  "file": "resources.assets",
+  "pid": 165,
+  "w": 341,
+  "h": 122,
+  "labels": [
+   "Load"
+  ],
+  "source_png": "texstage/preview/resources__165_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 94666836,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:306",
+  "name": "セーブ",
+  "file": "resources.assets",
+  "pid": 306,
+  "w": 341,
+  "h": 122,
+  "labels": [
+   "Save"
+  ],
+  "source_png": "texstage/preview/resources__306_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 132150820,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:92",
+  "name": "ゲージ背面1",
+  "file": "resources.assets",
+  "pid": 92,
+  "w": 1387,
+  "h": 401,
+  "labels": [
+   "Affection",
+   "Dependence",
+   "Followers",
+   "H Points",
+   "Money",
+   "Stamina"
+  ],
+  "source_png": "texstage/preview/resources__92_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 43418568,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:201",
+  "name": "ゲージ背面",
+  "file": "resources.assets",
+  "pid": 201,
+  "w": 1387,
+  "h": 401,
+  "labels": [
+   "Affection",
+   "Dependence",
+   "Followers",
+   "Money"
+  ],
+  "source_png": "texstage/preview/resources__201_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 99531344,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:295",
+  "name": "MinigameStart",
+  "file": "resources.assets",
+  "pid": 295,
+  "w": 1594,
+  "h": 680,
+  "labels": [
+   "Start Game"
+  ],
+  "source_png": "texstage/preview/resources__295_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 126518728,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:13",
+  "name": "設定初期化",
+  "file": "sharedassets0.assets",
+  "pid": 13,
+  "w": 782,
+  "h": 163,
+  "labels": [
+   "Reset Settings"
+  ],
+  "source_png": "texstage/preview/sharedassets0__13_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 190032,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:16",
+  "name": "タイトルへ",
+  "file": "sharedassets0.assets",
+  "pid": 16,
+  "w": 782,
+  "h": 163,
+  "labels": [
+   "Back to Title"
+  ],
+  "source_png": "texstage/preview/sharedassets0__16_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 825312,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:14",
+  "name": "おもちゃ屋",
+  "file": "sharedassets0.assets",
+  "pid": 14,
+  "w": 500,
+  "h": 500,
+  "labels": [
+   "Adult Shop",
+   "DVD  Books  Costumes  Toys"
+  ],
+  "source_png": "texstage/preview/sharedassets0__14_after.png",
+  "formato": "DXT1",
+  "metodo": "reencode BC1 (6-12% dos blocos)",
+  "bloco_offset": 700024,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "resources.assets:304",
+  "name": "お店",
+  "file": "resources.assets",
+  "pid": 304,
+  "w": 500,
+  "h": 500,
+  "labels": [
+   "Adult Shop",
+   "DVD  Books  Costumes  Toys"
+  ],
+  "source_png": "texstage/preview/resources__304_after.png",
+  "formato": "DXT1",
+  "metodo": "reencode BC1 (6-12% dos blocos)",
+  "bloco_offset": 132025552,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:22",
+  "name": "電気屋",
+  "file": "sharedassets0.assets",
+  "pid": 22,
+  "w": 500,
+  "h": 500,
+  "labels": [
+   "Electronics"
+  ],
+  "source_png": "texstage/preview/sharedassets0__22_after.png",
+  "formato": "DXT1",
+  "metodo": "reencode BC1 (6-12% dos blocos)",
+  "bloco_offset": 7305196,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:23",
+  "name": "薬局",
+  "file": "sharedassets0.assets",
+  "pid": 23,
+  "w": 500,
+  "h": 500,
+  "labels": [
+   "Pharmacy"
+  ],
+  "source_png": "texstage/preview/sharedassets0__23_after.png",
+  "formato": "DXT1",
+  "metodo": "reencode BC1 (6-12% dos blocos)",
+  "bloco_offset": 7430320,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:25",
+  "name": "スーパー",
+  "file": "sharedassets0.assets",
+  "pid": 25,
+  "w": 500,
+  "h": 500,
+  "labels": [
+   "Supermarket"
+  ],
+  "source_png": "texstage/preview/sharedassets0__25_after.png",
+  "formato": "DXT1",
+  "metodo": "reencode BC1 (6-12% dos blocos)",
+  "bloco_offset": 11439468,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:38",
+  "name": "本屋",
+  "file": "sharedassets0.assets",
+  "pid": 38,
+  "w": 500,
+  "h": 500,
+  "labels": [
+   "Bookstore"
+  ],
+  "source_png": "texstage/preview/sharedassets0__38_after.png",
+  "formato": "DXT1",
+  "metodo": "reencode BC1 (6-12% dos blocos)",
+  "bloco_offset": 28801448,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:29",
+  "name": "画面サイズバックパネル",
+  "file": "sharedassets0.assets",
+  "pid": 29,
+  "w": 1002,
+  "h": 725,
+  "labels": [
+   "Display Settings",
+   "Fullscreen",
+   "Resolution"
+  ],
+  "source_png": "texstage/preview/sharedassets0__29_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 11565108,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ },
+ {
+  "key": "sharedassets0.assets:37",
+  "name": "メッセージパネル",
+  "file": "sharedassets0.assets",
+  "pid": 37,
+  "w": 1696,
+  "h": 575,
+  "labels": [
+   "Text Settings",
+   "Text Speed",
+   "Textbox Opacity"
+  ],
+  "source_png": "texstage/preview/sharedassets0__37_after.png",
+  "formato": "RGBA32",
+  "metodo": "pixel-exato",
+  "bloco_offset": 24900528,
+  "instalado": true,
+  "motivo_nao_instalado": null
+ }
+]

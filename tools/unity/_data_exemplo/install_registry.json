@@ -1,0 +1,132 @@
+{
+ "sharedassets0.assets:18": {
+  "arquivo": "sharedassets0.assets",
+  "abs_offset": 1335488,
+  "block_len": 5969080,
+  "md5_orig": "B38840299FAF02DBF14984DCB9476CB1",
+  "md5_novo": "020DE33582CF75D8E4F4D5B2CF7E0412",
+  "w": 1690,
+  "h": 883,
+  "nome": "音量パネル"
+ },
+ "sharedassets0.assets:32": {
+  "arquivo": "sharedassets0.assets",
+  "abs_offset": 14471396,
+  "block_len": 10428416,
+  "md5_orig": "D3866C322C960E5D40FB242DB47F9DBB",
+  "md5_novo": "FCB35B3FD5E9063BF3E735313EF870C2",
+  "w": 2048,
+  "h": 1273,
+  "nome": "バックパネル"
+ },
+ "resources.assets:27": {
+  "arquivo": "resources.assets",
+  "abs_offset": 276160,
+  "block_len": 9445376,
+  "md5_orig": "04F33136F0020C569C182B95D659D722",
+  "md5_novo": "D52743979D97452010F72F43B628B725",
+  "w": 2048,
+  "h": 1153,
+  "nome": "B文字"
+ },
+ "resources.assets:28": {
+  "arquivo": "resources.assets",
+  "abs_offset": 9721656,
+  "block_len": 9445376,
+  "md5_orig": "20EDE27616A8185331976D477435B8A0",
+  "md5_novo": "5B5DD0FC91A0056080C7EFCC74967A9F",
+  "w": 2048,
+  "h": 1153,
+  "nome": "A文字"
+ },
+ "resources.assets:83": {
+  "arquivo": "resources.assets",
+  "abs_offset": 31612536,
+  "block_len": 9445376,
+  "md5_orig": "771B576569AB9882353C1549D30612EA",
+  "md5_novo": "19602BDA48EEAAEE0BC2D8AF05B9C5FF",
+  "w": 2048,
+  "h": 1153,
+  "nome": "C文字"
+ },
+ "resources.assets:104": {
+  "arquivo": "resources.assets",
+  "abs_offset": 47118920,
+  "block_len": 9445376,
+  "md5_orig": "57B16CE8BE7B88F53067B72916E605D6",
+  "md5_novo": "325051DA0FE740B0110F38E583A9FC23",
+  "w": 2048,
+  "h": 1153,
+  "nome": "A文字"
+ },
+ "resources.assets:54": {
+  "arquivo": "resources.assets",
+  "abs_offset": 21586176,
+  "block_len": 9445376,
+  "md5_orig": "C8C1470BBBDC1510D93ACC01E59C62A3",
+  "md5_novo": "08797D16BD58001E77FED7A426E8FFE4",
+  "w": 2048,
+  "h": 1153,
+  "nome": "C文字"
+ },
+ "resources.assets:307": {
+  "arquivo": "resources.assets",
+  "abs_offset": 132317352,
+  "block_len": 9445376,
+  "md5_orig": "F86EB3D8E7EAF5BF37253FC71E2EE51C",
+  "md5_novo": "4634934A7A26848F639DA2264BCB12E2",
+  "w": 2048,
+  "h": 1153,
+  "nome": "B文字"
+ },
+ "resources.assets:296": {
+  "arquivo": "resources.assets.resS",
+  "abs_offset": 5798151104,
+  "block_len": 9445376,
+  "md5_orig": "553E59D191F206E831CE80B8EF1C6CD3",
+  "md5_novo": "27024F14640703B9AAC720C8E4DB7860",
+  "w": 2048,
+  "h": 1153,
+  "nome": "S文字"
+ },
+ "resources.assets:240": {
+  "arquivo": "resources.assets",
+  "abs_offset": 108812636,
+  "block_len": 71020,
+  "md5_orig": "B0A83DE3174158E5D1E57DFE9BC2CFBB",
+  "md5_novo": "4B70B2137861DD88D2EF43E1AC7A345C",
+  "w": 265,
+  "h": 67,
+  "nome": "コンボ"
+ },
+ "resources.assets:285": {
+  "arquivo": "resources.assets",
+  "abs_offset": 123227444,
+  "block_len": 55912,
+  "md5_orig": "DCB8960D5675464A80449401A01030CC",
+  "md5_novo": "598AA2CF08C052D6E9506CBD839E0373",
+  "w": 241,
+  "h": 58,
+  "nome": "スコア"
+ },
+ "resources.assets:301": {
+  "arquivo": "resources.assets",
+  "abs_offset": 131980232,
+  "block_len": 44896,
+  "md5_orig": "C7BAC6F564DB65F4312E479BF588CC26",
+  "md5_novo": "BFC399610C7270D76D666BE32D4EDD78",
+  "w": 184,
+  "h": 61,
+  "nome": "ミス"
+ },
+ "resources.assets:308": {
+  "arquivo": "resources.assets",
+  "abs_offset": 141762852,
+  "block_len": 53268,
+  "md5_orig": "9B2C2527A993CCB4B24CC0479D89B59E",
+  "md5_novo": "E0161A8DF1E58D7FC6441DB4B41DA95B",
+  "w": 193,
+  "h": 69,
+  "nome": "正解文字"
+ }
+}

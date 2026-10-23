@@ -1,0 +1,2332 @@
+[
+ {
+  "class": "item/node",
+  "n": 3,
+  "files": [
+   "sharedassets0.assets",
+   "sharedassets2.assets",
+   "sharedassets5.assets"
+  ],
+  "fields": [
+   "displayName",
+   "nodes[].displayName"
+  ],
+  "text": "媚药"
+ },
+ {
+  "class": "item/node/layer",
+  "n": 3,
+  "files": [
+   "sharedassets0.assets",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName",
+   "layerSlots[].displayName",
+   "nodes[].displayName"
+  ],
+  "text": "肛塞"
+ },
+ {
+  "class": "item/layer",
+  "n": 2,
+  "files": [
+   "sharedassets0.assets",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName",
+   "layerSlots[].displayName"
+  ],
+  "text": "眼罩"
+ },
+ {
+  "class": "item/node",
+  "n": 2,
+  "files": [
+   "sharedassets0.assets",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName",
+   "nodes[].displayName"
+  ],
+  "text": "精力剂"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "H的秘诀 中级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "H的秘诀 初级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "H的秘诀 高级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "PC外设"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "休息之书 中级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "休息之书 初级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "休息之书 高级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "便当"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "做饭"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "安眠药"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "工作效率之书 中级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "工作效率之书 初级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "工作效率之书 高级"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "杯面"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "灯光设备"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "烤肉"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "相机"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "震动跳蛋"
+ },
+ {
+  "class": "item",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "麦克风"
+ },
+ {
+  "class": "store",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "stores[].displayName"
+  ],
+  "text": "书店"
+ },
+ {
+  "class": "store",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "stores[].displayName"
+  ],
+  "text": "玩具店"
+ },
+ {
+  "class": "store",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "stores[].displayName"
+  ],
+  "text": "电器店"
+ },
+ {
+  "class": "store",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "stores[].displayName"
+  ],
+  "text": "药店"
+ },
+ {
+  "class": "store",
+  "n": 1,
+  "files": [
+   "sharedassets0.assets"
+  ],
+  "fields": [
+   "stores[].displayName"
+  ],
+  "text": "超市"
+ },
+ {
+  "class": "quickaction/node",
+  "n": 3,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName",
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "后入位"
+ },
+ {
+  "class": "quickaction/node",
+  "n": 3,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName",
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "睡姿后入"
+ },
+ {
+  "class": "quickaction/node",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName",
+   "nodes[].displayName"
+  ],
+  "text": "猫耳"
+ },
+ {
+  "class": "quickaction/streamtext",
+  "n": 2,
+  "files": [
+   "level4",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName",
+   "m_text"
+  ],
+  "text": "直播"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "SNS活动"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "前戏"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "对话"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "工作"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "手交"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "散步"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "正常位"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "睡眠"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "站立后入"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "虚拟模型制作"
+ },
+ {
+  "class": "quickaction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "displayName"
+  ],
+  "text": "进行亲密行为"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "共享弱点"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2"
+  ],
+  "fields": [
+   "scheduledEvents[].events[].displayName",
+   "scheduledEvents[].singleEvent.displayName"
+  ],
+  "text": "初始事件"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "后庭开发"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "夜间冲动"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "嫉妒"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "浴室"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "浴缸骑乘位"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "直播插入"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "直播玩法"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "角色扮演"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "车站便当"
+ },
+ {
+  "class": "node",
+  "n": 2,
+  "files": [
+   "level2",
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "eventNodes[].displayName",
+   "storyEntries[].displayName"
+  ],
+  "text": "首次插入"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "后入姿势解锁"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "射精次数增加"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "手交强化"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "手法强化"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "敏感度MAX"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "敏感度提升"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "润滑液"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "直播亲热强化"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "level2"
+  ],
+  "fields": [
+   "storyEntries[].displayName"
+  ],
+  "text": "结局"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "结局1"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "结局2"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "角色扮演服装1"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "角色扮演服装2"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "遥控跳蛋"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "遮眼道具"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "骑乘位解放"
+ },
+ {
+  "class": "node",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "nodes[].displayName"
+  ],
+  "text": "高潮次数增加"
+ },
+ {
+  "class": "haction",
+  "n": 21,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "插入"
+ },
+ {
+  "class": "haction",
+  "n": 9,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱下内裤"
+ },
+ {
+  "class": "haction",
+  "n": 6,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "睡衣"
+ },
+ {
+  "class": "haction",
+  "n": 6,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "结束"
+ },
+ {
+  "class": "haction",
+  "n": 6,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉裙子"
+ },
+ {
+  "class": "haction",
+  "n": 6,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "褪下内裤"
+ },
+ {
+  "class": "haction",
+  "n": 6,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "连帽衫"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "(自动) 进入高潮"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "(自动) 高潮结束恢复"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "VTuber服装"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "兔女郎装"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "右手揉搓阴蒂"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "护士服"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上兔女郎装"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上护士服"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上睡衣"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上短裤"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上腿部护具"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上裙子"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上连帽衫"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿回内裤"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿回胸罩"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉兔女郎装"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉护士服"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉睡衣"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉短裤"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉连帽衫"
+ },
+ {
+  "class": "haction",
+  "n": 5,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "解开胸罩"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "(自动) 射精结束"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "停止活塞运动"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "内射"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "开始活塞运动"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "戴上帽子/耳朵"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拔出"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上内裤"
+ },
+ {
+  "class": "haction",
+  "n": 4,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱下腿部护具"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉下护士服"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉下连帽衫"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉回护士服"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉回连帽衫"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "摘下帽子/耳朵"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "放入肛塞"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "松开右手"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "松开左手"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上V外套"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上V短裙"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱下V外套"
+ },
+ {
+  "class": "haction",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱下V短裙"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "上衣复位"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "右手摸摸头"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "左手揉胸"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉下兔女郎装"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉回兔女郎装"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "移开上衣"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上V过膝袜"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上上衣"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱下V过膝袜"
+ },
+ {
+  "class": "haction",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉上衣"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "停止手交"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "兔女郎装上衣移开"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "取下猫耳"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "取下眼罩"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "取下耳朵"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "右手使用跳蛋"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "右手手交"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "右手进行肛门指技"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "射精"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "左手摸摸头"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "开始手交"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "戴上兔女郎耳"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "戴上护士帽"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "戴上猫耳"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "戴上眼罩"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "戴上耳朵"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "把兔女郎装上装恢复原位"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "把兔女郎装下装恢复原位"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "把兔女郎装下装移开"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉下连帽衫(过膝袜)"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉回兔女郎下装"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拉回连帽衫(过膝袜)"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拔出肛塞"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "拨开兔女郎下装"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "摘下兔女郎耳"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "摘下护士帽"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "用右手揉胸"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "穿上连帽衫(过膝袜)"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "系回睡衣"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "脱掉连帽衫(过膝袜)"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "自动恢复"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "裙子复位"
+ },
+ {
+  "class": "haction",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "actions[].displayName"
+  ],
+  "text": "解开睡衣"
+ },
+ {
+  "class": "layer",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "内裤"
+ },
+ {
+  "class": "layer",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "头部饰品"
+ },
+ {
+  "class": "layer",
+  "n": 3,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "背景"
+ },
+ {
+  "class": "layer",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "右手OV"
+ },
+ {
+  "class": "layer",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "左手OV"
+ },
+ {
+  "class": "layer",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "胸罩"
+ },
+ {
+  "class": "layer",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "表情-嘴"
+ },
+ {
+  "class": "layer",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "表情-眼睛"
+ },
+ {
+  "class": "layer",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "表情-脸颊"
+ },
+ {
+  "class": "layer",
+  "n": 2,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "裙前摆"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "上半身(素体)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "上衣前片"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "上衣前襟"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "下半身(腿部)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "下装前片"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "半脱下装"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "右手"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "后颈发丝"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "外套"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "大腿"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "头部"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "女性私处"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "小腿肚"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "左手"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "手臂(<左臂)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "手臂/手腕(皮肤)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "接触差分(背面)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "插入/女性生殖器"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "男体躯干"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "男性外生殖器"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "男性腿部"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "男性躯体"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "男性阴部外露"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "睡衣敞开(胸罩内衬)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "短裤"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "素体（女性）"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "腿部服饰"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "袖口叠加层"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "袖口手腕"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "裙底"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "躯干(素体)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "连帽衫内侧(兜帽)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "连帽衫内侧(颈部)"
+ },
+ {
+  "class": "layer",
+  "n": 1,
+  "files": [
+   "sharedassets2.assets"
+  ],
+  "fields": [
+   "layerSlots[].displayName"
+  ],
+  "text": "頭"
+ },
+ {
+  "class": "streamcomment",
+  "n": 1,
+  "files": [
+   "level4"
+  ],
+  "fields": [
+   "stopComments[].message"
+  ],
+  "text": "太棒了！绝对会爆火的预感！"
+ }
+]

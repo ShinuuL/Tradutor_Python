@@ -1,0 +1,1401 @@
+{
+ "schema": 1,
+ "artifact": "Assembly-CSharp.dll",
+ "source_dll": "D:\\Segredo\\[Ryuugames] RY-RJ01725309 (1)\\ぱんきじしぇいく ゲーム総集編\\10.突然同居した従姉妹はVTuberになるらしい-俺だけが知る秘密の素顔-\\V_ikusei_Data\\Managed\\Assembly-CSharp.dll",
+ "source_md5": "87D2CDB619436199C061290550C92E15",
+ "language": "en",
+ "count": 230,
+ "placeholders_checked": true,
+ "glossary": {
+  "诗织梨": "Shiori",
+  "好感度": "Affection",
+  "依存度": "Dependence",
+  "直播": "stream",
+  "主角": "Protagonist",
+  "哥哥": "Brother"
+ },
+ "entries": [
+  {
+   "rid": 2381,
+   "src": "参数变更",
+   "dst": "Parameter Changes"
+  },
+  {
+   "rid": 2391,
+   "src": "好感度",
+   "dst": "Affection"
+  },
+  {
+   "rid": 2399,
+   "src": "依存度",
+   "dst": "Dependence"
+  },
+  {
+   "rid": 2407,
+   "src": "体力",
+   "dst": "Stamina"
+  },
+  {
+   "rid": 2413,
+   "src": "H点数",
+   "dst": "H Points"
+  },
+  {
+   "rid": 2429,
+   "src": "补正 ",
+   "dst": "Modifier "
+  },
+  {
+   "rid": 2437,
+   "src": "注册者",
+   "dst": "Subscribers"
+  },
+  {
+   "rid": 2445,
+   "src": "持有金钱",
+   "dst": "Money Held"
+  },
+  {
+   "rid": 2455,
+   "src": "无变化",
+   "dst": "No change"
+  },
+  {
+   "rid": 2487,
+   "src": "加载存档",
+   "dst": "Load Save"
+  },
+  {
+   "rid": 3956,
+   "src": "浴室",
+   "dst": "Bathroom"
+  },
+  {
+   "rid": 5038,
+   "src": "体验版内容到此为止。\n感谢您游玩本作！",
+   "dst": "This is the end of the trial version.\nThank you for playing!"
+  },
+  {
+   "rid": 5794,
+   "src": "晚饭吃什么？",
+   "dst": "What's for dinner?"
+  },
+  {
+   "rid": 6004,
+   "src": "到晚饭时间了",
+   "dst": "It's dinner time"
+  },
+  {
+   "rid": 6018,
+   "src": "糟了...晚饭没着落…叫个优步吧。",
+   "dst": "Uh oh... no dinner... let's call an Uber."
+  },
+  {
+   "rid": 6898,
+   "src": "频道订阅数 增加{0}人！",
+   "dst": "Channel Subscribers +{0}!"
+  },
+  {
+   "rid": 6954,
+   "src": "\n超级留言总额 ",
+   "dst": "\nSuper Chat total "
+  },
+  {
+   "rid": 6972,
+   "src": " 获得！",
+   "dst": " earned!"
+  },
+  {
+   "rid": 7713,
+   "src": "已完成今日所有任务",
+   "dst": "All of today's tasks are complete"
+  },
+  {
+   "rid": 7733,
+   "src": "今日任务未完成",
+   "dst": "Today's tasks are incomplete"
+  },
+  {
+   "rid": 8403,
+   "src": "{0}开始",
+   "dst": "Start {0}"
+  },
+  {
+   "rid": 8415,
+   "src": "还是算了",
+   "dst": "Never mind"
+  },
+  {
+   "rid": 8425,
+   "src": "时间不足\n（需时: {0}小时 / 剩余: {1}小时）",
+   "dst": "Not enough time\n(Needs: {0}h / Left: {1}h)"
+  },
+  {
+   "rid": 8483,
+   "src": "体力不足",
+   "dst": "Not enough stamina"
+  },
+  {
+   "rid": 8493,
+   "src": "动作",
+   "dst": "Action"
+  },
+  {
+   "rid": 8505,
+   "src": "SNS活动",
+   "dst": "SNS Activity"
+  },
+  {
+   "rid": 8517,
+   "src": "V素材制作",
+   "dst": "V-Model Production"
+  },
+  {
+   "rid": 8529,
+   "src": "对话",
+   "dst": "Talk"
+  },
+  {
+   "rid": 8539,
+   "src": "亲密行为",
+   "dst": "Intimate Act"
+  },
+  {
+   "rid": 8549,
+   "src": "{0}打工",
+   "dst": "{0} Part-time Job"
+  },
+  {
+   "rid": 8561,
+   "src": "要工作几个小时？",
+   "dst": "How many hours will you work?"
+  },
+  {
+   "rid": 9695,
+   "src": "{0}要执行吗？",
+   "dst": "Proceed with {0}?"
+  },
+  {
+   "rid": 9713,
+   "src": "时间不够。\n（需要: {0}小时 / 剩余: {1}小时）",
+   "dst": "Not enough time.\n(Needs: {0}h / Left: {1}h)"
+  },
+  {
+   "rid": 9773,
+   "src": "{0}已执行",
+   "dst": "{0} completed"
+  },
+  {
+   "rid": 9922,
+   "src": "用餐",
+   "dst": "Eat"
+  },
+  {
+   "rid": 9928,
+   "src": "H系",
+   "dst": "H-related"
+  },
+  {
+   "rid": 9934,
+   "src": "薬",
+   "dst": "Medicine"
+  },
+  {
+   "rid": 9938,
+   "src": "电器",
+   "dst": "Electronics"
+  },
+  {
+   "rid": 9944,
+   "src": "本",
+   "dst": "Books"
+  },
+  {
+   "rid": 9948,
+   "src": "玩具",
+   "dst": "Toys"
+  },
+  {
+   "rid": 9954,
+   "src": "服装",
+   "dst": "Clothing"
+  },
+  {
+   "rid": 9960,
+   "src": "普通",
+   "dst": "Common"
+  },
+  {
+   "rid": 10576,
+   "src": "{0}要使用吗？",
+   "dst": "Use {0}?"
+  },
+  {
+   "rid": 10594,
+   "src": "道具不足",
+   "dst": "Not enough items"
+  },
+  {
+   "rid": 10604,
+   "src": "{0}已使用",
+   "dst": "{0} used"
+  },
+  {
+   "rid": 10618,
+   "src": "称号：",
+   "dst": "Title: "
+  },
+  {
+   "rid": 10654,
+   "src": "★ 达成！",
+   "dst": "★ Achieved!"
+  },
+  {
+   "rid": 10700,
+   "src": "变化",
+   "dst": "Changes"
+  },
+  {
+   "rid": 10742,
+   "src": "初始化",
+   "dst": "Initialize"
+  },
+  {
+   "rid": 10826,
+   "src": "射精次数",
+   "dst": "Ejaculation Count"
+  },
+  {
+   "rid": 10836,
+   "src": "H场景中射精累计次数。射精成功消耗次数时增加",
+   "dst": "Cumulative ejaculations in H scenes. Increases when an ejaculation consumes a count."
+  },
+  {
+   "rid": 10882,
+   "src": "高潮次数",
+   "dst": "Orgasm Count"
+  },
+  {
+   "rid": 10892,
+   "src": "H场景中高潮累计次数。高潮成功消耗次数时增加",
+   "dst": "Cumulative orgasms in H scenes. Increases when an orgasm consumes a count."
+  },
+  {
+   "rid": 10938,
+   "src": "H次数",
+   "dst": "H Scene Count"
+  },
+  {
+   "rid": 10946,
+   "src": "完成H场景的累计次数。每日消耗1次H场景次数时增加",
+   "dst": "Cumulative H scenes completed. Increases when the daily H scene count is consumed."
+  },
+  {
+   "rid": 10998,
+   "src": "经过天数",
+   "dst": "Days Elapsed"
+  },
+  {
+   "rid": 11008,
+   "src": "{0}天",
+   "dst": "{0} days"
+  },
+  {
+   "rid": 11018,
+   "src": "以游戏开始日为0日，根据当前Day计算的经过天数",
+   "dst": "Days elapsed since day 0 (the day the game started), based on the current Day."
+  },
+  {
+   "rid": 11076,
+   "src": "日常行动中消耗，通过休息或睡眠恢复的当前体力值",
+   "dst": "Current stamina. Spent on daily actions and restored by resting or sleeping."
+  },
+  {
+   "rid": 11134,
+   "src": "用于解锁H技能树节点的H点数。通过H场景进度等方式获得",
+   "dst": "H Points used to unlock H skill tree nodes. Earned through H scene progress and other means."
+  },
+  {
+   "rid": 11190,
+   "src": "表示诗织梨的好感度。用于事件分支和节点解锁条件",
+   "dst": "Shiori's affection. Used for event branches and node unlock conditions."
+  },
+  {
+   "rid": 11238,
+   "src": "表示诗织梨的依赖程度。用于事件分支和节点解锁条件",
+   "dst": "Shiori's dependence. Used for event branches and node unlock conditions."
+  },
+  {
+   "rid": 11288,
+   "src": "进度率",
+   "dst": "Progress Rate"
+  },
+  {
+   "rid": 11334,
+   "src": "已解锁节点数除以总节点数后乘以100的技能树完成率",
+   "dst": "Skill tree completion rate: unlocked nodes divided by total nodes, times 100."
+  },
+  {
+   "rid": 11604,
+   "src": "分支 {0}",
+   "dst": "Branch {0}"
+  },
+  {
+   "rid": 11804,
+   "src": "选择分支",
+   "dst": "Select Branch"
+  },
+  {
+   "rid": 12169,
+   "src": "好感度路线",
+   "dst": "Affection Route"
+  },
+  {
+   "rid": 12181,
+   "src": "依赖度路线",
+   "dst": "Dependence Route"
+  },
+  {
+   "rid": 12193,
+   "src": "过度依赖路线",
+   "dst": "Overdependence Route"
+  },
+  {
+   "rid": 12207,
+   "src": "好感度・依赖度最大路线",
+   "dst": "Max Affection & Dependence Route"
+  },
+  {
+   "rid": 12231,
+   "src": "分支",
+   "dst": "Branch"
+  },
+  {
+   "rid": 12241,
+   "src": "选择要播放的分支",
+   "dst": "Select the branch to play"
+  },
+  {
+   "rid": 12259,
+   "src": "关闭",
+   "dst": "Close"
+  },
+  {
+   "rid": 12741,
+   "src": "至今为止！",
+   "dst": "So far!"
+  },
+  {
+   "rid": 12753,
+   "src": "可射精次数 {0}/{1}",
+   "dst": "Ejaculations Left {0}/{1}"
+  },
+  {
+   "rid": 12781,
+   "src": "可高潮次数 {0}/{1}",
+   "dst": "Orgasms Left {0}/{1}"
+  },
+  {
+   "rid": 12819,
+   "src": "射精",
+   "dst": "Ejaculate"
+  },
+  {
+   "rid": 12839,
+   "src": "高潮",
+   "dst": "Orgasm"
+  },
+  {
+   "rid": 12927,
+   "src": "虚拟皮套制作",
+   "dst": "Model"
+  },
+  {
+   "rid": 13063,
+   "src": "★自由模式★",
+   "dst": "★Free Mode★"
+  },
+  {
+   "rid": 13295,
+   "src": "\n\n・",
+   "dst": "\n\n- "
+  },
+  {
+   "rid": 13303,
+   "src": "\n・",
+   "dst": "\n- "
+  },
+  {
+   "rid": 13572,
+   "src": "要怎么做？",
+   "dst": "What will you do?"
+  },
+  {
+   "rid": 13584,
+   "src": "果然还是算了",
+   "dst": "Never mind"
+  },
+  {
+   "rid": 13598,
+   "src": "进行",
+   "dst": "Proceed"
+  },
+  {
+   "rid": 13604,
+   "src": "跳过",
+   "dst": "Skip"
+  },
+  {
+   "rid": 13634,
+   "src": "是否保存到 SLOT {0:D2}？",
+   "dst": "Save to SLOT {0:D2}?"
+  },
+  {
+   "rid": 13672,
+   "src": "要覆盖 SLOT {0:D2} 的数据吗？",
+   "dst": "Overwrite the data in SLOT {0:D2}?"
+  },
+  {
+   "rid": 13716,
+   "src": "该存档槽中没有数据",
+   "dst": "This slot has no data"
+  },
+  {
+   "rid": 13736,
+   "src": "要从 SLOT {0:D2} 载入吗？",
+   "dst": "Load from SLOT {0:D2}?"
+  },
+  {
+   "rid": 13776,
+   "src": "要从 SLOT {0:D2} 载入吗？\n当前数据将会丢失",
+   "dst": "Load from SLOT {0:D2}?\nCurrent data will be lost"
+  },
+  {
+   "rid": 13834,
+   "src": "要在 SLOT {0:D2} 开始新游戏吗？",
+   "dst": "Start a new game in SLOT {0:D2}?"
+  },
+  {
+   "rid": 13880,
+   "src": "要删除 SLOT {0:D2} 的数据并开始新游戏吗？",
+   "dst": "Delete the data in SLOT {0:D2} and start a new game?"
+  },
+  {
+   "rid": 13936,
+   "src": "要删除 SLOT {0:D2} 的数据吗？\n此操作不可撤销",
+   "dst": "Delete the data in SLOT {0:D2}?\nThis cannot be undone"
+  },
+  {
+   "rid": 14030,
+   "src": "保存",
+   "dst": "Save"
+  },
+  {
+   "rid": 14036,
+   "src": "读取",
+   "dst": "Load"
+  },
+  {
+   "rid": 14042,
+   "src": "选择存档位",
+   "dst": "Select Slot"
+  },
+  {
+   "rid": 14318,
+   "src": "主音量",
+   "dst": "Master Volume"
+  },
+  {
+   "rid": 14326,
+   "src": "BGM音量",
+   "dst": "BGM Volume"
+  },
+  {
+   "rid": 14338,
+   "src": "SE音量",
+   "dst": "SE Volume"
+  },
+  {
+   "rid": 14348,
+   "src": "语音音量",
+   "dst": "Voice Volume"
+  },
+  {
+   "rid": 14358,
+   "src": "文字速度",
+   "dst": "Text Speed"
+  },
+  {
+   "rid": 14368,
+   "src": "中速",
+   "dst": "Medium"
+  },
+  {
+   "rid": 14374,
+   "src": "高速",
+   "dst": "Fast"
+  },
+  {
+   "rid": 14380,
+   "src": "低速",
+   "dst": "Slow"
+  },
+  {
+   "rid": 14386,
+   "src": "面板透明度",
+   "dst": "Panel Opacity"
+  },
+  {
+   "rid": 14566,
+   "src": "持有: {0}",
+   "dst": "Owned: {0}"
+  },
+  {
+   "rid": 14582,
+   "src": "未解锁",
+   "dst": "Locked"
+  },
+  {
+   "rid": 14590,
+   "src": "已购买",
+   "dst": "Purchased"
+  },
+  {
+   "rid": 14816,
+   "src": "消耗HP: {0} <color={1}>（持有: {2}）</color>",
+   "dst": "HP Cost: {0} <color={1}>(Owned: {2})</color>"
+  },
+  {
+   "rid": 14894,
+   "src": "消耗HP: {0}",
+   "dst": "HP Cost: {0}"
+  },
+  {
+   "rid": 14922,
+   "src": "・前提条件: ",
+   "dst": "- Required: "
+  },
+  {
+   "rid": 14938,
+   "src": "・已解锁必需事件: ",
+   "dst": "- Requires unlocked event: "
+  },
+  {
+   "rid": 14960,
+   "src": "无条件",
+   "dst": "No conditions"
+  },
+  {
+   "rid": 14968,
+   "src": "・",
+   "dst": "- "
+  },
+  {
+   "rid": 14988,
+   "src": ">（当前: ",
+   "dst": ">(Current: "
+  },
+  {
+   "rid": 15022,
+   "src": "事件节点",
+   "dst": "Event Node"
+  },
+  {
+   "rid": 15032,
+   "src": "道具解锁",
+   "dst": "Item Unlock"
+  },
+  {
+   "rid": 15042,
+   "src": "计量槽修正",
+   "dst": "Gauge Modifier"
+  },
+  {
+   "rid": 15054,
+   "src": "中间节点",
+   "dst": "Intermediate Node"
+  },
+  {
+   "rid": 15064,
+   "src": "结局",
+   "dst": "Ending"
+  },
+  {
+   "rid": 15070,
+   "src": "无效果",
+   "dst": "No effect"
+  },
+  {
+   "rid": 15082,
+   "src": "用于解锁路径的中间节点",
+   "dst": "Intermediate node used to unlock a path"
+  },
+  {
+   "rid": 15106,
+   "src": "・解锁事件: ",
+   "dst": "- Unlock event: "
+  },
+  {
+   "rid": 15122,
+   "src": "・剧本ID: ",
+   "dst": "- Scenario ID: "
+  },
+  {
+   "rid": 15164,
+   "src": "解锁: ",
+   "dst": "Unlock: "
+  },
+  {
+   "rid": 15174,
+   "src": "单日射精次数 ",
+   "dst": "Daily Ejaculations "
+  },
+  {
+   "rid": 15190,
+   "src": "单日高潮次数 ",
+   "dst": "Daily Orgasms "
+  },
+  {
+   "rid": 15206,
+   "src": "好感度获得 ×{0:0.##}",
+   "dst": "Affection Gain ×{0:0.##}"
+  },
+  {
+   "rid": 15238,
+   "src": "依赖度获得 ×{0:0.##}",
+   "dst": "Dependence Gain ×{0:0.##}"
+  },
+  {
+   "rid": 15270,
+   "src": "H场景全计量槽上升率 ×{0:0.##}",
+   "dst": "H Scene All-Gauge Gain ×{0:0.##}"
+  },
+  {
+   "rid": 15312,
+   "src": "H场景高潮计量槽上升率 ×{0:0.##}",
+   "dst": "H Scene Orgasm Gauge Gain ×{0:0.##}"
+  },
+  {
+   "rid": 15356,
+   "src": "H场景射精计量槽上升率 ×{0:0.##}",
+   "dst": "H Scene Ejaculation Gauge Gain ×{0:0.##}"
+  },
+  {
+   "rid": 15400,
+   "src": "标记解锁: ",
+   "dst": "Flag Unlock: "
+  },
+  {
+   "rid": 15964,
+   "src": "已解锁（未读）",
+   "dst": "Unlocked (Unread)"
+  },
+  {
+   "rid": 15980,
+   "src": "已解锁（已读）",
+   "dst": "Unlocked (Read)"
+  },
+  {
+   "rid": 16490,
+   "src": "\n\n已切换至通关后的自由模式",
+   "dst": "\n\nSwitched to post-clear Free Mode"
+  },
+  {
+   "rid": 17650,
+   "src": "前往",
+   "dst": "Go"
+  },
+  {
+   "rid": 17656,
+   "src": "取消",
+   "dst": "Cancel"
+  },
+  {
+   "rid": 17778,
+   "src": "购物",
+   "dst": "Shopping"
+  },
+  {
+   "rid": 18327,
+   "src": "需要频道订阅者{0}人以上",
+   "dst": "Requires {0}+ channel subscribers"
+  },
+  {
+   "rid": 18559,
+   "src": "要去购物吗？\n（经过{0}小时）",
+   "dst": "Go shopping?\n({0}h will pass)"
+  },
+  {
+   "rid": 18759,
+   "src": "进行小游戏",
+   "dst": "Play Minigame"
+  },
+  {
+   "rid": 18771,
+   "src": "跳过小游戏",
+   "dst": "Skip Minigame"
+  },
+  {
+   "rid": 19628,
+   "src": "金钱不足。\n（需要: {0} / 持有: {1}）",
+   "dst": "Not enough money.\n(Needs: {0} / Owned: {1})"
+  },
+  {
+   "rid": 19680,
+   "src": "玩直播小游戏",
+   "dst": "Play Stream Minigame"
+  },
+  {
+   "rid": 19694,
+   "src": "玩SNS小游戏",
+   "dst": "Play SNS Minigame"
+  },
+  {
+   "rid": 19710,
+   "src": "跳过SNS小游戏",
+   "dst": "Skip SNS Minigame"
+  },
+  {
+   "rid": 19728,
+   "src": "已完成对话",
+   "dst": "Dialogue complete"
+  },
+  {
+   "rid": 19740,
+   "src": "制作了虚拟皮套",
+   "dst": "Produced a VTuber model"
+  },
+  {
+   "rid": 19756,
+   "src": "今天要聊些什么呢？",
+   "dst": "What should we talk about today?"
+  },
+  {
+   "rid": 19776,
+   "src": "进行闲聊",
+   "dst": "Have a chat"
+  },
+  {
+   "rid": 19786,
+   "src": "好感度提升了",
+   "dst": "Affection increased"
+  },
+  {
+   "rid": 19800,
+   "src": "进行撒娇对话",
+   "dst": "Have a cutesy chat"
+  },
+  {
+   "rid": 19814,
+   "src": "依赖度提升了",
+   "dst": "Dependence increased"
+  },
+  {
+   "rid": 19828,
+   "src": "进行H对话",
+   "dst": "Have an H talk"
+  },
+  {
+   "rid": 19840,
+   "src": "H点数增加了",
+   "dst": "H Points increased"
+  },
+  {
+   "rid": 22076,
+   "src": "{0:F1}秒",
+   "dst": "{0:F1}s"
+  },
+  {
+   "rid": 22092,
+   "src": "评论",
+   "dst": "Comments"
+  },
+  {
+   "rid": 23343,
+   "src": "完美！这个绝对会爆火～！",
+   "dst": "Perfect! This is definitely going viral!"
+  },
+  {
+   "rid": 23369,
+   "src": "感觉还不错呢～♪",
+   "dst": "It feels pretty good~♪"
+  },
+  {
+   "rid": 23387,
+   "src": "还行...吧～",
+   "dst": "It's... okay~"
+  },
+  {
+   "rid": 23403,
+   "src": "唔...可能还能再努力一点...",
+   "dst": "Hmm... could've tried a bit harder..."
+  },
+  {
+   "rid": 23437,
+   "src": "嗯...可能有点平淡",
+   "dst": "Hmm... a little plain maybe"
+  },
+  {
+   "rid": 23459,
+   "src": "不算差，但还想要再加把劲～",
+   "dst": "Not bad, but let's push a bit more~"
+  },
+  {
+   "rid": 23487,
+   "src": "感觉不错！就按这个路线继续！",
+   "dst": "Looking good! Keep going this route!"
+  },
+  {
+   "rid": 23720,
+   "src": "未设置评论",
+   "dst": "No comment set"
+  },
+  {
+   "rid": 23732,
+   "src": "匿名",
+   "dst": "Anonymous"
+  },
+  {
+   "rid": 23738,
+   "src": "正确 +{0}",
+   "dst": "Correct +{0}"
+  },
+  {
+   "rid": 23754,
+   "src": "失误 -{0}",
+   "dst": "Miss -{0}"
+  },
+  {
+   "rid": 23770,
+   "src": "系统",
+   "dst": "System"
+  },
+  {
+   "rid": 23776,
+   "src": "🎙 直播开始！",
+   "dst": "🎙 Stream starting!"
+  },
+  {
+   "rid": 24033,
+   "src": "得分: {0}\n",
+   "dst": "Score: {0}\n"
+  },
+  {
+   "rid": 24051,
+   "src": "正确: {0}/{1}\n",
+   "dst": "Correct: {0}/{1}\n"
+  },
+  {
+   "rid": 24077,
+   "src": "失误: {0}\n",
+   "dst": "Miss: {0}\n"
+  },
+  {
+   "rid": 24095,
+   "src": "最佳连击: {0}",
+   "dst": "Best Combo: {0}"
+  },
+  {
+   "rid": 24803,
+   "src": "超级留言",
+   "dst": "Super Chat"
+  },
+  {
+   "rid": 24835,
+   "src": "萌衣",
+   "dst": "Moe"
+  },
+  {
+   "rid": 24841,
+   "src": "谢谢～！",
+   "dst": "Thank you~!"
+  },
+  {
+   "rid": 24851,
+   "src": "好开心！大家都好温柔！",
+   "dst": "So happy! Everyone's so kind!"
+  },
+  {
+   "rid": 24875,
+   "src": "欸嘿嘿...这种最让人高兴啦♪",
+   "dst": "Ehehe... these make me happiest♪"
+  },
+  {
+   "rid": 24907,
+   "src": "必须回复才行！",
+   "dst": "I have to reply!"
+  },
+  {
+   "rid": 24923,
+   "src": "都有认真看哦～！",
+   "dst": "I read them all~!"
+  },
+  {
+   "rid": 24941,
+   "src": "啊...刚才明明是个好评论...",
+   "dst": "Ah... that was a good comment too..."
+  },
+  {
+   "rid": 24975,
+   "src": "诶...难得兰特地发来的...",
+   "dst": "Eh... Ran sent it just for me too..."
+  },
+  {
+   "rid": 25007,
+   "src": "呜...漏看了...",
+   "dst": "Ugh... I missed it..."
+  },
+  {
+   "rid": 25029,
+   "src": "对不起啦...※哭",
+   "dst": "Sorry... *cries*"
+  },
+  {
+   "rid": 25049,
+   "src": "点赞！谢谢！",
+   "dst": "Liked! Thanks!"
+  },
+  {
+   "rid": 25063,
+   "src": "那种直接无视就好啦！",
+   "dst": "Just ignore those!"
+  },
+  {
+   "rid": 25085,
+   "src": "救大命～！",
+   "dst": "You saved me~!"
+  },
+  {
+   "rid": 25097,
+   "src": "好耶……！这下安心了♪",
+   "dst": "Yay…! Now I can relax♪"
+  },
+  {
+   "rid": 25121,
+   "src": "讨厌的评论拜拜！",
+   "dst": "Bye-bye, mean comments!"
+  },
+  {
+   "rid": 25139,
+   "src": "唔...那种明明不用理的说...",
+   "dst": "Hmm... you don't have to bother with those..."
+  },
+  {
+   "rid": 25173,
+   "src": "啊嘞？这不是来捣乱的吗？",
+   "dst": "Huh? Isn't this one trolling?"
+  },
+  {
+   "rid": 25199,
+   "src": "垃圾信息无视就行...！",
+   "dst": "Just ignore the spam...!"
+  },
+  {
+   "rid": 25225,
+   "src": "啊...等一下...",
+   "dst": "Ah... wait..."
+  },
+  {
+   "rid": 25509,
+   "src": "新手期",
+   "dst": "Rookie"
+  },
+  {
+   "rid": 25517,
+   "src": "中层",
+   "dst": "Mid-tier"
+  },
+  {
+   "rid": 25523,
+   "src": "热门",
+   "dst": "Popular"
+  },
+  {
+   "rid": 25529,
+   "src": "顶尖",
+   "dst": "Top"
+  },
+  {
+   "rid": 25535,
+   "src": "传奇",
+   "dst": "Legendary"
+  },
+  {
+   "rid": 25603,
+   "src": "{0}要购买吗？\n价格: ¥{1}",
+   "dst": "Buy {0}?\nPrice: ¥{1}"
+  },
+  {
+   "rid": 25639,
+   "src": "{0}要购买{1}个吗？\n合计: ¥{2:N0}",
+   "dst": "Buy {1} × {0}?\nTotal: ¥{2:N0}"
+  },
+  {
+   "rid": 25689,
+   "src": "金额不足",
+   "dst": "Not enough money"
+  },
+  {
+   "rid": 25699,
+   "src": "{0}已购买过",
+   "dst": "{0} already purchased"
+  },
+  {
+   "rid": 25715,
+   "src": "{0}已购买",
+   "dst": "{0} purchased"
+  },
+  {
+   "rid": 25729,
+   "src": "{0}已购买{1}个",
+   "dst": "Purchased {1} × {0}"
+  },
+  {
+   "rid": 28232,
+   "src": "缺少条件确认用上下文",
+   "dst": "Missing context for condition check"
+  },
+  {
+   "rid": 28254,
+   "src": "需要好感度≥{0}",
+   "dst": "Requires Affection ≥ {0}"
+  },
+  {
+   "rid": 28274,
+   "src": "需要依存度≥{0}",
+   "dst": "Requires Dependence ≥ {0}"
+  },
+  {
+   "rid": 28294,
+   "src": "第{0}天后开放",
+   "dst": "Unlocks after day {0}"
+  },
+  {
+   "rid": 28312,
+   "src": "需要物品'",
+   "dst": "Requires item '"
+  },
+  {
+   "rid": 28324,
+   "src": "未满足条件",
+   "dst": "Conditions not met"
+  },
+  {
+   "rid": 28350,
+   "src": "返回主场景吗？",
+   "dst": "Return to the main scene?"
+  },
+  {
+   "rid": 28366,
+   "src": "返回",
+   "dst": "Back"
+  },
+  {
+   "rid": 28588,
+   "src": "已使用",
+   "dst": "Used"
+  },
+  {
+   "rid": 34368,
+   "src": "好感路线",
+   "dst": "Affection Route"
+  },
+  {
+   "rid": 34378,
+   "src": "依存路线",
+   "dst": "Dependence Route"
+  },
+  {
+   "rid": 34388,
+   "src": "好感度与依存度双满路线",
+   "dst": "Both Affection & Dependence Maxed Route"
+  },
+  {
+   "rid": 35094,
+   "src": "是",
+   "dst": "Yes"
+  },
+  {
+   "rid": 35098,
+   "src": "否",
+   "dst": "No"
+  },
+  {
+   "rid": 35152,
+   "src": "是否删除？\n此操作不可逆",
+   "dst": "Delete?\nThis cannot be undone"
+  },
+  {
+   "rid": 35178,
+   "src": "删除",
+   "dst": "Delete"
+  },
+  {
+   "rid": 35184,
+   "src": "是否保存数据？",
+   "dst": "Save the data?"
+  },
+  {
+   "rid": 35200,
+   "src": "是否退出游戏？",
+   "dst": "Quit the game?"
+  },
+  {
+   "rid": 35216,
+   "src": "结束",
+   "dst": "Quit"
+  },
+  {
+   "rid": 35222,
+   "src": "文件「",
+   "dst": "File \""
+  },
+  {
+   "rid": 35230,
+   "src": "」已存在\n是否覆盖？",
+   "dst": "\" already exists\nOverwrite?"
+  },
+  {
+   "rid": 35252,
+   "src": "覆盖",
+   "dst": "Overwrite"
+  },
+  {
+   "rid": 38531,
+   "src": "{0:#,0}人",
+   "dst": "{0:#,0} people"
+  }
+ ],
+ "translations": {
+  "参数变更": "Parameter Changes",
+  "好感度": "Affection",
+  "依存度": "Dependence",
+  "体力": "Stamina",
+  "H点数": "H Points",
+  "补正 ": "Modifier ",
+  "注册者": "Subscribers",
+  "持有金钱": "Money Held",
+  "无变化": "No change",
+  "加载存档": "Load Save",
+  "浴室": "Bathroom",
+  "体验版内容到此为止。\n感谢您游玩本作！": "This is the end of the trial version.\nThank you for playing!",
+  "晚饭吃什么？": "What's for dinner?",
+  "到晚饭时间了": "It's dinner time",
+  "糟了...晚饭没着落…叫个优步吧。": "Uh oh... no dinner... let's call an Uber.",
+  "频道订阅数 增加{0}人！": "Channel Subscribers +{0}!",
+  "\n超级留言总额 ": "\nSuper Chat total ",
+  " 获得！": " earned!",
+  "已完成今日所有任务": "All of today's tasks are complete",
+  "今日任务未完成": "Today's tasks are incomplete",
+  "{0}开始": "Start {0}",
+  "还是算了": "Never mind",
+  "时间不足\n（需时: {0}小时 / 剩余: {1}小时）": "Not enough time\n(Needs: {0}h / Left: {1}h)",
+  "体力不足": "Not enough stamina",
+  "动作": "Action",
+  "SNS活动": "SNS Activity",
+  "V素材制作": "V-Model Production",
+  "对话": "Talk",
+  "亲密行为": "Intimate Act",
+  "{0}打工": "{0} Part-time Job",
+  "要工作几个小时？": "How many hours will you work?",
+  "{0}要执行吗？": "Proceed with {0}?",
+  "时间不够。\n（需要: {0}小时 / 剩余: {1}小时）": "Not enough time.\n(Needs: {0}h / Left: {1}h)",
+  "{0}已执行": "{0} completed",
+  "用餐": "Eat",
+  "H系": "H-related",
+  "薬": "Medicine",
+  "电器": "Electronics",
+  "本": "Books",
+  "玩具": "Toys",
+  "服装": "Clothing",
+  "普通": "Common",
+  "{0}要使用吗？": "Use {0}?",
+  "道具不足": "Not enough items",
+  "{0}已使用": "{0} used",
+  "称号：": "Title: ",
+  "★ 达成！": "★ Achieved!",
+  "变化": "Changes",
+  "初始化": "Initialize",
+  "射精次数": "Ejaculation Count",
+  "H场景中射精累计次数。射精成功消耗次数时增加": "Cumulative ejaculations in H scenes. Increases when an ejaculation consumes a count.",
+  "高潮次数": "Orgasm Count",
+  "H场景中高潮累计次数。高潮成功消耗次数时增加": "Cumulative orgasms in H scenes. Increases when an orgasm consumes a count.",
+  "H次数": "H Scene Count",
+  "完成H场景的累计次数。每日消耗1次H场景次数时增加": "Cumulative H scenes completed. Increases when the daily H scene count is consumed.",
+  "经过天数": "Days Elapsed",
+  "{0}天": "{0} days",
+  "以游戏开始日为0日，根据当前Day计算的经过天数": "Days elapsed since day 0 (the day the game started), based on the current Day.",
+  "日常行动中消耗，通过休息或睡眠恢复的当前体力值": "Current stamina. Spent on daily actions and restored by resting or sleeping.",
+  "用于解锁H技能树节点的H点数。通过H场景进度等方式获得": "H Points used to unlock H skill tree nodes. Earned through H scene progress and other means.",
+  "表示诗织梨的好感度。用于事件分支和节点解锁条件": "Shiori's affection. Used for event branches and node unlock conditions.",
+  "表示诗织梨的依赖程度。用于事件分支和节点解锁条件": "Shiori's dependence. Used for event branches and node unlock conditions.",
+  "进度率": "Progress Rate",
+  "已解锁节点数除以总节点数后乘以100的技能树完成率": "Skill tree completion rate: unlocked nodes divided by total nodes, times 100.",
+  "分支 {0}": "Branch {0}",
+  "选择分支": "Select Branch",
+  "好感度路线": "Affection Route",
+  "依赖度路线": "Dependence Route",
+  "过度依赖路线": "Overdependence Route",
+  "好感度・依赖度最大路线": "Max Affection & Dependence Route",
+  "分支": "Branch",
+  "选择要播放的分支": "Select the branch to play",
+  "关闭": "Close",
+  "至今为止！": "So far!",
+  "可射精次数 {0}/{1}": "Ejaculations Left {0}/{1}",
+  "可高潮次数 {0}/{1}": "Orgasms Left {0}/{1}",
+  "射精": "Ejaculate",
+  "高潮": "Orgasm",
+  "虚拟皮套制作": "Model",
+  "★自由模式★": "★Free Mode★",
+  "\n\n・": "\n\n- ",
+  "\n・": "\n- ",
+  "要怎么做？": "What will you do?",
+  "果然还是算了": "Never mind",
+  "进行": "Proceed",
+  "跳过": "Skip",
+  "是否保存到 SLOT {0:D2}？": "Save to SLOT {0:D2}?",
+  "要覆盖 SLOT {0:D2} 的数据吗？": "Overwrite the data in SLOT {0:D2}?",
+  "该存档槽中没有数据": "This slot has no data",
+  "要从 SLOT {0:D2} 载入吗？": "Load from SLOT {0:D2}?",
+  "要从 SLOT {0:D2} 载入吗？\n当前数据将会丢失": "Load from SLOT {0:D2}?\nCurrent data will be lost",
+  "要在 SLOT {0:D2} 开始新游戏吗？": "Start a new game in SLOT {0:D2}?",
+  "要删除 SLOT {0:D2} 的数据并开始新游戏吗？": "Delete the data in SLOT {0:D2} and start a new game?",
+  "要删除 SLOT {0:D2} 的数据吗？\n此操作不可撤销": "Delete the data in SLOT {0:D2}?\nThis cannot be undone",
+  "保存": "Save",
+  "读取": "Load",
+  "选择存档位": "Select Slot",
+  "主音量": "Master Volume",
+  "BGM音量": "BGM Volume",
+  "SE音量": "SE Volume",
+  "语音音量": "Voice Volume",
+  "文字速度": "Text Speed",
+  "中速": "Medium",
+  "高速": "Fast",
+  "低速": "Slow",
+  "面板透明度": "Panel Opacity",
+  "持有: {0}": "Owned: {0}",
+  "未解锁": "Locked",
+  "已购买": "Purchased",
+  "消耗HP: {0} <color={1}>（持有: {2}）</color>": "HP Cost: {0} <color={1}>(Owned: {2})</color>",
+  "消耗HP: {0}": "HP Cost: {0}",
+  "・前提条件: ": "- Required: ",
+  "・已解锁必需事件: ": "- Requires unlocked event: ",
+  "无条件": "No conditions",
+  "・": "- ",
+  ">（当前: ": ">(Current: ",
+  "事件节点": "Event Node",
+  "道具解锁": "Item Unlock",
+  "计量槽修正": "Gauge Modifier",
+  "中间节点": "Intermediate Node",
+  "结局": "Ending",
+  "无效果": "No effect",
+  "用于解锁路径的中间节点": "Intermediate node used to unlock a path",
+  "・解锁事件: ": "- Unlock event: ",
+  "・剧本ID: ": "- Scenario ID: ",
+  "解锁: ": "Unlock: ",
+  "单日射精次数 ": "Daily Ejaculations ",
+  "单日高潮次数 ": "Daily Orgasms ",
+  "好感度获得 ×{0:0.##}": "Affection Gain ×{0:0.##}",
+  "依赖度获得 ×{0:0.##}": "Dependence Gain ×{0:0.##}",
+  "H场景全计量槽上升率 ×{0:0.##}": "H Scene All-Gauge Gain ×{0:0.##}",
+  "H场景高潮计量槽上升率 ×{0:0.##}": "H Scene Orgasm Gauge Gain ×{0:0.##}",
+  "H场景射精计量槽上升率 ×{0:0.##}": "H Scene Ejaculation Gauge Gain ×{0:0.##}",
+  "标记解锁: ": "Flag Unlock: ",
+  "已解锁（未读）": "Unlocked (Unread)",
+  "已解锁（已读）": "Unlocked (Read)",
+  "\n\n已切换至通关后的自由模式": "\n\nSwitched to post-clear Free Mode",
+  "前往": "Go",
+  "取消": "Cancel",
+  "购物": "Shopping",
+  "需要频道订阅者{0}人以上": "Requires {0}+ channel subscribers",
+  "要去购物吗？\n（经过{0}小时）": "Go shopping?\n({0}h will pass)",
+  "进行小游戏": "Play Minigame",
+  "跳过小游戏": "Skip Minigame",
+  "金钱不足。\n（需要: {0} / 持有: {1}）": "Not enough money.\n(Needs: {0} / Owned: {1})",
+  "玩直播小游戏": "Play Stream Minigame",
+  "玩SNS小游戏": "Play SNS Minigame",
+  "跳过SNS小游戏": "Skip SNS Minigame",
+  "已完成对话": "Dialogue complete",
+  "制作了虚拟皮套": "Produced a VTuber model",
+  "今天要聊些什么呢？": "What should we talk about today?",
+  "进行闲聊": "Have a chat",
+  "好感度提升了": "Affection increased",
+  "进行撒娇对话": "Have a cutesy chat",
+  "依赖度提升了": "Dependence increased",
+  "进行H对话": "Have an H talk",
+  "H点数增加了": "H Points increased",
+  "{0:F1}秒": "{0:F1}s",
+  "评论": "Comments",
+  "完美！这个绝对会爆火～！": "Perfect! This is definitely going viral!",
+  "感觉还不错呢～♪": "It feels pretty good~♪",
+  "还行...吧～": "It's... okay~",
+  "唔...可能还能再努力一点...": "Hmm... could've tried a bit harder...",
+  "嗯...可能有点平淡": "Hmm... a little plain maybe",
+  "不算差，但还想要再加把劲～": "Not bad, but let's push a bit more~",
+  "感觉不错！就按这个路线继续！": "Looking good! Keep going this route!",
+  "未设置评论": "No comment set",
+  "匿名": "Anonymous",
+  "正确 +{0}": "Correct +{0}",
+  "失误 -{0}": "Miss -{0}",
+  "系统": "System",
+  "🎙 直播开始！": "🎙 Stream starting!",
+  "得分: {0}\n": "Score: {0}\n",
+  "正确: {0}/{1}\n": "Correct: {0}/{1}\n",
+  "失误: {0}\n": "Miss: {0}\n",
+  "最佳连击: {0}": "Best Combo: {0}",
+  "超级留言": "Super Chat",
+  "萌衣": "Moe",
+  "谢谢～！": "Thank you~!",
+  "好开心！大家都好温柔！": "So happy! Everyone's so kind!",
+  "欸嘿嘿...这种最让人高兴啦♪": "Ehehe... these make me happiest♪",
+  "必须回复才行！": "I have to reply!",
+  "都有认真看哦～！": "I read them all~!",
+  "啊...刚才明明是个好评论...": "Ah... that was a good comment too...",
+  "诶...难得兰特地发来的...": "Eh... Ran sent it just for me too...",
+  "呜...漏看了...": "Ugh... I missed it...",
+  "对不起啦...※哭": "Sorry... *cries*",
+  "点赞！谢谢！": "Liked! Thanks!",
+  "那种直接无视就好啦！": "Just ignore those!",
+  "救大命～！": "You saved me~!",
+  "好耶……！这下安心了♪": "Yay…! Now I can relax♪",
+  "讨厌的评论拜拜！": "Bye-bye, mean comments!",
+  "唔...那种明明不用理的说...": "Hmm... you don't have to bother with those...",
+  "啊嘞？这不是来捣乱的吗？": "Huh? Isn't this one trolling?",
+  "垃圾信息无视就行...！": "Just ignore the spam...!",
+  "啊...等一下...": "Ah... wait...",
+  "新手期": "Rookie",
+  "中层": "Mid-tier",
+  "热门": "Popular",
+  "顶尖": "Top",
+  "传奇": "Legendary",
+  "{0}要购买吗？\n价格: ¥{1}": "Buy {0}?\nPrice: ¥{1}",
+  "{0}要购买{1}个吗？\n合计: ¥{2:N0}": "Buy {1} × {0}?\nTotal: ¥{2:N0}",
+  "金额不足": "Not enough money",
+  "{0}已购买过": "{0} already purchased",
+  "{0}已购买": "{0} purchased",
+  "{0}已购买{1}个": "Purchased {1} × {0}",
+  "缺少条件确认用上下文": "Missing context for condition check",
+  "需要好感度≥{0}": "Requires Affection ≥ {0}",
+  "需要依存度≥{0}": "Requires Dependence ≥ {0}",
+  "第{0}天后开放": "Unlocks after day {0}",
+  "需要物品'": "Requires item '",
+  "未满足条件": "Conditions not met",
+  "返回主场景吗？": "Return to the main scene?",
+  "返回": "Back",
+  "已使用": "Used",
+  "好感路线": "Affection Route",
+  "依存路线": "Dependence Route",
+  "好感度与依存度双满路线": "Both Affection & Dependence Maxed Route",
+  "是": "Yes",
+  "否": "No",
+  "是否删除？\n此操作不可逆": "Delete?\nThis cannot be undone",
+  "删除": "Delete",
+  "是否保存数据？": "Save the data?",
+  "是否退出游戏？": "Quit the game?",
+  "结束": "Quit",
+  "文件「": "File \"",
+  "」已存在\n是否覆盖？": "\" already exists\nOverwrite?",
+  "覆盖": "Overwrite",
+  "{0:#,0}人": "{0:#,0} people"
+ }
+}
