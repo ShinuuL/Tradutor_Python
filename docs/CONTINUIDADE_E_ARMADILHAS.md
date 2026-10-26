@@ -404,6 +404,20 @@ para: `TextAsset` embutido em `resources.assets`, campo de `MonoBehaviour` em ty
 22. **`maxerr` do DXT1 não é gate sozinho**: texto branco sobre fundo escuro dá `maxerr` 50–62 em
     ~1.200 px de 2,4 M (0,05%) só por quantização de bloco. O gate útil é **contagem e tamanho dos
     clusters** (maior cluster 55 px ⇒ invisível); `meanerr` fica < 0,3.
+23. **Presença de shader de mosaico não é censura.** `utage-grabpass-mosaic`, `Utage/ImageEffect/Mosaic`
+    e as classes `Utage.Mosaic` / `Utage.MosaicRenderer` vêm em **todo** build Utage, usadas ou não.
+    Só classifique caso A com **uso** comprovado: (a) algum `MonoBehaviour` serializado contém a string
+    `Mosaic` (leia `obj.get_raw_data()`, não o typetree — release build não traz typetree de
+    MonoBehaviour), ou (b) a arte tem grade de bloco (razão borda/interno ≥ 2,5 em 8 e 16 px).
+    Medido em *One Room*: 1.542 MonoBehaviours, **zero** hits; sprites `Body/Vagina/Clitoris/...`
+    com razão 0,4–1,2 nos dois tamanhos de bloco ⇒ não censurado. O probe marca "string presente",
+    então casos assim caem em `inconclusivo` e precisam dessa segunda passada.
+24. **`ilspycmd` pede .NET 6 e a máquina tem 3.1 e 8**: `DOTNET_ROLL_FORWARD=LatestMajor` resolve sem
+    instalar runtime. `ilspycmd -p -o <dir> <dll>` despeja o assembly em `.cs` e o `Select-String`
+    responde "quem chama esta classe" em segundos (foi assim que se provou que o jogo não usa Mosaic).
+25. **Não use razão de borda/interno em atlas de sprite**: áreas transparentes e chapadas dominam e a
+    métrica estoura (4 a 47) sem mosaico nenhum. Rode sempre no **recorte do sprite** (`Sprite.image`)
+    e confirme com dois tamanhos de bloco; para TGA solto, ignore `STAFFROLL`/`UI`/`BG` chapados.
 
 ### 7.5 Texto assado em imagem cheia: como decidir se é tela real ou mockup
 
