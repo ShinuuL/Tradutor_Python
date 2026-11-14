@@ -1,0 +1,69 @@
+{"jp": "{0xFFED}たちは{BR}ぜんめつした...", "pt": "{0xFFED} e a equipe{BR}foram derrotados..."}
+{"jp": "{0xFFED}たちは{BR}にげようとした...", "pt": "{0xFFED} e a equipe{BR}tentaram fugir..."}
+{"jp": "...", "pt": "..."}
+{"jp": ".....", "pt": "....."}
+{"jp": ".......", "pt": "......."}
+{"jp": "にげるのに{BR}しっぱいした。", "pt": "Não foi possível{BR}escapar..."}
+{"jp": "にげるのに{BR}せいこうした。", "pt": "Escapou{BR}com sucesso!"}
+{"jp": "にげられなかった。", "pt": "Não conseguiu escapar!"}
+{"jp": "てきデジモンは{BR}にげようとした...", "pt": "O Digimon inimigo{BR}tentou fugir..."}
+{"jp": "あばれている。", "pt": "Está em fúria."}
+{"jp": "よそみをしている。", "pt": "Está distraído."}
+{"jp": "しびれている。", "pt": "Está atordoado."}
+{"jp": "ボーっとしている。", "pt": "Está zonzo."}
+{"jp": "ねむっている。", "pt": "Está dormindo."}
+{"jp": "あと5かいえらぶ", "pt": "Escolha mais 5"}
+{"jp": "あと4かいえらぶ", "pt": "Escolha mais 4"}
+{"jp": "あと3かいえらぶ", "pt": "Escolha mais 3"}
+{"jp": "あと2かいえらぶ", "pt": "Escolha mais 2"}
+{"jp": "あと1かいえらぶ", "pt": "Escolha mais 1"}
+{"jp": "たたかえるデジモンに{BR}こうたいしてください", "pt": "Troque por um Digimon{BR}que possa lutar"}
+{"jp": "カバンがいっぱいで{BR}ひろえませんでした...", "pt": "Mochila cheia,{BR}não deu para pegar..."}
+{"jp": "リュウEXP", "pt": "Dragão EXP"}
+{"jp": "ケモノEXP", "pt": "Fera EXP"}
+{"jp": "ミズEXP", "pt": "Água EXP"}
+{"jp": "トリEXP", "pt": "Ave EXP"}
+{"jp": "ムシクサEXP", "pt": "Inseto/Planta EXP"}
+{"jp": "キカイEXP", "pt": "Máquina EXP"}
+{"jp": "ヤミEXP", "pt": "Sombra EXP"}
+{"jp": "ヒカリEXP", "pt": "Luz EXP"}
+{"jp": "%", "pt": "%"}
+{"jp": "にゅうしゅBIT", "pt": "Bits recebidos"}
+{"jp": "LV", "pt": "LV"}
+{"jp": "つぎのレベル", "pt": "Próximo nível"}
+{"jp": "HP", "pt": "HP"}
+{"jp": "MP", "pt": "MP"}
+{"jp": "つよさ", "pt": "Força"}
+{"jp": "ぼうぎょ", "pt": "Defesa"}
+{"jp": "かしこさ", "pt": "Inteligência"}
+{"jp": "すばやさ", "pt": "Agilidade"}
+{"jp": "+", "pt": "+"}
+{"jp": "かくとくスキャン", "pt": "Scan obtido"}
+{"jp": "みつけたアイテム", "pt": "Itens encontrados"}
+{"jp": "X", "pt": "X"}
+{"jp": "はんい", "pt": "Alcance"}
+{"jp": "ぞくせい", "pt": "Atributo"}
+{"jp": "なし", "pt": "Nenhum"}
+{"jp": "やみ", "pt": "Sombra"}
+{"jp": "ひかり", "pt": "Luz"}
+{"jp": "きかい", "pt": "Máquina"}
+{"jp": "ほのお", "pt": "Fogo"}
+{"jp": "かみなり", "pt": "Raio"}
+{"jp": "みず", "pt": "Água"}
+{"jp": "かぜ", "pt": "Vento"}
+{"jp": "もちかず", "pt": "Quantidade"}
+{"jp": "---", "pt": "---"}
+{"jp": "あたらしいワザを おぼえた。", "pt": "Aprendeu um novo movimento!"}
+{"jp": "テイマーポイント", "pt": "Tamer Points"}
+{"jp": "せいせき", "pt": "Desempenho"}
+{"jp": "WIN", "pt": "WIN"}
+{"jp": "LOSE", "pt": "LOSE"}
+{"jp": "デジモンを えらんでください{BR}Xボタンで ならびかえが できます", "pt": "Escolha um Digimon{BR}X para reordenar"}
+{"jp": "ハンディキャップを えらんでください", "pt": "Escolha o handicap"}
+{"jp": " てかげんなんか しない。{BR}フルパワーで たたかうぞ。", "pt": "Não vou segurar nada.{BR}Vou lutar com tudo!"}
+{"jp": " ちょっと てかげん...{BR}このくらいが ちょうどかな？", "pt": "Vou ir com calma...{BR}Acho que é o ideal？"}
+{"jp": "  かなり てかげん...{BR}  これでも まけないぞ。", "pt": "Vou facilitar bem...{BR}Mesmo assim não perco!"}
+{"jp": "ものすごく てかげん...{BR}これも しゅぎょうのうち。", "pt": "Vou facilitar ao máximo...{BR}Isso também é treino."}
+{"jp": "みをかためている。", "pt": "Está se fortalecendo."}
+{"jp": "ATチェンジ。", "pt": "AT Change"}
+{"jp": "こうさんしました。", "pt": "Se rendeu."}

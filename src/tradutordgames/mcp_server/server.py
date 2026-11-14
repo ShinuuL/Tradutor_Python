@@ -57,6 +57,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from tradutordgames import __version__ as _TDG_VERSION
+from tradutordgames.mcp_server.emulator import register_tools as _register_emu_tools
 
 try:
     from mcp.server import MCPServer  # MCP SDK v2
@@ -981,6 +982,12 @@ def translate_chunk(texts: str, game_id: str = "") -> list:
         {"role": "user", "content": {"type": "text", "text": instructions}},
         {"role": "user", "content": {"type": "text", "text": user}},
     ]
+
+
+# ETAPA 4 — tools de emulador (melonDS) + resource/prompt de validacao em
+# tela. Registrado AQUI (e nao no topo) para as tools ficarem no fim da
+# lista; as regras do agente moram em docs/REGRAS_AGENTE_JOGO.md.
+_register_emu_tools(mcp)
 
 
 def main():

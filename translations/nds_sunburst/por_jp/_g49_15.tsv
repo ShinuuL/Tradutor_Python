@@ -1,0 +1,55 @@
+import json, pathlib
+
+unicos = {}
+for l in pathlib.Path('reports/nds_sunburst/unicos.jsonl').read_text(encoding='utf-8').splitlines():
+    if not l.strip(): continue
+    r = json.loads(l)
+    unicos[(r['g'], r['jp'])] = r['i']
+
+p = pathlib.Path('translations/nds_sunburst/por_jp/g49.jsonl')
+lotes = [json.loads(l) for l in p.read_text(encoding='utf-8').splitlines() if l.strip()]
+
+# Encontrar índices faltando no g49
+novo = {}
+for l in lotes:
+    pass  # já estamos lendo
+
+# Ler todos os TSVs _g49_*.tsv e montar o dicionário completo
+todos = {}
+for f in sorted(pathlib.Path('translations/nds_sunburst/por_jp').glob('_g49_*.tsv')):
+    for l in f.read_text(encoding='utf-8').splitlines():
+        if not l.strip() or '|' not in l: continue
+        idx, pt = l.split('|', 1)
+        i = int(idx[1:]) if idx.startswith('i') else None
+        if i:
+            todos[i] = pt
+
+# Adicionar traduções faltantes
+novas = {
+    32: 'É…{BR>vocês…{BR>não envelhecem e morrem…{br>…suspiro…',
+    33: 'viver como humanos…{BR>ou viver como Digimon…{BR>o importante é como viver…{BR>a duração não importa…',
+    34|…o assunto se desviou…{BR>então…{BR>o experimento…{BR>sempre falhou…{BR>no final foi cancelado…',
+    35|E depois disso…{BR>esta{BR>{0xFFEE}Digital City{0xFFEE}…{BR>foi criada…',
+    36|Então…{BR>o inimigo está usando o programa criado na época…{BR>para atacar…',
+    37|sim…',
+    i138|Parece que…{BR>os Tameres da{BR>{0xFFEE}Night Crow{0xFFEE}…{BR>estão sendo controlados pelo inimigo…
+i139|Pelo que Kou diz…{BR>a{BR>{0xFFEE}Sunshine City{0xFFEE}…{BR>está sendo controlada pelo inimigo…
+i140|há uma possibilidade de estar na{BR>{0xFFEE}Sunshine City{0xFFEE}…
+i59|オヤビン。{BR>フクロにしちゃいやしょうぜ。
+i60|まてまて… 1{0x0118}できたヤツを{BR>おおぜいで フクロにしたら{BR>{0xFFEE}クーロンしょうかい{0xFFEE}的{BR>なまえに キズがつくでゴザル
+i62|セッシャに おまかせを。
+i63|うむ ガイオウモン{BR}オマエに まかせた。。。
+i64|せんじつは ふかくをとったが{BR}こんどは まけないでゴザル。
+i65|…セッシャ的 まけか{BR>………………………{BR}オヌシは ユニオン的{BR>めいれいで セッシャたちを…{BR>つかまえに きたので{BR}ござるか？
+i66|…む？{BR}ちがうで ゴザルか？{BR>ま まさか セッシャたちに{BR>はなしをしに きたのでゴザルか？
+i68|うむ… まぁ てきというわけでも{BR>なさそうだな…{BR}ガイオウモンにめんじて{BR}はなしを きいてやるかな
+i69|ユニオンのテイマーよ{BR>もっと そばによるがいい
+i170|ガハハハ おそったりはせんよ。{BR}あんしんして ちかよりな。
+i172|なんと。？ ユニオン的{BR>クーロンしょうかい{0xFFEE}を{BR>やといたいというのか？{BR>そ そんなバカな？。
+i173|メルクリモン これは{BR}いったいどういうことだ？
+i174|オレはダマされないぞ。。{BR}CITYに さそっておいて…{BR}オレたち ぜんいんを{BR>いちどに{BR>つかまえる つもりだろ。。
+i175|オヤビン。。{BR}ダマされちゃいけませんゼ。{BR}こいつは もッッッのすごくッ{BR}ずるがしこいヤツですゼ。
+i176|ユニオン的テイマーだからって{BR}いいきになるなよ オマエ。{BR}オレたちを ダマすつもりだろ。{BR}オレたちはデジモンいちのワル…{BR}なくデジタマも ダメる{BR}{0xFFEE}クーロンしょうかい{0xFFEE}だぞ。
+i179:6|ワシら{0xFFEE}クーロンしょうかい{0xFFEE}は{BR}しごとを うけおったならば{BR}どんなものでも つくってみせる{BR}オマエが いらいしたいという{BR}{0xFFEE}センターブリッジ{0xFFEE}的{BR>しゅうふくを{BR>もちろん しあげてみせよう
+i180:8|しかしだな…{BR}ユニオン的たのみといえども{BR}ビジネスは ビジネス。{BR}ただで やるわけにはイカン{BR}{0xFFEE}センターブリッジ{0xFFEE}ともなれば{BR}おおきなシステムだからな…{BR}そうだな…{BR}100まんbitでどうだ？
+i119:8|グランドラクモンに はなしを{BR}つけてくれて ありがとう{BR}かれらの ほうしゅうについては{BR}さっき しっかり はなしを{BR}したから あんしんしていいわ{BR}…でも {0xFFED}{BR}ちょっと アシモトみられすぎよ。{BR}いくらなんでも たかすぎよ。。

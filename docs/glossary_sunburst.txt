@@ -1,0 +1,21 @@
+# Glossario do Digimon Story Sunburst (PT-BR) - formato: origem = traducao
+# Nomes proprios ficam em ingles, como no mapa atual (translations/nds_sunburst/ptbr.jsonl).
+Digipendant = Digipendant
+DigiRuby = DigiRuby
+Highlight Heaven = Highlight Heaven
+Dark Center = Dark Center
+AirDramon = AirDramon
+Hououmon = Hououmon
+Sorcerimon = Sorcerimon
+Piccolomon = Piccolomon
+King Chessmon = King Chessmon
+Princemamemon = Princemamemon
+Angewomon = Angewomon
+SkullGreymon = SkullGreymon
+Graumon = Graumon
+Reppamon = Reppamon
+Chrysalimon = Chrysalimon
+Pandamon = Pandamon
+Clockmon = Clockmon
+Farm = Farm
+Tamer = Tamer

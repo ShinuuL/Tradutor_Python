@@ -73,6 +73,7 @@ def _ensure_builtin_adapters():
     if _builtin_loaded:
         return
     _builtin_loaded = True
+    from tradutordgames.adapters import nds  # noqa: F401
     from tradutordgames.adapters import godot  # noqa: F401
     from tradutordgames.adapters import kirikiri  # noqa: F401
     from tradutordgames.adapters import renpy  # noqa: F401

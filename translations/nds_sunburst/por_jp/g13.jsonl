@@ -1,0 +1,176 @@
+{"jp": "デジモンの 「こうげき」を{BR}+5する", "pt": "O「Ataque」 do Digimon{BR}sobe +5"}
+{"jp": "デジモンの 「こうげき」を{BR}+10する", "pt": "O「Ataque」 do Digimon{BR}sobe +10"}
+{"jp": "デジモンの 「こうげき」を{BR}+15する", "pt": "O「Ataque」 do Digimon{BR}sobe +15"}
+{"jp": "デジモンの 「こうげき」を{BR}+20する", "pt": "O「Ataque」 do Digimon{BR}sobe +20"}
+{"jp": "デジモンの 「こうげき」を{BR}+30する", "pt": "O「Ataque」 do Digimon{BR}sobe +30"}
+{"jp": "デジモンの 「ぼうぎょ」を{BR}+5する", "pt": "O「Defesa」 do Digimon{BR}sobe +5"}
+{"jp": "デジモンの 「ぼうぎょ」を{BR}+10する", "pt": "O「Defesa」 do Digimon{BR}sobe +10"}
+{"jp": "デジモンの 「ぼうぎょ」を{BR}+15する", "pt": "O「Defesa」 do Digimon{BR}sobe +15"}
+{"jp": "デジモンの 「ぼうぎょ」を{BR}+20する", "pt": "O「Defesa」 do Digimon{BR}sobe +20"}
+{"jp": "デジモンの 「ぼうぎょ」を{BR}+30する", "pt": "O「Defesa」 do Digimon{BR}sobe +30"}
+{"jp": "デジモンの 「せいしん」を{BR}+5する", "pt": "O「Espírito」 do Digimon{BR}sobe +5"}
+{"jp": "デジモンの 「せいしん」を{BR}+10する", "pt": "O「Espírito」 do Digimon{BR}sobe +10"}
+{"jp": "デジモンの 「せいしん」を{BR}+15する", "pt": "O「Espírito」 do Digimon{BR}sobe +15"}
+{"jp": "デジモンの 「せいしん」を{BR}+20する", "pt": "O「Espírito」 do Digimon{BR}sobe +20"}
+{"jp": "デジモンの 「せいしん」を{BR}+30する", "pt": "O「Espírito」 do Digimon{BR}sobe +30"}
+{"jp": "デジモンの 「すばやさ」を{BR}+5する", "pt": "O「Agilidade」 do Digimon{BR}sobe +5"}
+{"jp": "デジモンの 「すばやさ」を{BR}+10する", "pt": "O「Agilidade」 do Digimon{BR}sobe +10"}
+{"jp": "デジモンの 「すばやさ」を{BR}+15する", "pt": "O「Agilidade」 do Digimon{BR}sobe +15"}
+{"jp": "デジモンの 「すばやさ」を{BR}+20する", "pt": "O「Agilidade」 do Digimon{BR}sobe +20"}
+{"jp": "デジモンの 「すばやさ」を{BR}+30する", "pt": "O「Agilidade」 do Digimon{BR}sobe +30"}
+{"jp": "{0x0123}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Sombra{BR}sobe um pouco"}
+{"jp": "{0x0123}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Sombra{BR}sobe"}
+{"jp": "{0x0123}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Sombra{BR}sobe bastante"}
+{"jp": "{0x0123}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Sombra{BR}sobe muito"}
+{"jp": "{0x0123}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Sombra{BR}sobe muito mais"}
+{"jp": "{0x0138}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Luz{BR}sobe um pouco"}
+{"jp": "{0x0138}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Luz{BR}sobe"}
+{"jp": "{0x0138}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Luz{BR}sobe bastante"}
+{"jp": "{0x0138}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Luz{BR}sobe muito"}
+{"jp": "{0x0138}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Luz{BR}sobe muito mais"}
+{"jp": "{0x013A}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Máquina{BR}sobe um pouco"}
+{"jp": "{0x013A}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Máquina{BR}sobe"}
+{"jp": "{0x013A}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Máquina{BR}sobe bastante"}
+{"jp": "{0x013A}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Máquina{BR}sobe muito"}
+{"jp": "{0x013A}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Máquina{BR}sobe muito mais"}
+{"jp": "{0x011E}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Fogo{BR}sobe um pouco"}
+{"jp": "{0x011E}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Fogo{BR}sobe"}
+{"jp": "{0x011E}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Fogo{BR}sobe bastante"}
+{"jp": "{0x011E}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Fogo{BR}sobe muito"}
+{"jp": "{0x011E}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Fogo{BR}sobe muito mais"}
+{"jp": "{0x011F}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Raio{BR}sobe um pouco"}
+{"jp": "{0x011F}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Raio{BR}sobe"}
+{"jp": "{0x011F}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Raio{BR}sobe bastante"}
+{"jp": "{0x011F}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Raio{BR}sobe muito"}
+{"jp": "{0x011F}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Raio{BR}sobe muito mais"}
+{"jp": "{0x0121}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Água{BR}sobe um pouco"}
+{"jp": "{0x0121}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Água{BR}sobe"}
+{"jp": "{0x0121}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Água{BR}sobe bastante"}
+{"jp": "{0x0121}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Água{BR}sobe muito"}
+{"jp": "{0x0121}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Água{BR}sobe muito mais"}
+{"jp": "{0x0120}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Vento{BR}sobe um pouco"}
+{"jp": "{0x0120}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Vento{BR}sobe"}
+{"jp": "{0x0120}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Vento{BR}sobe bastante"}
+{"jp": "{0x0120}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Vento{BR}sobe muito"}
+{"jp": "{0x0120}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Vento{BR}sobe muito mais"}
+{"jp": "すべての ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de todos os elementos{BR}sobe muito"}
+{"jp": "「どく」に たいする{BR}たいせいが{BR}ふえる", "pt": "A resistência a{BR}「Veneno」{BR}sobe"}
+{"jp": "「どく」に たいする{BR}たいせいが{BR}そこそこ ふえる", "pt": "A resistência a{BR}「Veneno」{BR}sobe bastante"}
+{"jp": "「どく」に たいする{BR}たいせいが{BR}すごく ふえる", "pt": "A resistência a{BR}「Veneno」{BR}sobe muito mais"}
+{"jp": "「どく」に たいする{BR}たいせいが{BR}かなり ふえる", "pt": "A resistência a{BR}「Veneno」{BR}sobe muito"}
+{"jp": "「こんらん」に たいする{BR}たいせいが{BR}ふえる", "pt": "A resistência a{BR}「Confusão」{BR}sobe"}
+{"jp": "「こんらん」に たいする{BR}たいせいが{BR}そこそこ ふえる", "pt": "A resistência a{BR}「Confusão」{BR}sobe bastante"}
+{"jp": "「こんらん」に たいする{BR}たいせいが{BR}すごく ふえる", "pt": "A resistência a{BR}「Confusão」{BR}sobe muito mais"}
+{"jp": "「こんらん」に たいする{BR}たいせいが{BR}かなり ふえる", "pt": "A resistência a{BR}「Confusão」{BR}sobe muito"}
+{"jp": "「デス」に たいする{BR}たいせいが{BR}ふえる", "pt": "A resistência a{BR}「Morte」{BR}sobe"}
+{"jp": "「デス」に たいする{BR}たいせいが{BR}そこそこ ふえる", "pt": "A resistência a{BR}「Morte」{BR}sobe bastante"}
+{"jp": "「デス」に たいする{BR}たいせいが{BR}すごく ふえる", "pt": "A resistência a{BR}「Morte」{BR}sobe muito mais"}
+{"jp": "「デス」に たいする{BR}たいせいが{BR}かなり ふえる", "pt": "A resistência a{BR}「Morte」{BR}sobe muito"}
+{"jp": "「まひ」に たいする{BR}たいせいが{BR}ふえる", "pt": "A resistência a{BR}「Paralisia」{BR}sobe"}
+{"jp": "「まひ」に たいする{BR}たいせいが{BR}そこそこ ふえる", "pt": "A resistência a{BR}「Paralisia」{BR}sobe bastante"}
+{"jp": "「まひ」に たいする{BR}たいせいが{BR}すごく ふえる", "pt": "A resistência a{BR}「Paralisia」{BR}sobe muito mais"}
+{"jp": "「まひ」に たいする{BR}たいせいが{BR}かなり ふえる", "pt": "A resistência a{BR}「Paralisia」{BR}sobe muito"}
+{"jp": "「ねむり」に たいする{BR}たいせいが{BR}ふえる", "pt": "A resistência a{BR}「Sono」{BR}sobe"}
+{"jp": "「ねむり」に たいする{BR}たいせいが{BR}そこそこ ふえる", "pt": "A resistência a{BR}「Sono」{BR}sobe bastante"}
+{"jp": "「ねむり」に たいする{BR}たいせいが{BR}すごく ふえる", "pt": "A resistência a{BR}「Sono」{BR}sobe muito mais"}
+{"jp": "「ねむり」に たいする{BR}たいせいが{BR}かなり ふえる", "pt": "A resistência a{BR}「Sono」{BR}sobe muito"}
+{"jp": "「どく」「デス」「まひ」{BR}「こんらん」「ねむり」に{BR}たいする たいせいが{BR}すごく ふえる", "pt": "Resistência a Veneno,{BR}Morte, Paralisia,{BR}Confusão e Sono{BR}sobe muito mais"}
+{"jp": "ワザの{BR}めいちゅうりつが{BR}すこし あがる", "pt": "A precisão dos{BR}golpes{BR}sobe um pouco"}
+{"jp": "ワザの{BR}めいちゅうりつが{BR}あがる", "pt": "A precisão dos{BR}golpes{BR}sobe"}
+{"jp": "ワザの{BR}めいちゅうりつが{BR}そこそこ あがる", "pt": "A precisão dos{BR}golpes{BR}sobe bastante"}
+{"jp": "ワザの{BR}めいちゅうりつが{BR}かなり あがる", "pt": "A precisão dos{BR}golpes{BR}sobe muito"}
+{"jp": "ワザの{BR}めいちゅうりつが{BR}すごく あがる", "pt": "A precisão dos{BR}golpes{BR}sobe muito mais"}
+{"jp": "デジモンの{BR}かいひりつが{BR}すこし あがる", "pt": "A chance de fugir{BR}do Digimon{BR}sobe um pouco"}
+{"jp": "デジモンの{BR}かいひりつが{BR}あがる", "pt": "A chance de fugir{BR}do Digimon{BR}sobe"}
+{"jp": "デジモンの{BR}かいひりつが{BR}そこそこ あがる", "pt": "A chance de fugir{BR}do Digimon{BR}sobe bastante"}
+{"jp": "デジモンの{BR}かいひりつが{BR}かなり あがる", "pt": "A chance de fugir{BR}do Digimon{BR}sobe muito"}
+{"jp": "デジモンの{BR}かいひりつが{BR}すごく あがる", "pt": "A chance de fugir{BR}do Digimon{BR}sobe muito mais"}
+{"jp": "ワザの{BR}クリティカルりつが{BR}すこし あがる", "pt": "A taxa crítica dos{BR}golpes{BR}sobe um pouco"}
+{"jp": "ワザの{BR}クリティカルりつが{BR}あがる", "pt": "A taxa crítica dos{BR}golpes{BR}sobe"}
+{"jp": "ワザの{BR}クリティカルりつが{BR}そこそこ あがる", "pt": "A taxa crítica dos{BR}golpes{BR}sobe bastante"}
+{"jp": "ワザの{BR}クリティカルりつが{BR}かなり あがる", "pt": "A taxa crítica dos{BR}golpes{BR}sobe muito"}
+{"jp": "ワザの{BR}クリティカルりつが{BR}すごく あがる", "pt": "A taxa crítica dos{BR}golpes{BR}sobe muito mais"}
+{"jp": "バトルから{BR}すこし にげやすくなる", "pt": "Fugir da batalha{BR}é um pouco mais fácil"}
+{"jp": "バトルから{BR}にげやすくなる", "pt": "Fugir da batalha{BR}é mais fácil"}
+{"jp": "バトルから{BR}そこそこ にげやすくなる", "pt": "Fugir da batalha{BR}é bem mais fácil"}
+{"jp": "バトルから{BR}かなり にげやすくなる", "pt": "Fugir da batalha{BR}é muito mais fácil"}
+{"jp": "バトルから{BR}すごく にげやすくなる", "pt": "Fugir da batalha{BR}é super fácil"}
+{"jp": "ワザの{BR}ダメージが{BR}すこし あがる", "pt": "O dano dos golpes{BR}sobe um pouco"}
+{"jp": "ワザの{BR}ダメージが あがる", "pt": "O dano dos golpes{BR}sobe"}
+{"jp": "ワザの{BR}ダメージが{BR}そこそこ あがる", "pt": "O dano dos golpes{BR}sobe bastante"}
+{"jp": "ワザの{BR}ダメージが{BR}かなり あがる", "pt": "O dano dos golpes{BR}sobe muito"}
+{"jp": "ワザの{BR}ダメージが{BR}すごく あがる", "pt": "O dano dos golpes{BR}sobe muito mais"}
+{"jp": "バトルで てにはいる{BR}bitが すこしふえる", "pt": "O bit ganho em{BR}batalha sobe um pouco"}
+{"jp": "バトルで てにはいる{BR}bitが ふえる", "pt": "O bit ganho em{BR}batalha sobe"}
+{"jp": "バトルで てにはいる{BR}bitが そこそこふえる", "pt": "O bit ganho em{BR}batalha sobe bastante"}
+{"jp": "バトルで てにはいる{BR}bitが かなりふえる", "pt": "O bit ganho em{BR}batalha sobe muito"}
+{"jp": "バトルで てにはいる{BR}bitが すごくふえる", "pt": "O bit ganho em{BR}batalha sobe muito mais"}
+{"jp": "バトルで えられる{BR}しゅぞくEXPが{BR}すこし ふえる", "pt": "O EXP de atributo{BR}ganho em batalha{BR}sobe um pouco"}
+{"jp": "バトルで えられる{BR}しゅぞくEXPが{BR}ふえる", "pt": "O EXP de atributo{BR}ganho em batalha{BR}sobe"}
+{"jp": "バトルで えられる{BR}しゅぞくEXPが{BR}そこそこ ふえる", "pt": "O EXP de atributo{BR}ganho em batalha{BR}sobe bastante"}
+{"jp": "バトルで えられる{BR}しゅぞくEXPが{BR}かなり ふえる", "pt": "O EXP de atributo{BR}ganho em batalha{BR}sobe muito"}
+{"jp": "バトルで えられる{BR}しゅぞくEXPが{BR}すごく ふえる", "pt": "O EXP de atributo{BR}ganho em batalha{BR}sobe muito mais"}
+{"jp": "バトルで アイテムが{BR}ドロップされる かくりつが{BR}すこし ふえる", "pt": "A chance de item{BR}dropar em batalha{BR}sobe um pouco"}
+{"jp": "バトルで アイテムが{BR}ドロップされる かくりつが{BR}ふえる", "pt": "A chance de item{BR}dropar em batalha{BR}sobe"}
+{"jp": "バトルで アイテムが{BR}ドロップされる かくりつが{BR}そこそこ ふえる", "pt": "A chance de item{BR}dropar em batalha{BR}sobe bastante"}
+{"jp": "バトルで アイテムが{BR}ドロップされる かくりつが{BR}かなり ふえる", "pt": "A chance de item{BR}dropar em batalha{BR}sobe muito"}
+{"jp": "バトルで アイテムが{BR}ドロップされる かくりつが{BR}すごく ふえる", "pt": "A chance de item{BR}dropar em batalha{BR}sobe muito mais"}
+{"jp": "ワザで つかう{BR}MPを{BR}せつやくする", "pt": "Economiza o MP{BR}usado nos golpes"}
+{"jp": "ワザで つかう{BR}MPを{BR}かなり せつやくする", "pt": "Economiza muito o{BR}MP dos golpes"}
+{"jp": "ワザの こうかじかんが{BR}ながくなる", "pt": "O tempo de recarga{BR}dos golpes fica maior"}
+{"jp": "ワザの こうかじかんが{BR}かなり ながくなる", "pt": "Recarga de golpes{BR}bem mais lenta"}
+{"jp": "「どく」に{BR}ならなくなる", "pt": "Não cai mais no{BR}「Veneno」"}
+{"jp": "「まひ」に{BR}ならなくなる", "pt": "Não cai mais no{BR}「Paralisia」"}
+{"jp": "「こんらん」に{BR}ならなくなる", "pt": "Não cai mais no{BR}「Confusão」"}
+{"jp": "「ねむり」に{BR}ならなくなる", "pt": "Não cai mais no{BR}「Sono」"}
+{"jp": "「スタン」に{BR}ならなくなる", "pt": "Não cai mais no{BR}「Atordoamento」"}
+{"jp": "バトルで えられる{BR}しゅぞくEXPが{BR}とてつもなく ふえる", "pt": "O EXP de atributo{BR}ganho em batalha{BR}sobe demais"}
+{"jp": "とくせい なし", "pt": "Sem habilidade"}
+{"jp": "{0x0139}ぞくせいワザへの{BR}たいせいが{BR}すこし ふえる", "pt": "Resistência a golpes{BR}de Fera{BR}sobe um pouco"}
+{"jp": "{0x0139}ぞくせいワザへの{BR}たいせいが{BR}ふえる", "pt": "Resistência a golpes{BR}de Fera{BR}sobe"}
+{"jp": "{0x0139}ぞくせいワザへの{BR}たいせいが{BR}そこそこ ふえる", "pt": "Resistência a golpes{BR}de Fera{BR}sobe bastante"}
+{"jp": "{0x0139}ぞくせいワザへの{BR}たいせいが{BR}かなり ふえる", "pt": "Resistência a golpes{BR}de Fera{BR}sobe muito"}
+{"jp": "{0x0139}ぞくせいワザへの{BR}たいせいが{BR}すごく ふえる", "pt": "Resistência a golpes{BR}de Fera{BR}sobe muito mais"}
+{"jp": "かならず「デス」を{BR}ふせぐ", "pt": "Sempre evita{BR}a「Morte」"}
+{"jp": "ほのおの ダメージを{BR}10%へらす", "pt": "Reduz o dano de{BR}Fogo em 10%"}
+{"jp": "ほのおの ダメージを{BR}20%へらす{BR}ほかのとくせいの おなじ{BR}コウカを ムコウにする", "pt": "Reduz o dano de Fogo{BR}em 20% e anula o{BR}mesmo efeito de{BR}outra habilidade"}
+{"jp": "かみなりの ダメージを{BR}10%へらす", "pt": "Reduz o dano de{BR}Raio em 10%"}
+{"jp": "かみなりの ダメージを{BR}20%へらす{BR}ほかのとくせいの おなじ{BR}コウカを ムコウにする", "pt": "Reduz o dano de Raio{BR}em 20% e anula o{BR}mesmo efeito de{BR}outra habilidade"}
+{"jp": "みずの ダメージを{BR}10%へらす", "pt": "Reduz o dano de{BR}Água em 10%"}
+{"jp": "みずの ダメージを{BR}20%へらす{BR}ほかのとくせいの おなじ{BR}コウカを ムコウにする", "pt": "Reduz o dano de Água{BR}em 20% e anula o{BR}mesmo efeito de{BR}outra habilidade"}
+{"jp": "かぜの ダメージを{BR}10%へらす", "pt": "Reduz o dano de{BR}Vento em 10%"}
+{"jp": "かぜの ダメージを{BR}20%へらす{BR}ほかのとくせいの おなじ{BR}コウカを ムコウにする", "pt": "Reduz o dano de Vento{BR}em 20% e anula o{BR}mesmo efeito de{BR}outra habilidade"}
+{"jp": "むぞくせいワザの {BR}ダメージを 10%へらす", "pt": "Dano de golpes sem{BR}elemento -10%"}
+{"jp": "むぞくせいワザの {BR}ダメージを 20%へらす", "pt": "Dano de golpes sem{BR}elemento -20%"}
+{"jp": "HPの{BR}かいふくりょうを{BR}ふやす", "pt": "Aumenta a cura{BR}de HP"}
+{"jp": "HPの{BR}かいふくりょうを{BR}かなり ふやす", "pt": "Aumenta bastante{BR}a cura de HP"}
+{"jp": "しんかディスクを {BR}つかったときの{BR}ダメージを 10%ふやす", "pt": "Dano com Disco de{BR}Evolução +10%"}
+{"jp": "しんかディスクを {BR}つかったときの{BR}ダメージを 20%ふやす", "pt": "Dano com Disco de{BR}Evolução +20%"}
+{"jp": "バトルでの スキャンちが{BR}すこし ふえる", "pt": "O valor de scan{BR}da batalha sobe um pouco"}
+{"jp": "バトルでの スキャンちが{BR}かなり ふえる", "pt": "O valor de scan{BR}da batalha sobe bastante"}
+{"jp": "デジモンが とっぱつ{BR}しんかする{BR}かくりつが すこしあがる", "pt": "Chance de evoluir{BR}desperto{BR}sobe um pouco"}
+{"jp": "デジモンが とっぱつ{BR}しんかする{BR}かくりつが あがる{BR}ほかのとくせいの おなじ{BR}コウカを ムコウにする", "pt": "Chance de evoluir{BR}desperto sobe e{BR}anula o mesmo efeito{BR}de outra habilidade"}
+{"jp": "ファーム.グッズの{BR}せいこうりつが{BR}すこし あがる", "pt": "Sucesso de itens{BR}do Farm sobe um pouco"}
+{"jp": "ファーム.グッズの{BR}せいこうりつが{BR}すこし あがる{BR}ほかのとくせいの おなじ{BR}コウカを ムコウにする", "pt": "Sucesso de itens{BR}do Farm sobe um pouco{BR}e anula o mesmo{BR}efeito de outra{BR}habilidade"}
+{"jp": "すべての{BR}ステータスいじょうを{BR}むこうにする", "pt": "Anula todos os{BR}debuffs de status"}
+{"jp": "となりの レンジにいる{BR}なかまの 「こうげき」を{BR}ほんのすこし UPさせる{BR}(バトルのみ)", "pt": "O「Ataque」 do aliado{BR}vizinho sobe um tiquinho{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「こうげき」を{BR}すこし UPさせる{BR}(バトルのみ)", "pt": "O「Ataque」 do aliado{BR}vizinho sobe um pouco{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「こうげき」を{BR}UPさせる{BR}(バトルのみ)", "pt": "O「Ataque」 do aliado{BR}vizinho sobe{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「こうげき」を{BR}そこそこ UPさせる{BR}(バトルのみ)", "pt": "O「Ataque」 do aliado{BR}vizinho sobe bastante{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「こうげき」を{BR}かなり UPさせる{BR}(バトルのみ)", "pt": "O「Ataque」 do aliado{BR}vizinho sobe muito{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「ぼうぎょ」を{BR}すこし UPさせる{BR}(バトルのみ)", "pt": "O「Defesa」 do aliado{BR}vizinho sobe um pouco{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「ぼうぎょ」を{BR}UPさせる{BR}(バトルのみ)", "pt": "O「Defesa」 do aliado{BR}vizinho sobe{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「ぼうぎょ」を{BR}そこそこ UPさせる{BR}(バトルのみ)", "pt": "O「Defesa」 do aliado{BR}vizinho sobe bastante{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「ぼうぎょ」を{BR}かなり UPさせる{BR}(バトルのみ)", "pt": "O「Defesa」 do aliado{BR}vizinho sobe muito{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「せいしん」を{BR}ほんのすこし UPさせる{BR}(バトルのみ)", "pt": "O「Espírito」 do aliado{BR}vizinho sobe um tiquinho{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「せいしん」を{BR}すこし UPさせる{BR}(バトルのみ)", "pt": "O「Espírito」 do aliado{BR}vizinho sobe um pouco{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「せいしん」を{BR}UPさせる{BR}(バトルのみ)", "pt": "O「Espírito」 do aliado{BR}vizinho sobe{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「せいしん」を{BR}そこそこ UPさせる{BR}(バトルのみ)", "pt": "O「Espírito」 do aliado{BR}vizinho sobe bastante{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「せいしん」を{BR}かなり UPさせる{BR}(バトルのみ)", "pt": "O「Espírito」 do aliado{BR}vizinho sobe muito{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「すばやさ」を{BR}ほんのすこし UPさせる{BR}(バトルのみ)", "pt": "O「Agilidade」 do aliado{BR}vizinho sobe um tiquinho{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「すばやさ」を{BR}すこし UPさせる{BR}(バトルのみ)", "pt": "O「Agilidade」 do aliado{BR}vizinho sobe um pouco{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「すばやさ」を{BR}UPさせる{BR}(バトルのみ)", "pt": "O「Agilidade」 do aliado{BR}vizinho sobe{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「すばやさ」を{BR}そこそこ UPさせる{BR}(バトルのみ)", "pt": "O「Agilidade」 do aliado{BR}vizinho sobe bastante{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「すばやさ」を{BR}かなり UPさせる{BR}(バトルのみ)", "pt": "O「Agilidade」 do aliado{BR}vizinho sobe muito{BR}(só em batalha)"}
+{"jp": "となりの レンジにいる{BR}なかまの 「こうげき」を{BR}とてつもなく UPさせる{BR}(バトルのみ)", "pt": "O「Ataque」 do aliado{BR}vizinho sobe demais{BR}(só em batalha)"}
+{"jp": "サポートこうか なし", "pt": "Sem efeito de suporte"}

@@ -1,0 +1,160 @@
+{"jp": "すばやいカゼのチカラで{BR}2レンジの みかたに{BR}カウンターこうかをあたえる", "pt": "Vento rápido dá efeito{BR}de contra-ataque a{BR}2 aliados"}
+{"jp": "いてつくヤミのチカラで{BR}2レンジの みかたに{BR}カウンターこうかをあたえる", "pt": "Energia sombria{BR}gelada dá contra-ataque{BR}a 2 aliados"}
+{"jp": "もえたぎるホノオのチカラで{BR}3レンジの みかたに{BR}カウンターこうかをあたえる", "pt": "Fogo fervente dá{BR}contra-ataque a{BR}3 aliados"}
+{"jp": "ヒカリの かがやきで{BR}ココロのヤミを てらして{BR}3レンジを こんらんさせる", "pt": "Brilho da luz ilumina{BR}o coração e confunde{BR}3 alvos"}
+{"jp": "きんだんのゆうわくの{BR}エネルギーで 4レンジを{BR}こうげきする{0xFFEE}{0x00FD}こんらん{0xFFEE}", "pt": "Energia persuasiva de{BR}sedução ataca{BR}4 alvos{0xFFEE}{0x00FD}Confusão{0xFFEE}"}
+{"jp": "どくのあめを ふらせ{BR}3レンジを こうげきする{BR}{0xFFEE}{0x00FD}どく{0xFFEE}", "pt": "Faz chover chuva{BR}venenosa em 3 alvos{BR}{0xFFEE}{0x00FD}Veneno{0xFFEE}"}
+{"jp": "どくのコナを ばらまいて{BR}4レンジを こうげきする{BR}{0xFFEE}{0x00FD}どく{0xFFEE}", "pt": "Espalha pó venenoso{BR}em 4 alvos{BR}{0xFFEE}{0x00FD}Veneno{0xFFEE}"}
+{"jp": "マのヒトミで にらみつけ{BR}3レンジを いしにする{BR}{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Olhar demoníaco{BR}domina 3 alvos{BR}{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "みわくのおどりと{BR}あまいかおりで{BR}4レンジを マヒさせる", "pt": "Dança sedutora e{BR}cheiro doce paralisam{BR}4 alvos"}
+{"jp": "ねむりをさそうミズのアワで{BR}4レンジを つつみこむ{BR}{0xFFEE}{0x00FD}ねむり{0xFFEE}", "pt": "Espuma de água que{BR}induz sono envolve{BR}4 alvos{0xFFEE}{0x00FD}Sono{0xFFEE}"}
+{"jp": "ねむりにさそう うたを{BR}5レンジに ひびかせる{BR}{0xFFEE}{0x00FD}こてい{0x00FD}ねむり{0xFFEE}", "pt": "Canto que induz sono{BR}ecoja em 5 alvos{BR}{0xFFEE}{0x00FD}fixo{0x00FD}Sono{0xFFEE}"}
+{"jp": "いやしのあめを ふらせ{BR}3レンジの みかたの{BR}HPをかいふく", "pt": "Faz chover chuva{BR}curativa e restaura{BR}o HP de 3 aliados"}
+{"jp": "セイなる いやしのチカラで{BR}4レンジの みかたの{BR}HPをかいふく", "pt": "Com poder sagrado de{BR}cura, restaura o HP{BR}de 4 aliados"}
+{"jp": "カミの いやしのチカラで{BR}5レンジの みかたの{BR}HPをかいふく{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Com poder de cura{BR}divina restaura o HP{BR}de 5 aliados{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "ナノマシンの ちゆりょくで{BR}3レンジの みかたの{BR}HPをかいふく", "pt": "Com nanomáquinas de{BR}reparo restaura o HP{BR}de 3 aliados"}
+{"jp": "だいちの いやしのチカラで{BR}4レンジの みかたの{BR}HPをかいふく", "pt": "Com poder de cura da{BR}terra restaura o HP{BR}de 4 aliados"}
+{"jp": "ヒカリのチカラで{BR}1レンジの みかたの{BR}MPをかいふく", "pt": "Com poder da luz{BR}restaura o MP de{BR}1 aliado"}
+{"jp": "ヤミのチカラで{BR}1レンジの みかたの{BR}MPをかいふく", "pt": "Com poder sombrio{BR}restaura o MP de{BR}1 aliado"}
+{"jp": "アイをこめて だきしめ{BR}1レンジの みかたを{BR}ふっかつさせる", "pt": "Abraça com amor e{BR}ressuscita{BR}1 aliado"}
+{"jp": "せいめいのチカラをひめた{BR}つなみで5レンジのみかたを{BR}ふっかつさせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Tsunami com poder da{BR}vida ressuscita{BR}5 aliados{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "ヤミのテで シのせかいから{BR}1レンジの みかたを{BR}ひきあげて ふっかつさせる", "pt": "Com mão sombria puxa{BR}1 aliado do mundo da{BR}morte e ressuscita"}
+{"jp": "デンキショックりょうほうで{BR}3レンジの みかたを{BR}ふっかつさせる", "pt": "Choque elétrico duplo{BR}ressuscita{BR}3 aliados"}
+{"jp": "いやしのカゼの チカラで{BR}3レンジの みかたの{BR}どく と HPを かいふく", "pt": "Vento curativo cura{BR}veneno e restaura HP{BR}de 3 aliados"}
+{"jp": "ジュジュツの チカラで{BR}3レンジの みかたの{BR}どく と HPを かいふく", "pt": "Artes místicas curam{BR}veneno e restauram HP{BR}de 3 aliados"}
+{"jp": "ヒカリのはどうで5レンジの{BR}みかたの ステータスと{BR}HPを かいふく{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Onda de luz restaura{BR}status e HP de{BR}5 aliados{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "ナノマシンの ちゆりょくで{BR}4レンジの みかたの{BR}ステータスとHPをかいふく", "pt": "Nanomáquinas de reparo{BR}restauram status e HP{BR}de 4 aliados"}
+{"jp": "せなかの だいシュリケンで{BR}3レンジを またたく まに{BR}きりさく{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Grande shuriken das{BR}costas corta 3 alvos{BR}num piscar{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "おおきな くちばしで{BR}1レンジを はさみ{BR}ひねりあげる{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "Grande bico prende{BR}1 alvo e torce{BR}pra cima{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "うつくしい はなふぶきで{BR}ゆだんさせ 3レンジに{BR}ヒカリをはなつ{0xFFEE}{0x00FD}ねむり{0xFFEE}", "pt": "Sopro de flores lindo{BR}relaxa e solta luz{BR}em 3 alvos{0xFFEE}{0x00FD}Sono{0xFFEE}"}
+{"jp": "こうねつの ねっぷうを{BR}くちからはいて 3レンジを{BR}こうげきする{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Cospe baforada de{BR}calor e ataca{BR}3 alvos{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "りょうみみのブレードで{BR}いっしゅんのうちに{BR}3レンジをきりさく{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Lâminas das duas{BR}orelhas cortam 3 alvos{BR}num instante{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "ぜんしんからヒカリかがやく{BR}エネルギーは をだして{BR}4レンジを せんめつする", "pt": "Onda brilhante do{BR}corpo inteiro extermina{BR}4 alvos"}
+{"jp": "けはいをけして するどい{BR}ツメで 1レンジを{BR}きりさく{0xFFEE}{0x00FD}2かい{0x00FD}デス{0xFFEE}", "pt": "Garras afiadas sem{BR}presença cortam 1 alvo{BR}duas vezes{0xFFEE}{0x00FD}2x{0x00FD}Morte{0xFFEE}"}
+{"jp": "ラテンのリズムにのりながら{BR}はげしいパンチを2レンジに{BR}おみまいする{0xFFEE}{0x00FD}こんらん{0xFFEE}", "pt": "No ritmo latino acerta{BR}2 alvos com socos{BR}fortes{0xFFEE}{0x00FD}Confusão{0xFFEE}"}
+{"jp": "ホノオのチカラを{BR}バクハツさせ 3レンジを{BR}ばくえんでのみこむ", "pt": "Explode o fogo e{BR}engole 3 alvos na{BR}boca explosiva"}
+{"jp": "6ぽんある うでから{BR}ハリテをくりだし2レンジを{BR}はげしくうちすえる{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Dos 6 braços saem{BR}golpes fortes em{BR}2 alvos duas vezes{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "りょううでから こうねつの{BR}ホノオをふきだし{BR}2レンジを やきはらう", "pt": "Dos dois braços jorra{BR}fogo caloroso e{BR}incinera 2 alvos"}
+{"jp": "みずからを ホノオの{BR}ロケットにして 1レンジに{BR}とつげきする{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "Vira-se em foguete de{BR}fogo e investe em{BR}1 alvo{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "1レンジの もくひょうに{BR}むかい せいかくむひに{BR}とつげきこうげきをする", "pt": "De frente pro alvo de{BR}1, investida certeira{BR}e fiel"}
+{"jp": "おもいクレーンをふりまわし{BR}3レンジに たたきつけて{BR}こうげきする", "pt": "Gira a pesada grua e{BR}bate em 3 alvos"}
+{"jp": "ヤミのべつくうかんを{BR}うみだし 3レンジを{BR}ふうじこめて ハカイする", "pt": "Cria um espaço vazio{BR}sombrio e sela 3 alvos,{BR}destroindo-os"}
+{"jp": "せなかのけんをあやつり{BR}トリッキーに 1レンジを{BR}こうげき{0xFFEE}{0x00FD}3かい{0x00FD}こんらん{0xFFEE}", "pt": "Manobra a espada das{BR}costas e ataca 1 alvo{BR}3 vezes{0xFFEE}{0x00FD}3x{0x00FD}Confusão{0xFFEE}"}
+{"jp": "りょうての じゃがんから{BR}ヤミのヤをうち 1レンジを{BR}こうげきする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Dos dois punhos sai{BR}seta sombria: ataca{BR}1 alvo duas vezes{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "りょうての じゃがんから{BR}シのヤをうち 2レンジを{BR}こうげきする{0xFFEE}{0x00FD}2かい{0x00FD}デス{0xFFEE}", "pt": "Dos dois punhos sai{BR}seta da morte: ataca{BR}2 alvos 2x{0xFFEE}{0x00FD}2x{0x00FD}Morte{0xFFEE}"}
+{"jp": "フのエネルギーをあつめ{BR}つくったヤミのたまをはなち{BR}5レンジをほろぼす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Reúne energia negativa{BR}e solta esfera sombria:{BR}destrói 5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "じごくのまじゅうをよびだし{BR}1レンジに ざんこくな{BR}さばきをくだす{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "Invoca fera do inferno{BR}e desfere julgamento{BR}implacável em 1 alvo{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "こんとんから よびだした{BR}ヤミのホノオで 5レンジを{BR}やきつくす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Fogo sombrio da{BR}confusão incinera{BR}5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "すべてをむしばむ{BR}アンコクのガスで3レンジの{BR}データをハカイする{0xFFEE}{0x00FD}どく{0xFFEE}", "pt": "Gás sombrio que corrói{BR}tudo destrói os dados{BR}de 3 alvos{0xFFEE}{0x00FD}Veneno{0xFFEE}"}
+{"jp": "きょうりょくなホノオの{BR}たまをはなち 3レンジを{BR}くうかんごと せんめつする", "pt": "Solta forte bola de{BR}fogo e extermina{BR}3 alvos com o espaço"}
+{"jp": "きょうりょくなヤミのたまを{BR}はなち 3レンジをくうかん{BR}ごとせんめつする{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Solta forte esfera sombria e extermina{BR}3 alvos e o espaço{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "みぎうでのランスに ヤミの{BR}チカラをこめ 1レンジを{BR}またたく まに きりさく", "pt": "Lança da mão direita{BR}com poder sombrio corta{BR}1 alvo num instante"}
+{"jp": "あいようのショットガン{BR}「ベレンヘーナ」2ちょうで{BR}2レンジにショット{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Espingarda amada{BR}「ベレンヘーナ」dupla atira{BR}em 2 alvos{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "じゃしんのチカラでじかんの{BR}ながれをこわし 5レンジを{BR}ハカイしつくす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Com poder demoníaco{BR}quebra o fluxo do tempo{BR}e arrasa 5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "りょうかたから じごくの{BR}ホノオをうちだし3レンジを{BR}やきつくす{0xFFEE}{0x00FD}こんらん{0xFFEE}", "pt": "Dos ombros sai fogo do{BR}inferno e incinera{BR}3 alvos{0xFFEE}{0x00FD}Confusão{0xFFEE}"}
+{"jp": "セイなるじょうかのチカラで{BR}3レンジにヒカリとホノオを{BR}サクレツさせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Com energia sagrada{BR}evoluída faz luz e fogo{BR}crepitarem em 3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "あいようのツエから はなつ{BR}まぼろしの{0x0115}で 1レンジを{BR}こうげき{0xFFEE}{0x00FD}3かい{0x00FD}こんらん{0xFFEE}", "pt": "Do cajado amado sai{BR}técnicas ilusórias:{BR}ataca 1 alvo 3x{0xFFEE}{0x00FD}3x{0x00FD}Confusão{0xFFEE}"}
+{"jp": "セイなるたて「イージス」{BR}から ヒカリのエネルギーを{BR}はなち 4レンジをこうげき", "pt": "Do escudo sagrado{BR}「Aegis」 sai luz:{BR}ataca 4 alvos"}
+{"jp": "つるぎをふって うみだした{BR}ヒカリのしょうげきはで{BR}2レンジをきりさく{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Onda de choque de luz{BR}da espada corta{BR}2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "つかいまの クダギツネを{BR}はなち 3レンジを{BR}すばやく きりさく", "pt": "Solta a cobra raposa{BR}e corta 3 alvos{BR}rápido"}
+{"jp": "つかいまの クダギツネを{BR}はなち 3レンジを{BR}はげしくきりきざむ{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Solta a cobra raposa{BR}e fere 3 alvos{BR}com força{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "エネルギーじょうのつるぎ{BR}「ブルトガング」でするどく{BR}3レンジをきりさく{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Espada de energia{BR}「Burtgang」 afiada corta{BR}3 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "まほうのホウキのひとふりで{BR}うみだしたヒカリのはどうで{BR}4レンジをふきとばす{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Varrida da vassoura{BR}mágica solta onda e{BR}leva 4 alvos{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "たいきのエネルギーをあつめ{BR}つくった ホノオのたまを{BR}はなち3レンジをやきつくす", "pt": "Reúne energia do ar{BR}e solta bola de fogo:{BR}incinera 3 alvos"}
+{"jp": "2つの キャノンほうから{BR}つよいエネルギーはをはなち{BR}3レンジを バクハする", "pt": "Dos 2 canhões jorra{BR}forte onda de energia:{BR}explode 3 alvos"}
+{"jp": "くちから うずまく{BR}ヒカリのエネルギーをはなち{BR}2レンジを うちほろぼす", "pt": "Da boca sai espiral{BR}de energia de luz:{BR}destrói 2 alvos"}
+{"jp": "あいてをけしさる ゆうごう{BR}ビームで 3レンジを{BR}バクハする{0xFFEE}{0x00FD}こてい{0x00FD}デス{0xFFEE}", "pt": "Feixe de fusão que{BR}enlouquece: explode{BR}3 alvos{0xFFEE}{0x00FD}fixo{0x00FD}Morte{0xFFEE}"}
+{"jp": "オーロラのように きらめく{BR}こうごうしいヒカリのたまを{BR}1レンジに はなつ{0xFFEE}{0x00FD}3かい{0xFFEE}", "pt": "Esfera de luz rica{BR}cintila como aurora:{BR}acerta 1 alvo 3x{0xFFEE}{0x00FD}3x{0xFFEE}"}
+{"jp": "どしゃぶりの どくのあめを{BR}ふらせて 3レンジを{BR}こうげき{0xFFEE}{0x00FD}こてい{0x00FD}どく{0xFFEE}", "pt": "Desce chuva venenosa{BR}torrencial: ataca{BR}3 alvos{0xFFEE}{0x00FD}fixo{0x00FD}Veneno{0xFFEE}"}
+{"jp": "せなかの キャノンほうから{BR}ホノオのたまを はっしゃし{BR}2レンジをこうげき{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Dos canhões das costas{BR}dispara bolas de fogo:{BR}ataca 2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "きゅうきょくの セイなる{BR}つるぎ「オメガブレード」で{BR}4レンジを りょうだんする", "pt": "Com a espada sagrada{BR}suprema「Omega Blade」{BR}destrói 4 alvos"}
+{"jp": "Cアームにぜんエネルギーを{BR}あつめ 1レンジを{BR}まっぷたつに きる{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "No braço C concentra{BR}toda energia e corta{BR}1 alvo ao meio{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "かやくをつめたブリットがた{BR}ハンマーで1レンジをたたき{BR}コナゴナにする{0xFFEE}{0x00FD}こんらん{0xFFEE}", "pt": "Martelo de projéteis{BR}esmaga 1 alvo em{BR}pedaços{0xFFEE}{0x00FD}Confusão{0xFFEE}"}
+{"jp": "データをハカイする ヤミの{BR}ヤをれんしゃして1レンジを{BR}オセンする{0xFFEE}{0x00FD}3かい{0x00FD}マヒ{0xFFEE}", "pt": "Setas sombrias que{BR}destroem dados atiram{BR}1 alvo e contaminam 3x{0xFFEE}{0x00FD}3x{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "ぜんしんのエネルギーを{BR}あつめはっしゃし5レンジを{BR}だいバクハツさせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Reúne energia do corpo{BR}inteiro e dispara:{BR}explode 5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "じょうかの チカラをもつ{BR}ぐれんのホノオで5レンジを{BR}やきはらう{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Fogo selvagem com{BR}energia evoluída:{BR}incinera 5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "ぼうそうする いかりの{BR}ホノオで 2レンジを{BR}やきはらう{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Fogo de raiva{BR}enfurecida incinera{BR}2 alvos duas vezes{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "カゼをきる はやさで{BR}かそくして カタいヨロイで{BR}3レンジにとつげきこうげき", "pt": "Acelera cortando o ar{BR}e investe com armadura{BR}dura em 3 alvos"}
+{"jp": "セイなる キをサクレツさせ{BR}5レンジを うちほろぼす{BR}{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Cria luz sagrada e{BR}destrói 5 alvos{BR}{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "りょうかたの おおがた{BR}ミサイルをうち 5レンジを{BR}だいバクハツさせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Mísseis gigantes dos{BR}ombros explodem{BR}5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "りょうかたの ヤミの{BR}ミサイルをうち 5レンジを{BR}だいバクハツさせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Mísseis sombrios dos{BR}ombros explodem{BR}5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "こがたプクモンを あめの{BR}ようにふらせて 3レンジを{BR}チクチクつきさす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Espalha Pukumon como{BR}chuva e fura 3 alvos{BR}pinicando{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "あたまのターバンをじざいに{BR}あやつり 1レンジを{BR}こうげき{0xFFEE}{0x00FD}3かい{0x00FD}ねむり{0xFFEE}", "pt": "Manobra o turbante da{BR}cabeça e ataca{BR}1 alvo 3x{0xFFEE}{0x00FD}3x{0x00FD}Sono{0xFFEE}"}
+{"jp": "するどいハサミに チカラを{BR}あつめ くうかんレベルで{BR}1レンジをきりさく{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "Tesouras afiadas com{BR}força cortam 1 alvo{BR}no nível do espaço{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "セボネのホネを こうそくで{BR}かいてんさせ 4レンジへ{BR}はなち きりさく{0xFFEE}{0x00FD}どく{0xFFEE}", "pt": "Gira o osso Sebone{BR}rápido e corta{BR}4 alvos{0xFFEE}{0x00FD}Veneno{0xFFEE}"}
+{"jp": "すさまじいデンキのチカラを{BR}ツノにあつめイッキにはなち{BR}3レンジをこうげき{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Selava raio nos chifres{BR}e solta tudo de uma:{BR}ataca 3 alvos{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "カタい メタルのコブシから{BR}くりだされる パンチを{BR}3レンジにあびせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Socos de punho de{BR}metal duro acertam{BR}3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "りょううでの ブレードに{BR}ヒカリのチカラを こめて{BR}3レンジを きりきざむ", "pt": "Lâminas das duas mãos{BR}com poder da luz{BR}fere 3 alvos"}
+{"jp": "エネルギーのぎょらいを{BR}はっしゃして 5レンジを{BR}だいバクハツさせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Dispara um rugido de{BR}energia e explode{BR}5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "きょだいな ざんばとう{BR}「りゅうざんまる」で{BR}2レンジを せつだん{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "Com a gigantesca{BR}mangual「Ryuzanmaru」{BR}secciona 2 alvos{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "するどく きょだいなツメで{BR}すばやく チカラづよく{BR}2レンジをきりさく{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Garras gigantes afiadas{BR}cortam 2 alvos rápido{BR}e com força 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "「バトルアックス」を{BR}ふりまわし チカラまかせに{BR}4レンジに なげつける", "pt": "Gira o「Battle Axe」e{BR}joga com força em{BR}4 alvos"}
+{"jp": "ししのとうきを たんとう{BR}「おとこだましい」にこめて{BR}2レンジをはげしくきりさく", "pt": "Espírito de leão na{BR}mão: fere 2 alvos{BR}com força"}
+{"jp": "せなかのぶき「ミョルニル」{BR}を 2レンジに たたきつけ{BR}うちくだく{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Arma das costas{BR}「Mjolnir」 esmaga{BR}2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "ムチのさきを するどい{BR}レイピアにして 1レンジを{BR}きりさく{0xFFEE}{0x00FD}2かい{0x00FD}こんらん{0xFFEE}", "pt": "Vira a ponta do chicote{BR}em rapieira e corta{BR}1 alvo 2x{0xFFEE}{0x00FD}2x{0x00FD}Confusão{0xFFEE}"}
+{"jp": "エモノのじゆうをうばう{BR}デンゲキを1レンジにはなつ{BR}{0xFFEE}{0x00FD}MPドレイン{0x00FD}マヒ{0xFFEE}", "pt": "Choque que rouba a{BR}liberdade da presa:{BR}acerta 1 alvo{0xFFEE}{0x00FD}MP Drain{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "イカヅチでつくられた ヤを{BR}なげつけて 1レンジに{BR}さばきをくだす{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Joga seta feita de{BR}relâmpago e julga{BR}1 alvo 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "ヤミのチカラにみちた{BR}くろい イカヅチのヤを{BR}1レンジに なげつける", "pt": "Joga seta negra de{BR}relâmpago com poder{BR}sombrio em 1 alvo"}
+{"jp": "こうねつのヤをセイなるユミ{BR}「ムスペルヘイム」から{BR}1レンジにはなつ{0xFFEE}{0x00FD}3かい{0xFFEE}", "pt": "Seta de calor do arco{BR}sagrado「Muspelheim」{BR}acerta 1 alvo 3x{0xFFEE}{0x00FD}3x{0xFFEE}"}
+{"jp": "はなさきのたいほうから{BR}きょうりょくなエネルギーを{BR}はなち 4レンジをこうげき", "pt": "Do canhão da boca jorra{BR}forte energia e ataca{BR}4 alvos"}
+{"jp": "くちから いてつくレイキを{BR}はきだし 5レンジを{BR}こおりづけにする{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Cuspe energia gelada e{BR}congela 5 alvos{BR}de uma vez{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "むねの はっしゃこうから{BR}ヤミのたまを はっしゃし{BR}3レンジを ハカイする", "pt": "Do canhão do peito{BR}dispara esfera sombria:{BR}destrói 3 alvos"}
+{"jp": "きりつけたものをこおらせる{BR}マけんで 2レンジを{BR}きりさく{0xFFEE}{0x00FD}2かい{0x00FD}ねむり{0xFFEE}", "pt": "Corta gelando o que{BR}já cortou: 2 alvos{BR}2x{0xFFEE}{0x00FD}2x{0x00FD}Sono{0xFFEE}"}
+{"jp": "てにした きょだいなホコを{BR}かるがるとあやつり{BR}1レンジをはげしくきりさく", "pt": "Maneja com leveza a{BR}gigante lança e corta{BR}1 alvo com força"}
+{"jp": "うけたあいての せんいを{BR}うばう ハートのたまを{BR}3レンジに まく{0xFFEE}{0x00FD}ねむり{0xFFEE}", "pt": "Esfera de coração que{BR}rouba o ímpeto do{BR}alvo: 3 alvos{0xFFEE}{0x00FD}Sono{0xFFEE}"}
+{"jp": "きょうりょくな おんぱを{BR}はなち 3レンジの{BR}データをハカイする{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Solta ondas sonoras{BR}fortes e destrói os{BR}dados de 3 alvos{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "あいてをミイラのように{BR}してしまうガスで3レンジを{BR}こうげき{0xFFEE}{0x00FD}HPドレイン{0xFFEE}", "pt": "Gás que vira o inimigo{BR}em múmia ataca{BR}3 alvos{0xFFEE}{0x00FD}HP Drain{0xFFEE}"}
+{"jp": "{0x0113}の ブキミなくちから{BR}さけびごえをあげ5レンジを{BR}こうげきする{0xFFEE}{0x00FD}こてい{0x00FD}マヒ{0xFFEE}", "pt": "Grita estranha da boca{BR}do corpo atinge{BR}5 alvos{0xFFEE}{0x00FD}fixo{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "マのたて「ゴーゴン」から{BR}ヤミはどうをはなち2レンジ{BR}をこうげき{0xFFEE}{0x00FD}2かい{0x00FD}どく{0xFFEE}", "pt": "Do escudo「Gorgon」sai{BR}onda sombria: ataca{BR}2 alvos 2x{0xFFEE}{0x00FD}2x{0x00FD}Veneno{0xFFEE}"}
+{"jp": "くちから ヤミの{BR}エネルギーのたまを はなち{BR}3レンジを バクハする", "pt": "Da boca sai esfera{BR}de energia sombria:{BR}explode 3 alvos"}
+{"jp": "ヤミのコウモリをあやつり{BR}3レンジを こうげきする{BR}{0xFFEE}{0x00FD}こてい{0x00FD}MPドレイン{0xFFEE}", "pt": "Maneja morcego sombrio{BR}e ataca 3 alvos{BR}{0xFFEE}{0x00FD}fixo{0x00FD}MP Drain{0xFFEE}"}
+{"jp": "デジモンのレイを よびだし{BR}3レンジに はなって{BR}こうげきする{0xFFEE}{0x00FD}ねむり{0xFFEE}", "pt": "Invoca o espírito de{BR}um Digimon e ataca{BR}3 alvos{0xFFEE}{0x00FD}Sono{0xFFEE}"}
+{"jp": "コウモリのかたちの ダーク{BR}エネルギーで 3レンジを{BR}やきはらう{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Energia escura em{BR}forma de morcego{BR}incinera 3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "もうどくのスミを{BR}はっしゃして 2レンジを{BR}オセンする{0xFFEE}{0x00FD}どく{0xFFEE}", "pt": "Dispara tinta{BR}mortífera e contamina{BR}2 alvos{0xFFEE}{0x00FD}Veneno{0xFFEE}"}
+{"jp": "ジュリョクのこもった{BR}おふだを 2レンジにはり{BR}バクハする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Gruda talismãs com{BR}poder místico em 2{BR}alvos e explode 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "りょうてから れんぞくして{BR}ビームをはなち 2レンジを{BR}こうげきする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Feixes em sequência das{BR}duas mãos atacam{BR}2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "ホーミングする ミサイルを{BR}はっしゃして 2レンジを{BR}バクハする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Dispara míssil{BR}teleguiado e explode{BR}2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "ホーミングする ヤミの{BR}ミサイルで 3レンジを{BR}だいバクハする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Mísseis sombrios{BR}teleguiados explodem{BR}3 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "アームから エネルギーの{BR}ヤイバを はっしゃして{BR}2レンジを きりさく", "pt": "Do braço dispara{BR}lâmina de energia:{BR}corta 2 alvos"}
+{"jp": "グローブがたの バクダンを{BR}なげつけ 1レンジを{BR}バクハする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Joga bomba esférica e{BR}explode 1 alvo{BR}duas vezes{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "うでの「サイコブラスター」{BR}からのほうげきで3レンジを{BR}バクハする{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Canhão「Psycho{BR}Blaster」explode{BR}3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "うちゅうのチカラを こめた{BR}いんせきだんで 2レンジを{BR}こうげきする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Bala de meteorito com{BR}poder cósmico ataca{BR}2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "ちょうきょうりょくな{BR}バクダンを てでなげつけて{BR}3レンジを バクハする", "pt": "Joga com as mãos uma{BR}bomba super potente:{BR}explode 3 alvos"}
+{"jp": "ゆびさきから こがたの{BR}バクダンをはなち1レンジを{BR}こうげき{0xFFEE}{0x00FD}3かい{0x00FD}こんらん{0xFFEE}", "pt": "Da ponta do dedo sai{BR}pequena bomba: ataca{BR}1 alvo 3x{0xFFEE}{0x00FD}3x{0x00FD}Confusão{0xFFEE}"}
+{"jp": "CPUウィルスでつくった{BR}バクダンをなげ 1レンジを{BR}こうげき{0xFFEE}{0x00FD}2かい{0x00FD}どく{0xFFEE}", "pt": "Bomba feita com vírus{BR}de CPU ataca{BR}1 alvo 2x{0xFFEE}{0x00FD}2x{0x00FD}Veneno{0xFFEE}"}
+{"jp": "りょううでから ヤミの{BR}ミサイルをはなち2レンジを{BR}バクハする{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Dos dois braços solta{BR}mísseis sombrios e{BR}explode 2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "むねのほうもんから ヤミの{BR}ホノオをうち 5レンジを{BR}やきつくす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Do canhão do peito sai{BR}fogo sombrio e incinera{BR}5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "みぎうでから ミサイルを{BR}れんしゃして 1レンジを{BR}ホノオにつつむ{0xFFEE}{0x00FD}3かい{0xFFEE}", "pt": "Da mão direita dispara{BR}mísseis em rajada:{BR}1 alvo em fogo 3x{0xFFEE}{0x00FD}3x{0xFFEE}"}
+{"jp": "きょだいなホノオのたまを{BR}くちからはなち 2レンジを{BR}もやしつくす", "pt": "Solta gigante bola de{BR}fogo da boca e{BR}calcina 2 alvos"}
+{"jp": "ひだりうでのリボルバーから{BR}ホノオのたまを3れんしゃし{BR}2レンジを やきつくす", "pt": "Revólver da mão{BR}esquerda atira 3 bolas{BR}de fogo: 2 alvos"}
+{"jp": "りょううでから ミサイルを{BR}はっしゃして 3レンジを{BR}むさべつこうげき{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Dos dois braços dispara{BR}mísseis: ataque sem{BR}misericórdia 3 alvos{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "せなかの しょくぶつから{BR}タマゴのようなものをはなち{BR}3レンジをこうげき{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Da planta das costas{BR}sai algo como ovo:{BR}ataca 3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "りょうてのはなを じゅうに{BR}して エネルギーだんを{BR}1レンジに はなつ{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "As duas mãos viram{BR}boca e disparam energia{BR}em 1 alvo 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "アキカンのバズーカから{BR}ウンチを 1レンジに{BR}うちはなつサイアクこうげき", "pt": "Do bazuca Akikan cospe{BR}cocô em 1 alvo:{BR}ataque péssimo"}
+{"jp": "むすうのいんせきを よび{BR}5レンジに ふりそそぎ{BR}ひのうみにする{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Chama vários meteoros{BR}e despeja em 5 alvos,{BR}mar de lava{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "うでにしこんだ レイピアで{BR}まいおどりながら1レンジを{BR}きりきざむ{0xFFEE}{0x00FD}3かい{0xFFEE}", "pt": "Com a rapieira no braço{BR}dança e fere{BR}1 alvo 3x{0xFFEE}{0x00FD}3x{0xFFEE}"}
+{"jp": "こがたのはなを{BR}シュリケンのようにとばして{BR}3レンジをきりさく{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Dispara pequena flor{BR}como shuriken e corta{BR}3 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "マメモンを バクダンとして{BR}なげつけ 1レンジを{BR}バクハする{0xFFEE}{0x00FD}3かい{0xFFEE}", "pt": "Joga Mamemon como{BR}bomba e explode{BR}1 alvo 3x{0xFFEE}{0x00FD}3x{0xFFEE}"}
+{"jp": "はもののように するどい{BR}クモのいとで 3レンジを{BR}きりさく{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Fio de aranha afiado{BR}como dente corta{BR}3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "ざんぞうがのこるような{BR}ちょうスピードで3レンジを{BR}まうようにきりきざむ{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Na velocidade que deixa{BR}fantasmas, gira e fere{BR}3 alvos{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "おおきな クサリガマで{BR}タマシイごと 2レンジを{BR}きりさく{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "Grande foice corrente{BR}corta 2 alvos com a{BR}alma{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "ちょうしんどうはを はなち{BR}5レンジの データを{BR}ハカイしつくす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Solta onda de{BR}ultra vibração e arrasa{BR}os dados de 5 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "ししのとうきと マシンの{BR}パワーをあわせ 2レンジに{BR}キックをあびせる{0xFFEE}{0x00FD}2かい{0xFFEE}", "pt": "Força do leão e da{BR}máquina junta acerta{BR}chutes em 2 alvos 2x{0xFFEE}{0x00FD}2x{0xFFEE}"}
+{"jp": "きょだいな てっきゅうを{BR}はなち 3レンジに{BR}げきとつさせる{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Dispara gigante esfera{BR}metálica: colisão com{BR}3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "かざんの ふんかのような{BR}バクハツてきな パワーで{BR}3レンジに たいあたりする", "pt": "Com poder de erupção{BR}vulcânica investe em{BR}3 alvos"}
+{"jp": "おおきく カタいツノに{BR}デンキのチカラをこめて{BR}2レンジを こうげきする", "pt": "Selava raio nos{BR}chifres duros e{BR}ataca 2 alvos"}
+{"jp": "おおきくがんじょうなツノに{BR}デンキのチカラをこめて{BR}2レンジを こうげきする", "pt": "Selava raio nos{BR}chifres resistentes{BR}e ataca 2 alvos"}
+{"jp": "つよい うでのチカラで{BR}ホコをなげつけ 1レンジを{BR}きりさく{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Com braços fortes joga{BR}lança e corta 1 alvo{BR}{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "するどいツメを れんぞくで{BR}くりだし 1レンジを{BR}きりさく{0xFFEE}{0x00FD}3かい{0xFFEE}", "pt": "Garras afiadas em{BR}sequência cortam{BR}1 alvo 3x{0xFFEE}{0x00FD}3x{0xFFEE}"}
+{"jp": "ヤミのチカラをこめたツメを{BR}れんぞくで くりだし{BR}1レンジをきりさく{0xFFEE}{0x00FD}3かい{0xFFEE}", "pt": "Garras com poder{BR}sombrio cortam em{BR}sequência 1 alvo 3x{0xFFEE}{0x00FD}3x{0xFFEE}"}
+{"jp": "ちいさい{0x0113}に チカラを{BR}こめて ダンガンのように{BR}1レンジへ とつげきする", "pt": "Reúne força no corpo{BR}pequeno e investe{BR}como bala em 1 alvo"}
+{"jp": "きょだいなキバをつきたて{BR}もうとっしんして2レンジを{BR}つきつらぬく{0xFFEE}{0x00FD}デス{0xFFEE}", "pt": "Gigantescos dentes na{BR}frente e carga feroz{BR}atravessa 2 alvos{0xFFEE}{0x00FD}Morte{0xFFEE}"}
+{"jp": "むねの ほうもんから{BR}うちだすホノオで3レンジを{BR}やきつくす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Do canhão do peito sai{BR}fogo e incinera{BR}3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "おおきく するどいハサミで{BR}1レンジを はさみこみ{BR}きりさく{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Tesouras grandes e{BR}afiadas prendem e{BR}cortam 1 alvo{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "りょうてを するどい{BR}オノにして 2レンジを{BR}しっぷうのようにきりさく", "pt": "Vira as mãos em{BR}machados e corta 2{BR}alvos como vendaval"}
+{"jp": "そらから きゅうこうかして{BR}あたまのツノで 1レンジを{BR}するどくきりさく", "pt": "Desce rápido do céu e{BR}corta 1 alvo afiado{BR}com o chifre"}
+{"jp": "むねから こういりょくの{BR}2はつの ミサイルをうち{BR}2レンジを ホノオにつつむ", "pt": "Do peito dispara 2{BR}mísseis potentes e{BR}enrola 2 alvos em fogo"}
+{"jp": "あいようの たいけんで{BR}1レンジを{BR}いっとうりょうだんする", "pt": "Com o amado par de{BR}espadas destrói de{BR}um golpe 1 alvo"}
+{"jp": "とてもカタい 3ぼんの{BR}ツノをかまえて 3レンジへ{BR}もうとっしんする{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "3 chifres muito duros{BR}em arrancada atropelem{BR}3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}
+{"jp": "デンキのチカラを ひめた{BR}にほんとうで 1レンジを{BR}またたく まに きる{0xFFEE}{0x00FD}マヒ{0xFFEE}", "pt": "Com raio no duplo{BR}cano corta 1 alvo num{BR}piscar{0xFFEE}{0x00FD}Paralisia{0xFFEE}"}
+{"jp": "つよいデンキを うみだし{BR}イカヅチとして いちどに{BR}3レンジに おとす{0xFFEE}{0x00FD}こてい{0xFFEE}", "pt": "Cria raio forte e{BR}derruba relâmpagos de{BR}uma vez em 3 alvos{0xFFEE}{0x00FD}fixo{0xFFEE}"}

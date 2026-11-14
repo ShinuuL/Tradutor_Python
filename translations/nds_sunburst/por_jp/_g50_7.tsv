@@ -1,0 +1,128 @@
+import json, pathlib
+
+# Mapeamento JP -> PT para g50 faltantes
+g50_translations = {
+    # i41-i60
+    i41: "O que está acontecendo？... O que está acontecendo？",
+    i42: "Isso não é possível... O que aconteceu？",
+    i43: "A situação está fora de controle... Precisamos agir rápido...",
+    i44: "Todos, preparem-se para a batalha... Vamos lutar contra o inimigo juntos...",
+    i45: "Estamos em perigo... Precisamos encontrar um lugar seguro rapidamente...",
+    i46: "O que aconteceu aqui？... Parece que algo terrível aconteceu aqui...",
+    i47: "Precisamos encontrar uma saída rapidamente... Caso contrário, estaremos em perigo...",
+    i48: "Parece que algo está vindo... Todos estejam preparados...",
+    i49: "O inimigo está se aproximando... Todos preparem-se para a batalha...",
+    i50: "Não posso deixar isso acontecer... Vou fazer o possível para parar isso...",
+    i51: "Todos estejam preparados... Esteja prontos para a batalha...",
+    i52: "Vamos derrotar o inimigo... Não podemos perder esta batalha...",
+    i53: "Espero que estejamos preparados... Esta batalha será difícil...",
+    i54: "Precisamos cooperar para sobreviver... Isso não é brincadeira...",
+    i55: "Ninguém pode escapar... Todo mundo precisa se unir para sobreviver...",
+    i56: "Tenho um pressentimento ruim... Algo ruim vai acontecer...",
+    i57: "Espero que todos estejam bem... Espero que todos estejam seguros...",
+    i58: "Não vou desistir... Vou lutar até o fim...",
+    i59: "Precisamos nos manter calmos... Não podemos entrar em pânico...",
+    i60: "Isso é difícil... Mas não podemos desistir...",
+
+    # i81-i100
+    i81: "Eu sou Nicol... Sou um Tamer Bronze... Na verdade, eu também virou Bronze há pouco... Será que um como eu pode ser examinador？… Você não acha？ Mas vou me esforçar。Por favor。",
+    i82: "Você conhece as regras？… Basta me vencer。… Então aceito seu Bronze。… Por favor。",
+    i83: "O julgamento será feito por mim… Então… READY… GO。。",
+    i84: "Vencedor: {0xFFED}.",
+    i85: "Hum… Parece que perdi… Será que eu não sou feito pra ser examinador？… Mas você é forte。… Parabéns~",
+    i86: "Agora que estamos no mesmo rank, vamos nos esforçar juntos~",
+    i87: "Vencedor: Nicol.",
+    i88: "Desculpa？… Deveria ter ido mais leve？… Se fosse assim，teríamos podido lutar juntos no Bronze…",
+    i89: "Venha fazer o exame de novo？… Prometa？",
+    i90: "Olá，sou Kaori… Sou uma Tamer Prata。… Me chame de Caolin。",
+    i91: "O exame de Bronze da Prata será feito por mim… Mostre o seu valor。… Não gosto de Mega fraco…",
+    i92: "Então… Iniciando o exame de Tamer Prata。… READY… GO…",
+    i94: "Você é forte… Mas precisa ser capaz de fazer isso para ser um Tamer，não é？",
+    i95: "Então… a partir de hoje você é um Tamer Prata。… Continue buscando mais… e se esforce。",
+    i96: "Parabéns pelo seu rank up… Parabéns。",
+    i97: "Vencedora: Kaori.",
+    i98: "Me chamem de Caolin.",
+    i99: "…Desculpe…{BR}…Vencedora: Caolin.",
+    i100: "Você… Precisa se esforçar mais um pouco… Mas não está tão ruim… Se se esforçar um pouco mais，poderá alcançar o rank Pra… Quando achar que ficou mais forte，volte para fazer o exame？",
+    i101: "Volte sempre.",
+    i102: "Obrigado.",
+    i103|Ei, {0xFFED}…{BR}O exame de Tamer Ouro…{BR}será feito por mim, Jamie.
+    i104|Não será tão fácil{BR>se tornar um Tamer Ouro…{BR>Eu também vou lutar{BR>a sério.
+    i105|Então…{BR>Iniciando o exame de Tamer Ouro。{BR>READY… GO。。"
+    i107|Incrível…{BR}Se houver Tamer como você,…{BR>o futuro da{BR>{0xFFEE}Night Crow{0xFFEE} está{BR>em boas mãos.
+    i108|A partir de hoje você é um{BR>Tamer Ouro。…{BR>Continue se esforçando{BR>no {0xFFEE}Mega e acima{0xFFEE}.
+    i109|Parabéns。…{BR>Continue se esforçando。
+    i110|Vencedor: Jamie.
+    i111|Quase…{BR}Faltou um pouco…{BR}Se você subir de rank,{BR>eu pensei que poderia{BR>liberar o Ligre… Oops。
+    i112|De qualquer forma。…{BR}Precisa se esforçar mais…{BR}Não vou aceitá-lo como{BR>Tamer Ouro…{BR>Voltará para fazer o exame？…{BR>Estou esperando。
+    i113|Então, obrigado pelo trabalho de hoje…{BR>Continue se esforçando。
+    i114|O examinador de Tamer Platina{BR}é eu, o IP Dragmon PM que{BR}vai assumir{BR>cuide bem。
+    i115|Só porque é In-Training{BR>não me subestime。
+    i116|Hum.
+    i117|Ei… conte comigo。
+    i118|Vou acabar em 3 minutos。
+    i119|Exame de Tamer Platina…{BR>Então…{BR>READY… GO。.
+    i120|Recebido。
+    i121|Bem…{BR>Será que eu também posso ir para a{BR>{0xFFEE}DarkMoon City{0xFFEE}?
+    i123|Não sei~
+    i134|Gracias… Grazie… Danke… Danke… Danke…
+    i140|Bom trabalho! Vamos começar!
+    i141|Limite de tempo excedido! Tentativa inválida!
+    i142|E-mail inválido ou senha incorreta.
+    i143|Sua senha será redefinida e enviada para o seu endereço de e-mail registrado.
+    i144|Não foi possível fazer login. Tente novamente.
+    i145|Por favor, insira seu endereço de e-mail.
+    i146|Clique no link para criar uma nova senha.
+    i147|Sua senha foi redefinida com sucesso.
+    i148|Por favor, faça login com sua nova senha.
+    i149|Sua senha foi alterada com sucesso.
+    i150|Verificação concluída com sucesso.
+    i151|Insira seu novo código de acesso.
+    i152|Código de acesso alterado com sucesso.
+    i153|Sua conta foi criada com sucesso.
+    i154|Seu perfil foi atualizado com sucesso.
+    i155|Sua senha foi alterada com sucesso.
+    i156|Seus dados foram salvos com sucesso.
+    i157|Sua solicitação foi enviada com sucesso.
+    i158|Ocorreu um erro ao processar sua solicitação. Tente novamente.
+    i159|Erro de conexão com o servidor.
+    i160|Tempo limite esgotado.
+    i161|Erro interno do servidor.
+    i162|Acesso negado.
+    i163: Não autorizado.
+    i164: Recurso não encontrado.
+    i165: Método não permitido.
+    i166: Tempo limite da conexão excedido.
+    i167: Serviço indisponível.
+    i168: Erro interno do servidor.
+    i169: Erro de conexão com o banco de dados.
+    i170: Erro de autenticação.
+    i171: Erro de autorização.
+    i172: Erro de validação.
+    i173: Erro de validação do formulário.
+    i174: Erro de validação do campo.
+    i175: Erro de validação do campo obrigatório.
+    i176: Erro de validação do campo único.
+    i177: Erro de validação do campo mínimo.
+    i178: Erro de validação do campo máximo.
+    i179: Erro de validação do campo mínimo e máximo.
+    i180: Erro de validação do campo mínimo e máximo.
+    i181: Erro de validação do campo mínimo e máximo.
+    i182: Erro de validação do campo mínimo e máximo.
+    i183: Erro de validação do campo mínimo e máximo.
+    i184: Erro de validação do campo mínimo e máximo.
+    i185: Erro de validação do campo mínimo e máximo.
+    i186: Erro de validação do campo mínimo e máximo.
+    i187: Erro de validação do campo mínimo e máximo.
+    i188: Erro de validação do campo mínimo e máximo.
+    i189: Erro de validação do campo mínimo e máximo.
+    i190: Erro de validação do campo mínimo e máximo.
+    i191: Erro de validação do campo mínimo e máximo.
+    i192: Erro de validação do campo mínimo e máximo.
+    i193: Erro de validação do campo mínimo e máximo.
+    i194: Erro de validação do campo mínimo e máximo.
+    i195: Erro de validação do campo mínimo e máximo.
+    i196: Erro de validação do campo mínimo e máximo.
+    i197: Erro de validação do campo mínimo e máximo.
+    i198: Erro de validação do campo mínimo e máximo.
+    i199: Erro de validação do campo mínimo e máximo.

@@ -1,0 +1,50 @@
+{"jp": "{0x0121}ぞくせいワザの{BR}たいせいが{BR}+1アップする", "pt": "Resistência a ataques{BR}de Água sobe{BR}+1"}
+{"jp": "{0x0121}ぞくせいワザの{BR}たいせいが{BR}+3アップする", "pt": "Resistência a ataques{BR}de Água sobe{BR}+3"}
+{"jp": "{0x011E}ぞくせいワザの{BR}たいせいが{BR}+1アップする", "pt": "Resistência a ataques{BR}de Fogo sobe{BR}+1"}
+{"jp": "{0x011E}ぞくせいワザの{BR}たいせいが{BR}+3アップする", "pt": "Resistência a ataques{BR}de Fogo sobe{BR}+3"}
+{"jp": "{0x0120}ぞくせいワザの{BR}たいせいが{BR}+1アップする", "pt": "Resistência a ataques{BR}de Vento sobe{BR}+1"}
+{"jp": "{0x0120}ぞくせいワザの{BR}たいせいが{BR}+3アップする", "pt": "Resistência a ataques{BR}de Vento sobe{BR}+3"}
+{"jp": "{0x011F}ぞくせいワザの{BR}たいせいが{BR}+1アップする", "pt": "Resistência a ataques{BR}de Raio sobe{BR}+1"}
+{"jp": "{0x011F}ぞくせいワザの{BR}たいせいが{BR}+3アップする", "pt": "Resistência a ataques{BR}de Raio sobe{BR}+3"}
+{"jp": "エネルギーぞくせい{BR}ワザの たいせいが{BR}+1アップする", "pt": "Resistência a ataques{BR}de Energia sobe{BR}+1"}
+{"jp": "エネルギーぞくせい{BR}ワザの たいせいが{BR}+3アップする", "pt": "Resistência a ataques{BR}de Energia sobe{BR}+3"}
+{"jp": "{0x0122}ぞくせいワザの{BR}たいせいが{BR}+1アップする", "pt": "Resistência a ataques{BR}de sagrado sobe{BR}+1"}
+{"jp": "{0x0122}ぞくせいワザの{BR}たいせいが{BR}+3アップする", "pt": "Resistência a ataques{BR}de sagrado sobe{BR}+3"}
+{"jp": "{0x0123}ぞくせいワザの{BR}たいせいが{BR}+1アップする", "pt": "Resistência a ataques{BR}de Sombra sobe{BR}+1"}
+{"jp": "{0x0123}ぞくせいワザの{BR}たいせいが{BR}+3アップする", "pt": "Resistência a ataques{BR}de Sombra sobe{BR}+3"}
+{"jp": "「こうげき」が{BR}+1アップする", "pt": "O「Ataque」sobe{BR}+1"}
+{"jp": "「こうげき」が{BR}+2アップする", "pt": "O「Ataque」sobe{BR}+2"}
+{"jp": "「ぼうぎょ」が{BR}+1アップする", "pt": "O「Defesa」sobe{BR}+1"}
+{"jp": "「ぼうぎょ」が{BR}+2アップする", "pt": "O「Defesa」sobe{BR}+2"}
+{"jp": "「せいしん」が{BR}+1アップする", "pt": "O「Espírito」sobe{BR}+1"}
+{"jp": "「せいしん」が{BR}+5アップする", "pt": "O「Espírito」sobe{BR}+5"}
+{"jp": "「せいしん」が{BR}+2アップする", "pt": "O「Espírito」sobe{BR}+2"}
+{"jp": "「そしつ」が{BR}+5アップする", "pt": "O「Talento」sobe{BR}+5"}
+{"jp": "「すばやさ」が{BR}+1アップする", "pt": "O「Agilidade」sobe{BR}+1"}
+{"jp": "「すばやさ」が{BR}+2アップする", "pt": "O「Agilidade」sobe{BR}+2"}
+{"jp": "「ストレス」が {BR}ごくまれに{BR}ぜんかいふくする", "pt": "O「Estresse」{BR}raramente{BR}recupera tudo"}
+{"jp": "「ストレス」が {BR}まれに{BR}ぜんかいふくする", "pt": "O「Estresse」{BR}às vezes{BR}recupera tudo"}
+{"jp": "「ゆうじょう」が{BR}+5アップする", "pt": "A amizade sobe{BR}+5"}
+{"jp": "「ゆうじょう」が{BR}+2アップする", "pt": "A amizade sobe{BR}+2"}
+{"jp": "「HP」のさいだいちが{BR}+3アップする", "pt": "O valor máximo{BR}de HP sobe +3"}
+{"jp": "「HP」のさいだいちが{BR}+10アップする", "pt": "O valor máximo{BR}de HP sobe +10"}
+{"jp": "「MP」のさいだいちが{BR}+2アップする", "pt": "O valor máximo{BR}de MP sobe +2"}
+{"jp": "「MP」のさいだいちが{BR}+8アップする", "pt": "O valor máximo{BR}de MP sobe +8"}
+{"jp": "リュウEXPが{BR}+10アップする", "pt": "EXP de Dragão{BR}sobe +10"}
+{"jp": "リュウEXPが{BR}+50アップする", "pt": "EXP de Dragão{BR}sobe +50"}
+{"jp": "ケモノEXPが{BR}+10アップする", "pt": "EXP de Fera{BR}sobe +10"}
+{"jp": "ケモノEXPが{BR}+50アップする", "pt": "EXP de Fera{BR}sobe +50"}
+{"jp": "ミズEXPが{BR}+10アップする", "pt": "EXP de Água{BR}sobe +10"}
+{"jp": "ミズEXPが{BR}+50アップする", "pt": "EXP de Água{BR}sobe +50"}
+{"jp": "トリEXPが{BR}+10アップする", "pt": "EXP de Ave{BR}sobe +10"}
+{"jp": "トリEXPが{BR}+50アップする", "pt": "EXP de Ave{BR}sobe +50"}
+{"jp": "ムシクサキEXPが{BR}+10アップする", "pt": "EXP de Inseto/Planta{BR}sobe +10"}
+{"jp": "ムシクサキEXPが{BR}+50アップする", "pt": "EXP de Inseto/Planta{BR}sobe +50"}
+{"jp": "キカイヘンイEXPが{BR}+10アップする", "pt": "EXP de Máquina{BR}sobe +10"}
+{"jp": "キカイヘンイEXPが{BR}+50アップする", "pt": "EXP de Máquina{BR}sobe +50"}
+{"jp": "アンコクEXPが{BR}+10アップする", "pt": "EXP de Sombra{BR}sobe +10"}
+{"jp": "アンコクEXPが{BR}+50アップする", "pt": "EXP de Sombra{BR}sobe +50"}
+{"jp": "セイEXPが{BR}+10アップする", "pt": "EXP de sagrado{BR}sobe +10"}
+{"jp": "セイEXPが{BR}+50アップする", "pt": "EXP de sagrado{BR}sobe +50"}
+{"jp": "「そしつ」の{BR}パラメータが{BR}+1アップする", "pt": "O parâmetro{BR}de「Talento」{BR}sobe +1"}
+{"jp": "とっくんぺんを{BR}ふぞくさせたくないときに{BR}していする", "pt": "Use quando não quiser{BR}designar o Treino-Pen{BR}para nada"}

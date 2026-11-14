@@ -1,0 +1,22 @@
+{"jp": "LV{0xFFF0}", "pt": "LV{0xFFF0}"}
+{"jp": "リュウ{0xFFF0}", "pt": "Dragão{0xFFF0}"}
+{"jp": "ケモノ{0xFFF0}", "pt": "Fera{0xFFF0}"}
+{"jp": "ミズ{0xFFF0}", "pt": "Água{0xFFF0}"}
+{"jp": "トリ{0xFFF0}", "pt": "Ave{0xFFF0}"}
+{"jp": "ムシクサ{0xFFF0}", "pt": "Inseto/Planta{0xFFF0}"}
+{"jp": "キカイ{0xFFF0}", "pt": "Máquina{0xFFF0}"}
+{"jp": "アンコク{0xFFF0}", "pt": "Sombra{0xFFF0}"}
+{"jp": "セイ{0xFFF0}", "pt": "Sagrado{0xFFF0}"}
+{"jp": "EXごうけい{0xFFF0}", "pt": "EX total{0xFFF0}"}
+{"jp": "こうげきが{0xFFF0}", "pt": "Ataque{0xFFF0}"}
+{"jp": "ぼうぎょが{0xFFF0}", "pt": "Defesa{0xFFF0}"}
+{"jp": "すばやさが{0xFFF0}", "pt": "Agilidade{0xFFF0}"}
+{"jp": "せいしんが{0xFFF0}", "pt": "Espírito{0xFFF0}"}
+{"jp": "そしつが{0xFFF0}", "pt": "Talento{0xFFF0}"}
+{"jp": "ストレスが{0xFFF0}%", "pt": "Estresse{0xFFF0}%"}
+{"jp": "ゆうじょう{0xFFF0}%", "pt": "Amizade{0xFFF0}%"}
+{"jp": "もってる{0xFFF0}", "pt": "Possui{0xFFF0}"}
+{"jp": "なかまに{0xFFF0}", "pt": "Com aliado{0xFFF0}"}
+{"jp": "てにいれた{0xFFF0}", "pt": "Obteve{0xFFF0}"}
+{"jp": "{0xFFF0}かい{0x0132}{0x0133}{BR}{0x0107}{0x0108}したことが ある", "pt": "{0xFFF0}vezes ou mais{BR}já evoluiu"}
+{"jp": "プレイじかんが {BR}{0xFFF0}じかん{0x0132}{0x0133}", "pt": "Tempo de jogo{BR}{0xFFF0}horas ou mais"}

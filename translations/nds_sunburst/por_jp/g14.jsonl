@@ -1,0 +1,48 @@
+{"jp": "1レンジの{BR}みかたの HPを{BR}150 かいふくさせる", "pt": "Restaura 150 de HP{BR}para 1 aliado"}
+{"jp": "2レンジの{BR}みかたの HPを{BR}150ずつ かいふくさせる", "pt": "Restaura 150 de HP{BR}para cada um dos{BR}2 aliados"}
+{"jp": "3レンジの{BR}みかたの HPを{BR}150ずつ かいふくさせる", "pt": "Restaura 150 de HP{BR}para cada um dos{BR}3 aliados"}
+{"jp": "1レンジの{BR}みかたの HPを{BR}300 かいふくさせる", "pt": "Restaura 300 de HP{BR}para 1 aliado"}
+{"jp": "2レンジの{BR}みかたの HPを{BR}300ずつ かいふくさせる", "pt": "Restaura 300 de HP{BR}para cada um dos{BR}2 aliados"}
+{"jp": "3レンジの{BR}みかたの HPを{BR}300ずつ かいふくさせる", "pt": "Restaura 300 de HP{BR}para cada um dos{BR}3 aliados"}
+{"jp": "1レンジの{BR}みかたの HPを{BR}600 かいふくさせる", "pt": "Restaura 600 de HP{BR}para 1 aliado"}
+{"jp": "2レンジの みかたの{BR}HPを 600ずつ{BR}かいふくさせる", "pt": "Restaura 600 de HP{BR}para cada um dos{BR}2 aliados"}
+{"jp": "3レンジの みかたの{BR}HPを 600ずつ{BR}かいふくさせる", "pt": "Restaura 600 de HP{BR}para cada um dos{BR}3 aliados"}
+{"jp": "1レンジの{BR}みかたの HPを{BR}かんぜんに かいふくさせる", "pt": "Restaura todo o HP{BR}do aliado"}
+{"jp": "2レンジの{BR}みかたの HPを{BR}かんぜんに かいふくさせる", "pt": "Restaura todo o HP{BR}dos 2 aliados"}
+{"jp": "3レンジの{BR}みかたの HPを{BR}かんぜんに かいふくさせる", "pt": "Restaura todo o HP{BR}dos 3 aliados"}
+{"jp": "1レンジの{BR}みかたの MPを{BR}80 かいふくさせる", "pt": "Restaura 80 de MP{BR}para 1 aliado"}
+{"jp": "2レンジの {BR}みかたの MPを{BR}80ずつ かいふくさせる", "pt": "Restaura 80 de MP{BR}para cada um dos{BR}2 aliados"}
+{"jp": "3レンジの{BR}みかたの MPを{BR}80ずつ かいふくさせる", "pt": "Restaura 80 de MP{BR}para cada um dos{BR}3 aliados"}
+{"jp": "1レンジの{BR}みかたの MPを{BR}200 かいふくさせる", "pt": "Restaura 200 de MP{BR}para 1 aliado"}
+{"jp": "2レンジの{BR}みかたの MPを{BR}200ずつ かいふくさせる", "pt": "Restaura 200 de MP{BR}para cada um dos{BR}2 aliados"}
+{"jp": "3レンジの {BR}みかたの MPを{BR}200ずつ かいふくさせる", "pt": "Restaura 200 de MP{BR}para cada um dos{BR}3 aliados"}
+{"jp": "1レンジの{BR}みかたの MPを{BR}400 かいふくさせる", "pt": "Restaura 400 de MP{BR}para 1 aliado"}
+{"jp": "2レンジの{BR}みかたの MPを{BR}400ずつ かいふくさせる", "pt": "Restaura 400 de MP{BR}para cada um dos{BR}2 aliados"}
+{"jp": "3レンジの {BR}みかたの MPを{BR}400ずつ かいふくさせる", "pt": "Restaura 400 de MP{BR}para cada um dos{BR}3 aliados"}
+{"jp": "1レンジの{BR}みかたの MPを{BR}かんぜんに かいふくさせる", "pt": "Restaura todo o MP{BR}do aliado"}
+{"jp": "2レンジの{BR}みかたの MPを{BR}かんぜんに かいふくさせる", "pt": "Restaura todo o MP{BR}dos 2 aliados"}
+{"jp": "3レンジの{BR}みかたの MPを{BR}かんぜんに かいふくさせる", "pt": "Restaura todo o MP{BR}dos 3 aliados"}
+{"jp": "1レンジの みかたの{BR}こんらんを なおす", "pt": "Cura o Confusão de{BR}1 aliado"}
+{"jp": "2レンジの みかたの{BR}こんらんを なおす", "pt": "Cura o Confusão dos{BR}2 aliados"}
+{"jp": "3レンジの みかたの{BR}こんらんを なおす", "pt": "Cura o Confusão dos{BR}3 aliados"}
+{"jp": "1レンジの みかたを{BR}ふっかつさせる", "pt": "Ressuscita{BR}1 aliado"}
+{"jp": "2レンジの みかたを{BR}ふっかつさせる", "pt": "Ressuscita os{BR}2 aliados"}
+{"jp": "3レンジの みかたを{BR}ふっかつさせる", "pt": "Ressuscita os{BR}3 aliados"}
+{"jp": "1レンジの みかたの{BR}まひを なおす", "pt": "Cura o Paralisia de{BR}1 aliado"}
+{"jp": "2レンジの みかたの{BR}まひを なおす", "pt": "Cura o Paralisia dos{BR}2 aliados"}
+{"jp": "3レンジの みかたの{BR}まひを なおす", "pt": "Cura o Paralisia dos{BR}3 aliados"}
+{"jp": "1レンジの みかたの{BR}うけたどくを なおす", "pt": "Cura o Veneno de{BR}1 aliado"}
+{"jp": "2レンジの みかたの{BR}うけたどくを なおす", "pt": "Cura o Veneno dos{BR}2 aliados"}
+{"jp": "3レンジの みかたの{BR}うけたどくを なおす", "pt": "Cura o Veneno dos{BR}3 aliados"}
+{"jp": "1レンジの{BR}ねむっている みかたを{BR}めざめさせる", "pt": "Acorda o aliado{BR}que está{BR}adormecido"}
+{"jp": "2レンジの{BR}ねむっている みかたを{BR}めざめさせる", "pt": "Acorda os 2 aliados{BR}que estão{BR}adormecidos"}
+{"jp": "3レンジの{BR}ねむっている みかたを{BR}めざめさせる", "pt": "Acorda os 3 aliados{BR}que estão{BR}adormecidos"}
+{"jp": "1レンジの{BR}みかたの すべての{BR}ステータスいじょうを{BR}かんぜんに かいふくさせる", "pt": "Restaura todos os{BR}debuffs de{BR}1 aliado"}
+{"jp": "2レンジの{BR}みかたの すべての{BR}ステータスいじょうを{BR}かんぜんに かいふくさせる", "pt": "Restaura todos os{BR}debuffs dos{BR}2 aliados"}
+{"jp": "3レンジの{BR}みかたの すべての{BR}ステータスいじょうを{BR}かんぜんに かいふくさせる", "pt": "Restaura todos os{BR}debuffs dos{BR}3 aliados"}
+{"jp": "1レンジの みかたの{BR}HP MPと すべての{BR}ステータスいじょうを{BR}かんぜんに かいふくさせる", "pt": "Restaura HP, MP e{BR}todos os debuffs{BR}de 1 aliado"}
+{"jp": "2レンジの みかたの{BR}HP MPと すべての{BR}ステータスいじょうを{BR}かんぜんに かいふくさせる", "pt": "Restaura HP, MP e{BR}todos os debuffs{BR}dos 2 aliados"}
+{"jp": "3レンジの みかたの{BR}HP MPと すべての{BR}ステータスいじょうを{BR}かんぜんに かいふくさせる", "pt": "Restaura HP, MP e{BR}todos os debuffs{BR}dos 3 aliados"}
+{"jp": "デジモンが うまれたあとの{BR}デジタマの カラ{BR}とくに つかいみちは ない", "pt": "Casca do Digiegg{BR}depois de nascer{BR}sem uso específico"}
+{"jp": "ダンジョンから CITYへ{BR}かえるゲートを 1どだけ{BR}つくりだす ディスク", "pt": "Disco que cria{BR}um portal de volta{BR}pra CITY uma vez"}
+{"jp": "よびアイテムらんよ〜ん{BR}よびアイテムらんよ〜ん", "pt": "Traz o item, vai〜{BR}Traz o item, vai〜"}

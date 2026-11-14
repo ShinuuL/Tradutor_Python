@@ -1,4 +1,4 @@
-# Servidor MCP — TradutorDGames (ETAPA 3: apply/restore gated + resources/prompt)
+# Servidor MCP — TradutorDGames (ETAPA 4: tools de emulador + validação em tela)
 
 Servidor MCP (Model Context Protocol) via **stdio**, construído com o SDK
 oficial Python (`mcp[cli]>=2.2.0,<3`).
@@ -17,6 +17,12 @@ oficial Python (`mcp[cli]>=2.2.0,<3`).
   `translate_chunk`. **PRÉ-REQUISITO**: todo `game_id`/parâmetro de URI é
   sanitizado (`re.sub(r"[^A-Za-z0-9._-]+","_", ...)` + rejeição de `..` e de
   caminhos absolutos) antes de virar caminho de arquivo.
+- **ETAPA 4**: 10 tools `emu_*` para o agente **jogar o jogo no melonDS
+  1.1** e validar a tradução na tela (screenshot obrigatório), mais o
+  resource `emulador://regras` e o prompt `validar_tela`, que injetam
+  `docs/REGRAS_AGENTE_JOGO.md` (gramática PT-BR + playbook de comandos).
+  Automação 100% de biblioteca padrão (`ctypes`: `SendInput`/`BitBlt`/
+  `PrintWindow`), sem fork do emulador e sem dependência nova.
 
 ## Instalação
 
@@ -136,6 +142,99 @@ Alternativas: `npx @modelcontextprotocol/inspector` (Inspector via Node,
 disponível no host — independe do `mcp.exe`) ou adicionar
 `...\Scripts` do Python ao PATH (por decisão do usuário; este repositório não
 altera o PATH).
+
+## Ferramentas (ETAPA 4) — emulador melonDS
+
+Todas seguem a **regra de ouro** embutida na descrição: *nunca declare tela
+validada sem screenshot em `reports/emu/`* — fonte completa em
+`docs/REGRAS_AGENTE_JOGO.md` / resource `emulador://regras`.
+
+### `emu_status() -> dict`
+
+Janela do melonDS encontrada? (`running`, `hwnd`, `title`, `focused`),
+área de render real (`layout_area`), painéis calculados (`top`/`bottom` em
+pixels da janela), `layout_config` lido do `melonDS.toml`, `keymap`
+(botão→VK) e caminhos do emulador. Nada é gravado.
+
+### `emu_launch(rom, emu_exe="") -> dict`
+
+Abre `melonDS.exe <rom>` (a ROM vai como **argumento posicional**; `-b` é
+modo de firmware, não caminho). Se o emulador já está rodando devolve
+`already_running=true` e **não** inicia segunda instância (janela única =
+replay determinístico). Ex.: `rom: "build/nds_sunburst_ptbr.nds"`.
+
+### `emu_focus() -> dict`
+
+Traz a janela para frente — `SendInput` só chega com a janela em foco.
+Falha com erro claro se a política do Windows bloquear (aí o dev clica
+manualmente e o agente chama de novo).
+
+### `emu_screenshot(screen="both", label="") -> dict`
+
+Captura via `BitBlt` da client area (fallback `PrintWindow`
+`PW_RENDERFULLCONTENT`), PNG codificado com `zlib` (stdlib) em
+`reports/emu/<data>_<label>_<tela>.png`. `screen`: `both` | `top` |
+`bottom` (recorta o painel). Devolve `panels` + `note` com o retângulo do
+painel inferior para mapear cliques. **Chamar após cada ação.**
+
+### `emu_click(x, y, hold_ms=60) -> dict`
+
+Toque/stylus na **tela inferior do DS** — coordenadas `0..255 × 0..191`,
+convertidas para o pixel da janela pelo painel calculado (o melonDS
+converte mouse em stylus automaticamente). Recusa coordenada fora da tela.
+
+### `emu_press(buttons, hold_ms=80, gap_ms=120, repeat=1) -> dict`
+
+Botões `A B X Y L R START SELECT UP DOWN LEFT RIGHT` via `SendInput`, com
+os binds do `melonDS.toml` (padrão desta máquina: A=Z, B=X, X=C, Y=Y,
+L=Q, R=E, START=Enter, SELECT=Shift, setas=W/A/S/D).
+
+### `emu_wait(ms) -> dict`
+
+Espera fixa 0..30000 ms (~60 fps): transições 800–1500, falhas de diálogo
+400–700, logo/boot 2000–4000.
+
+### `emu_play(steps) -> dict`
+
+Roda uma **sequência** (lista ou JSON array) com menos idas ao LLM:
+`wait`, `press`, `click`, `screenshot`, `save_state`, `load_state`.
+Máx. 100 passos / 300 s por chamada; devolve `results` (log de replay) e
+`screenshots` (caminhos). Ex.:
+
+```json
+[{"op": "wait", "ms": 1500},
+ {"op": "screenshot", "label": "titulo"},
+ {"op": "press", "buttons": ["A"]},
+ {"op": "wait", "ms": 900},
+ {"op": "click", "x": 128, "y": 96},
+ {"op": "screenshot", "label": "dialogo"}]
+```
+
+### `emu_state_save(slot)` / `emu_state_load(slot)`
+
+Savestates `Shift+F1..F8` / `F1..F8` (slot 1..8) — checkpoints de replay
+determinístico: mesma cena + mesma sequência = mesmo cenário de bug.
+
+### Resource `emulador://regras` e prompt `validar_tela(contexto)`
+
+- resource: devolve o texto integral de `docs/REGRAS_AGENTE_JOGO.md`
+  (regras de tradução/gramática PT-BR, checklist de bugs de tela,
+  playbook de comandos, temporizações).
+- prompt `validar_tela`: 2 mensagens — regras completas + o contexto do
+  dev (ex. `"grupo 42-44, menu e diálogo"`) com o fluxo
+  `emu_status → emu_focus → emu_play → emu_screenshot → relatório`.
+
+### Pré-requisitos e determinismo (ETAPA 4)
+
+- Windows + melonDS 1.1 com `DirectBoot = true` (não precisa BIOS) e
+  `PauseLostFocus = false` (já são os valores atuais do toml).
+- O mapeamento de painéis espelha o `ScreenLayout.cpp` do melonDS 1.1 e
+  usa a **área do widget filho** (a menu bar do Qt desloca o layout ~25 px
+  para baixo — medido na janela real: painéis em y=157, não 144).
+- Renderer software (`[Screen] UseGL = false`) → `BitBlt` captura sem
+  sair preto; com OpenGL o fallback `PrintWindow` entra automaticamente.
+- Screenshots e artefatos ficam só em `reports/emu/` — nenhuma tool
+  escreve no jogo ou no `ptbr.jsonl` (escrita continua gated na ETAPA 3).
 
 ## Ferramentas (ETAPA 3)
 
@@ -317,7 +416,7 @@ Exemplo:
 ## Testes
 
 ```
-pytest tests/test_mcp_server.py tests/test_mcp_etapa2.py tests/test_mcp_etapa3.py
+pytest tests/test_mcp_server.py tests/test_mcp_etapa2.py tests/test_mcp_etapa3.py tests/test_mcp_etapa4.py
 ```
 
 Os testes usam o `Client(mcp)` **in-memory** (sem subprocesso nem porta),
@@ -351,3 +450,24 @@ Cobertura da ETAPA 3 (`test_mcp_etapa3.py`):
   templates/recursos expostos.
 - `translate_chunk`: mensagens com SYSTEM_PROMPT + anti-colchetes e
   preservação de `{}`, `%s`, tags; textos numerados na mesma ordem.
+
+Cobertura da ETAPA 4 (`test_mcp_etapa4.py`):
+- geometria: `compute_panels` horizontal com `origin=(0,25)` reproduz os
+  painéis reais (0,157,960,720)/(960,157,960,720, escala 3.75); Natural
+  empilha; `swap` troca; Hybrid/rotação/sizing ≠ Even lançam `ValueError`.
+- `touch_to_client`: centro do pixel DS → janela; `x=256`/`y=192` recusados.
+- `encode_png`/`crop_rgba`: assinatura + IHDR corretos, IDAT infla para
+  `h*(1+4w)` com filtro 0; recorte fora dos limites recusado.
+- toml: `load_layout_config`/`load_keymap` de arquivos temporários; keymap
+  parcial mescla com o fallback; arquivo ausente cai nos defaults.
+- tools em memória (`Client(mcp)` com backend Win32 stubado):
+  `emu_status` monta `layout_area`/painéis/keymap; `emu_screenshot` grava
+  PNG **só** em `reports/emu/`; `emu_press` envia os VKs do keymap;
+  `emu_click` recusa coordenada fora da tela e converte para o painel;
+  `emu_play` respeita a ordem dos passos e recusa `op` desconhecida;
+  `emu_state_*` valida slot 1..8 (Shift+F1..F8); `emu_launch` devolve
+  `already_running` sem segunda instância e recusa sem ROM; `emu_wait`
+  valida 0..30000 ms.
+- resource `emulador://regras` devolve o doc completo e o prompt
+  `validar_tela` monta 2 mensagens (regras + contexto do dev).
+- as 10 tools `emu_*` têm descrição com a **regra do screenshot**.

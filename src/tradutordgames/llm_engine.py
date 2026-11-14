@@ -33,18 +33,34 @@ Contrato de ``OpenAICompatEngine``
   so levanta ``errors.TranslationError`` se o resgate tambem nao fechar
   1..N.
 - O payload inclui ``temperature`` (padrao 0.2, configuravel no
-  construtor) para reduzir variacao nas respostas do modelo local.
-- Retry: erros de rede, timeout e HTTP 5xx sao re-tentados ate ``retries``
-  vezes com backoff curto entre tentativas (total = ``retries + 1``
-  tentativas). HTTP 4xx falha imediatamente, sem retry.
+  construtor) para reduzir variacao nas respostas do modelo local, e
+  ``max_tokens`` proporcional ao numero de textos do chunk (260 por item,
+  receita do ds-translate). Resposta com ``finish_reason == "length"``
+  (truncada) conta como falha do chunk, nunca como traducao valida; a
+  mensagem cita o teto realmente enviado e, em chunk unitario (onde nao ha
+  o que subdividir), o pedido e reenviado UMA vez com o teto dobrado.
+- Servidores remotos compativeis com OpenAI (OpenRouter) entram por
+  ``base_url`` + ``api_key`` (vira ``Authorization: Bearer ...``) +
+  ``extra_headers`` (ex.: ``HTTP-Referer``/``X-Title``). Sem ``api_key`` o
+  comportamento do Ollama local fica intacto.
+- Retry: erros de rede, timeout, HTTP 5xx e os transitorios 408/429/503 sao
+  re-tentados ate ``retries`` vezes com backoff curto entre tentativas
+  (total = ``retries + 1`` tentativas), respeitando ``Retry-After`` quando o
+  servidor informa (teto de 30 s). Os demais HTTP 4xx falham imediatamente,
+  sem retry. HTTP 429 esgotado levanta ``TranslationRateLimitError`` (cota
+  do provedor), que o modo resiliente NAO subdivide.
+- ``take_usage()`` devolve o consumo (tokens e custo) acumulado desde a
+  chamada anterior, para relatorios auditaveis.
 - ``translate_batch_resilient(texts)`` e a variante tolerante a falha:
   quando um chunk retorna contagem divergente ou erro, ele e dividido ao
   meio recursivamente ate chunks unitarios; o item que falha mesmo sozinho
   entra em ``failed_indices`` com traducao vazia na posicao correspondente,
   sem derrubar os vizinhos. Devolve ``(translations, failed_indices)``.
+  Excecao: rate limit (429) esgotado nao e subdividido — o lote inteiro e
+  marcado como indisponivel para nao multiplicar chamadas contra a cota.
   Kwarg opcional ``collect_reasons`` (dict): recebe index -> nota curta do
-  motivo da falha individual ("chunk divergente apos subdivisao" ou
-  "motor de traducao indisponivel"), para relatorios auditaveis.
+  motivo da falha individual (``NOTE_DIVERGENT``, ``NOTE_TRUNCATED`` ou
+  ``NOTE_UNAVAILABLE``), para relatorios auditaveis.
 - Quebras de linha reais dentro de um texto sao trocadas por ``<br>`` no
   envio e desfeitas na resposta (ver ``_NEWLINE_SENTINEL``): sem isso o
   texto multilinha desalinha o chunk e perde conteudo em silencio.
@@ -65,9 +81,15 @@ import urllib.error
 import urllib.request
 
 from tradutordgames.errors import TranslationError
-from tradutordgames.prompt import NOTE_DIVERGENT, NOTE_UNAVAILABLE, SYSTEM_PROMPT
+from tradutordgames.prompt import (
+    NOTE_DIVERGENT,
+    NOTE_TRUNCATED,
+    NOTE_UNAVAILABLE,
+    SYSTEM_PROMPT,
+)
 
 __all__ = [
+    "TranslationRateLimitError",
     "TranslationUnavailableError",
     "OpenAICompatEngine",
     "normalize_engine_base_url",
@@ -84,6 +106,23 @@ _MIN_REQUEST_TIMEOUT_SECONDS = 45
 
 # Backoff base entre tentativas de retry (cresce linearmente por tentativa).
 _RETRY_BACKOFF_SECONDS = 0.25
+
+# Teto do ``Retry-After`` aceito: servidor que pede minutos nao pode prender
+# o lote inteiro; acima do teto a subdivisao resiliente isola o item.
+_MAX_RETRY_AFTER_SECONDS = 30.0
+
+# Codigos HTTP transitorios fora da faixa 5xx que merecem nova tentativa
+# (timeout do proxy, rate limit do OpenRouter, servico sobrecarregado).
+_RETRYABLE_STATUS = (408, 429, 503)
+
+# Status que representa cota do provedor: diferente dos demais transitorios,
+# insistir/subdividir so aumenta o numero de requisicoes contra a mesma cota.
+_RATE_LIMIT_STATUS = 429
+
+# Orcamento de tokens de saida por texto enviado (receita do ds-translate:
+# ``n * 260``). Folgado de proposito: o limite existe para cortar laco de
+# geracao, nao para restringir uma traducao normal.
+_MAX_TOKENS_PER_ITEM = 260
 
 # Prefixo numerico ecoado pelo modelo em cada linha ("1. texto"/"2) texto",
 # tambem "- 3. texto", "**4.** texto", "5、texto"). Removido antes do
@@ -127,17 +166,44 @@ class TranslationUnavailableError(TranslationError):
     """Falha de rede/HTTP 5xx/tentativas esgotadas (servidor indisponivel)."""
 
 
+class TranslationRateLimitError(TranslationUnavailableError):
+    """HTTP 429 persistente: cota do provedor esgotada por esta janela.
+
+    Subclasse de ``TranslationUnavailableError`` para quem so quer "servidor
+    indisponivel", mas distinta para o modo resiliente: subdividir um chunk
+    que bateu no rate limit multiplicaria as requisicoes contra a mesma cota
+    (5 itens viram ate 27 chamadas) e so prolonga o bloqueio.
+    """
+
+
+class _TruncatedResponse(TranslationError):
+    """Resposta cortada em ``finish_reason == "length"`` (nao e traducao).
+
+    Guarda o ``max_tokens`` realmente enviado para a mensagem citar o teto
+    certo e para o chamador saber se ja dobrou o limite uma vez.
+    """
+
+    def __init__(self, detail, max_tokens=None):
+        super().__init__(detail)
+        self.max_tokens = max_tokens
+
+
 class _RetryableError(Exception):
     """Erro transitorio interno (rede/5xx/timeout) elegivel a nova tentativa.
 
     ``timed_out`` separa "o servidor demorou demais" de "a conexao falhou":
     o primeiro nao melhora com repeticao e precisa de teto proprio.
+    ``retry_after`` guarda o prazo pedido pelo servidor, quando houver.
+    ``status`` e o codigo HTTP (``None`` em falha de rede) porque 429 pede
+    tratamento diferente dos demais transitorios.
     """
 
-    def __init__(self, detail, timed_out=False):
+    def __init__(self, detail, timed_out=False, retry_after=None, status=None):
         super().__init__(detail)
         self.detail = detail
         self.timed_out = timed_out
+        self.retry_after = retry_after
+        self.status = status
 
 
 def _sanitize_ascii(text):
@@ -190,6 +256,31 @@ def _read_error_body(exc, limit=300):
     return " - %s" % _sanitize_ascii(text)
 
 
+def _retry_after(exc):
+    """Segundos pedidos em ``Retry-After`` (float) ou ``None``.
+
+    Aceita apenas o formato em segundos; data HTTP (formato antigo) e
+    ignorada porque o parsing exigiria relogio e fuso, e o backoff padrao
+    ja cobre o caso.
+    """
+    headers = getattr(exc, "headers", None)
+    if not headers:
+        return None
+    try:
+        value = headers.get("Retry-After")
+    except Exception:  # noqa: BLE001 - cabecalho estranho nao e fatal
+        return None
+    if value is None:
+        return None
+    try:
+        seconds = float(str(value).strip())
+    except ValueError:
+        return None
+    if seconds < 0:
+        return None
+    return min(seconds, _MAX_RETRY_AFTER_SECONDS)
+
+
 def _restore_newlines(original, translated):
     """Troca os sentinelas da traducao pelas quebras exatas do original.
 
@@ -236,6 +327,9 @@ class OpenAICompatEngine:
         retries=2,
         chunk_size=20,
         temperature=0.2,
+        api_key=None,
+        extra_headers=None,
+        system_prompt=None,
     ):
         self.base_url = normalize_engine_base_url(base_url)
         self.model = model
@@ -243,6 +337,28 @@ class OpenAICompatEngine:
         self.retries = max(0, int(retries))
         self.chunk_size = max(1, int(chunk_size))
         self.temperature = float(temperature)
+        # Servidor remoto (OpenRouter): chave vira Bearer; qualquer outro
+        # cabecalho exigido pelo provedor entra por extra_headers. Sem
+        # api_key o Ollama local continua sem autenticacao.
+        self.api_key = api_key or None
+        self.extra_headers = dict(extra_headers or {})
+        # Prompt alternativo (ex.: PT-BR com glossario). Vazio = SYSTEM_PROMPT
+        # do projeto, que e o contrato usado pelo CLI/MCP.
+        self.system_prompt = system_prompt or SYSTEM_PROMPT
+        # Consumo acumulado desde o ultimo ``take_usage`` (relatorios).
+        self.usage = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "cost": 0.0,
+        }
+
+    def take_usage(self):
+        """Devolve o consumo acumulado desde a ultima chamada e zera o contador."""
+        totals = dict(self.usage)
+        for key in self.usage:
+            self.usage[key] = 0.0 if key == "cost" else 0
+        return totals
 
     # ------------------------------------------------------------------
     # API publica
@@ -354,9 +470,21 @@ class OpenAICompatEngine:
         total = len(texts)
         for start in range(0, len(texts), self.chunk_size):
             chunk = texts[start : start + self.chunk_size]
-            self._resilient_chunk(
-                chunk, start, translations, failed_indices, collect_reasons
-            )
+            try:
+                self._resilient_chunk(
+                    chunk, start, translations, failed_indices, collect_reasons
+                )
+            except TranslationRateLimitError:
+                # 429 persistente: subdividir so multiplicaria requisicoes
+                # contra a mesma cota. O lote inteiro fica indisponivel e
+                # nenhuma outra chamada e feita.
+                for index in range(start, total):
+                    translations[index] = ""
+                    if index not in failed_indices:
+                        failed_indices.append(index)
+                    if collect_reasons is not None:
+                        collect_reasons[index] = NOTE_UNAVAILABLE
+                break
             if on_progress is not None:
                 on_progress(min(start + self.chunk_size, total), total)
         return translations, sorted(failed_indices)
@@ -372,6 +500,9 @@ class OpenAICompatEngine:
         """
         try:
             outputs = self._translate_chunk(chunk)
+        except TranslationRateLimitError:
+            # Cota esgotada: quem chamou decide parar o lote inteiro.
+            raise
         except TranslationError as exc:
             if len(chunk) == 1:
                 translations[base_index] = ""
@@ -379,6 +510,8 @@ class OpenAICompatEngine:
                 if reasons is not None:
                     if isinstance(exc, TranslationUnavailableError):
                         reasons[base_index] = NOTE_UNAVAILABLE
+                    elif isinstance(exc, _TruncatedResponse):
+                        reasons[base_index] = NOTE_TRUNCATED
                     else:
                         reasons[base_index] = NOTE_DIVERGENT
                 return
@@ -414,15 +547,11 @@ class OpenAICompatEngine:
 
     def _request_chat_completion(self, chunk):
         url = self.base_url + "/chat/completions"
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": self._build_user_message(chunk)},
-            ],
-            "temperature": self.temperature,
-        }
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        # Teto de saida proporcional ao lote; um item isolado que for cortado
+        # ganha UMA nova tentativa com o dobro (nao ha subdivisao possivel
+        # dentro de um unico texto).
+        max_tokens = _MAX_TOKENS_PER_ITEM * max(1, len(chunk))
+        body = self._encode_payload(chunk, max_tokens)
 
         # O prazo acompanha o tamanho REAL deste chunk. Sem isso um chunk
         # unitario nascido da subdivisao herdaria o prazo do lote cheio e
@@ -430,12 +559,27 @@ class OpenAICompatEngine:
         timeout = self.timeout_for(len(chunk))
         total_attempts = self.retries + 1
         last_detail = ""
+        last_status = None
         timeout_attempts = 0
-        for attempt in range(total_attempts):
+        attempt = 0
+        doubled = False
+        while attempt < total_attempts:
             try:
-                return self._post_once(url, body, timeout)
+                return self._post_once(url, body, timeout, max_tokens)
+            except _TruncatedResponse:
+                if len(chunk) == 1 and not doubled:
+                    # Item isolado cortado no limite: reenvia uma vez com o
+                    # teto dobrado antes de desistir (subdivisao nao existe).
+                    doubled = True
+                    max_tokens *= 2
+                    body = self._encode_payload(chunk, max_tokens)
+                    attempt = 0
+                    timeout_attempts = 0
+                    continue
+                raise
             except _RetryableError as exc:
                 last_detail = exc.detail
+                last_status = exc.status
                 if exc.timed_out:
                     # Estouro de prazo nao e falha transitoria: reenviar o
                     # MESMO chunk com o MESMO prazo tende a estourar de novo
@@ -447,20 +591,52 @@ class OpenAICompatEngine:
                     if timeout_attempts > _MAX_TIMEOUT_ATTEMPTS:
                         break
                 if attempt < total_attempts - 1:
-                    time.sleep(_RETRY_BACKOFF_SECONDS * (attempt + 1))
+                    delay = _RETRY_BACKOFF_SECONDS * (attempt + 1)
+                    if exc.retry_after is not None:
+                        # O servidor sabe quando a cota volta; esperar menos
+                        # so gasta tentativa (429 do OpenRouter).
+                        delay = max(delay, exc.retry_after)
+                    time.sleep(delay)
+                attempt += 1
+        if last_status == _RATE_LIMIT_STATUS:
+            # 429 esgotado: a cota e do provedor, nao do chunk. Quem chama
+            # precisa parar o lote inteiro, sem subdividir.
+            raise TranslationRateLimitError(
+                "Rate limit do servidor de traducao (HTTP 429) apos %d "
+                "tentativas: %s" % (total_attempts, last_detail)
+            )
         raise TranslationUnavailableError(
             "Servidor de traducao indisponivel apos %d tentativas: %s"
             % (total_attempts, last_detail)
         )
 
-    def _post_once(self, url, body, timeout):
+    def _encode_payload(self, chunk, max_tokens):
+        """Corpo JSON da requisicao com o teto de tokens deste chunk."""
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": self._build_user_message(chunk)},
+            ],
+            "temperature": self.temperature,
+            # Corte de laco de geracao proporcional ao lote; sem ele um modelo
+            # remoto pode repetir texto ate o limite padrao do provedor.
+            "max_tokens": max_tokens,
+        }
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+    def _post_once(self, url, body, timeout, max_tokens=None):
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        if self.api_key:
+            headers["Authorization"] = "Bearer %s" % self.api_key
+        headers.update(self.extra_headers)
         request = urllib.request.Request(
             url,
             data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
+            headers=headers,
             method="POST",
         )
         try:
@@ -471,16 +647,20 @@ class OpenAICompatEngine:
             # {"error": "model 'x' not found"} em 404). Sem ele o usuario so
             # ve "HTTP 404" e nao sabe que errou o nome do modelo.
             detail = _read_error_body(exc)
+            code = exc.code
+            retry_after = _retry_after(exc)
             exc.close()
-            if 500 <= exc.code < 600:
+            if 500 <= code < 600 or code in _RETRYABLE_STATUS:
                 raise _RetryableError(
                     "Erro HTTP %d do servidor de traducao em %s%s."
-                    % (exc.code, self.base_url, detail)
+                    % (code, self.base_url, detail),
+                    retry_after=retry_after,
+                    status=code,
                 )
             raise TranslationError(
                 "Requisicao rejeitada pelo servidor de traducao (HTTP %d) em "
                 "%s com o modelo '%s'%s."
-                % (exc.code, self.base_url, self.model, detail)
+                % (code, self.base_url, self.model, detail)
             )
         except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
             raise _RetryableError(
@@ -488,12 +668,12 @@ class OpenAICompatEngine:
                 % (self.base_url, self.model, timeout, _describe_error(exc)),
                 timed_out=_is_timeout(exc),
             )
-        return self._extract_content(raw)
+        return self._extract_content(raw, max_tokens)
 
     # ------------------------------------------------------------------
     # leitura da resposta
 
-    def _extract_content(self, raw):
+    def _extract_content(self, raw, max_tokens=None):
         try:
             data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
@@ -501,7 +681,8 @@ class OpenAICompatEngine:
                 "Resposta invalida do servidor de traducao: corpo nao e JSON valido."
             )
         try:
-            content = data["choices"][0]["message"]["content"]
+            choice = data["choices"][0]
+            content = choice["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise TranslationError(
                 "Resposta invalida do servidor de traducao: campo "
@@ -512,7 +693,34 @@ class OpenAICompatEngine:
                 "Resposta invalida do servidor de traducao: conteudo da "
                 "mensagem nao e texto."
             )
+        self._account_usage(data.get("usage"))
+        if choice.get("finish_reason") == "length":
+            # Lote cortado no limite de tokens: a ultima linha veio pela
+            # metade. Tratar como sucesso gravaria traducao truncada no mapa,
+            # entao o chunk falha e a subdivisao resiliente o reduz.
+            raise _TruncatedResponse(
+                "Resposta truncada do servidor de traducao: finish_reason "
+                "'length' com max_tokens %s no modelo '%s' em %s."
+                % (
+                    "?" if max_tokens is None else max_tokens,
+                    self.model,
+                    self.base_url,
+                ),
+                max_tokens,
+            )
         return content
+
+    def _account_usage(self, usage):
+        """Soma o ``usage`` da resposta (tokens e custo) no contador do motor."""
+        if not isinstance(usage, dict):
+            return
+        for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            value = usage.get(key)
+            if isinstance(value, int) and not isinstance(value, bool):
+                self.usage[key] += value
+        cost = usage.get("cost")
+        if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+            self.usage["cost"] += float(cost)
 
     def _split_translations(self, content, expected):
         # Blocos <think> de modelos "thinking" nao sao traducao: descartados

@@ -1,0 +1,64 @@
+{"jp": "リュウEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de Dragão{BR}100ou mais"}
+{"jp": "ケモノEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de Fera{BR}100ou mais"}
+{"jp": "ミズEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de Água{BR}100ou mais"}
+{"jp": "トリEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de Ave{BR}100ou mais"}
+{"jp": "ムシクサEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de Inseto/Planta{BR}100ou mais"}
+{"jp": "キカイEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de Máquina{BR}100ou mais"}
+{"jp": "アンコクEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de Sombra{BR}100ou mais"}
+{"jp": "セイEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de sagrado{BR}100ou mais"}
+{"jp": "リュウEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de Dragão{BR}200ou mais"}
+{"jp": "ケモノEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de Fera{BR}200ou mais"}
+{"jp": "ミズEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de Água{BR}200ou mais"}
+{"jp": "トリEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de Ave{BR}200ou mais"}
+{"jp": "ムシクサEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de Inseto/Planta{BR}200ou mais"}
+{"jp": "キカイEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de Máquina{BR}200ou mais"}
+{"jp": "アンコクEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de Sombra{BR}200ou mais"}
+{"jp": "セイEXPが{BR}200{0x0132}{0x0133}", "pt": "EXP de sagrado{BR}200ou mais"}
+{"jp": "「こうげき」が{BR}145{0x0132}{0x0133}{BR}リュウEXPが{BR}400{0x0132}{0x0133}", "pt": "Ataque{BR}145 ou mais{BR}EXP de Dragão{BR}400ou mais"}
+{"jp": "「すばやさ」が{BR}115{0x0132}{0x0133}{BR}ケモノEXPが{BR}400{0x0132}{0x0133}になる", "pt": "Agilidade 115 ou mais{BR}e EXP de Fera{BR}vira 400 ou mais"}
+{"jp": "「せいしん」が{BR}120{0x0132}{0x0133}{BR}ミズEXPが{BR}400{0x0132}{0x0133}", "pt": "Espírito{BR}120 ou mais{BR}EXP de Água{BR}400ou mais"}
+{"jp": "「すばやさ」が{BR}120{0x0132}{0x0133}{BR}トリEXPが{BR}400{0x0132}{0x0133}", "pt": "Agilidade{BR}120 ou mais{BR}EXP de Ave{BR}400ou mais"}
+{"jp": "「ぼうぎょ」が{BR}125{0x0132}{0x0133}{BR}ムシクサEXPが{BR}400{0x0132}{0x0133}", "pt": "Defesa{BR}125 ou mais{BR}EXP de Inseto/Planta{BR}400ou mais"}
+{"jp": "「ぼうぎょ」が{BR}145{0x0132}{0x0133}{BR}キカイEXPが{BR}400{0x0132}{0x0133}", "pt": "Defesa{BR}145 ou mais{BR}EXP de Máquina{BR}400ou mais"}
+{"jp": "「こうげき」が{BR}145{0x0132}{0x0133}{BR}アンコクEXPが{BR}400{0x0132}{0x0133}", "pt": "Ataque{BR}145 ou mais{BR}EXP de Sombra{BR}400ou mais"}
+{"jp": "「せいしん」が{BR}125{0x0132}{0x0133}{BR}セイEXPが{BR}400{0x0132}{0x0133}", "pt": "Espírito{BR}125 ou mais{BR}EXP de sagrado{BR}400ou mais"}
+{"jp": "「LV」が15{0x0132}{0x0133}{BR}リュウEXPが{BR}500{0x0132}{0x0133}", "pt": "Nível 15 ou mais{BR}EXP de Dragão{BR}500ou mais"}
+{"jp": "「LV」が12{0x0132}{0x0133}{BR}ケモノEXPが{BR}800{0x0132}{0x0133}", "pt": "Nível 12 ou mais{BR}EXP de Fera{BR}800ou mais"}
+{"jp": "「HP」が300{0x0132}{0x0133}{BR}ミズEXPが{BR}800{0x0132}{0x0133}", "pt": "HP 300 ou mais{BR}EXP de Água{BR}800ou mais"}
+{"jp": "「すばやさ」が{BR}170{0x0132}{0x0133}{BR}トリEXPが{BR}800{0x0132}{0x0133}", "pt": "Agilidade{BR}170 ou mais{BR}EXP de Ave{BR}800ou mais"}
+{"jp": "「MP」が300{0x0132}{0x0133}{BR}ムシクサEXPが{BR}800{0x0132}{0x0133}", "pt": "MP 300 ou mais{BR}EXP de Inseto/Planta{BR}800ou mais"}
+{"jp": "「ぼうぎょ」が{BR}180{0x0132}{0x0133}{BR}キカイEXPが{BR}800{0x0132}{0x0133}", "pt": "Defesa{BR}180 ou mais{BR}EXP de Máquina{BR}800ou mais"}
+{"jp": "「せいしん」が{BR}160{0x0132}{0x0133}{BR}アンコクEXPが{BR}800{0x0132}{0x0133}", "pt": "Espírito{BR}160 ou mais{BR}EXP de Sombra{BR}800ou mais"}
+{"jp": "「こうげき」が{BR}190{0x0132}{0x0133}{BR}セイEXPが{BR}800{0x0132}{0x0133}", "pt": "Ataque{BR}190 ou mais{BR}EXP de sagrado{BR}800ou mais"}
+{"jp": "リュウEXPが{BR}1500{0x0132}{0x0133}{BR}トリEXPが{BR}1500{0x0132}{0x0133}", "pt": "EXP de Dragão{BR}1500ou mais{BR}EXP de Ave{BR}1500ou mais"}
+{"jp": "ケモノEXPが{BR}1500{0x0132}{0x0133}{BR}ムシクサEXPが{BR}1500{0x0132}{0x0133}", "pt": "EXP de Fera{BR}1500ou mais{BR}EXP de Inseto/Planta{BR}1500ou mais"}
+{"jp": "ミズEXPが{BR}1500{0x0132}{0x0133}{BR}セイEXPが{BR}1500{0x0132}{0x0133}", "pt": "EXP de Água{BR}1500ou mais{BR}EXP de sagrado{BR}1500ou mais"}
+{"jp": "アンコクEXPが{BR}1500{0x0132}{0x0133}{BR}キカイEXPが{BR}1500{0x0132}{0x0133}", "pt": "EXP de Sombra{BR}1500ou mais{BR}EXP de Máquina{BR}1500ou mais"}
+{"jp": "「HP」が{BR}600{0x0132}{0x0133}{BR}リュウEXPが{BR}5000{0x0132}{0x0133}", "pt": "HP{BR}600 ou mais{BR}EXP de Dragão{BR}5000ou mais"}
+{"jp": "「すばやさ」が{BR}220{0x0132}{0x0133}{BR}セイEXPが{BR}5000{0x0132}{0x0133}", "pt": "Agilidade{BR}220 ou mais{BR}EXP de sagrado{BR}5000ou mais"}
+{"jp": "「ぼうぎょ」が{BR}230{0x0132}{0x0133}{BR}ムシクサEXPが{BR}3000{0x0132}{0x0133}", "pt": "Defesa{BR}230 ou mais{BR}EXP de Inseto/Planta{BR}3000ou mais"}
+{"jp": "トリEXPが{BR}6000{0x0132}{0x0133}", "pt": "EXP de Ave{BR}6000ou mais"}
+{"jp": "セイEXPが{BR}2500{0x0132}{0x0133}{BR}トリEXPが{BR}2500{0x0132}{0x0133}", "pt": "EXP de sagrado{BR}2500ou mais{BR}EXP de Ave{BR}2500ou mais"}
+{"jp": "「ぼうぎょ」が{BR}230{0x0132}{0x0133}{BR}アンコクEXPが{BR}5000{0x0132}{0x0133}", "pt": "Defesa{BR}230 ou mais{BR}EXP de Sombra{BR}5000ou mais"}
+{"jp": "リュウEXPが{BR}300{0x0132}{0x0133}{BR}ムシクサEXPが{BR}300{0x0132}{0x0133}", "pt": "EXP de Dragão{BR}300ou mais{BR}EXP de Inseto/Planta{BR}300ou mais"}
+{"jp": "「こうげき」が{BR}300{0x0132}{0x0133}{BR}セイEXPが{BR}10000{0x0132}{0x0133}", "pt": "Ataque{BR}300 ou mais{BR}EXP de sagrado{BR}10000ou mais"}
+{"jp": "セイEXPが{BR}100{0x0132}{0x0133}{BR}アンコクEXPが{BR}100{0x0132}{0x0133}", "pt": "EXP de sagrado{BR}100ou mais{BR}EXP de Sombra{BR}100ou mais"}
+{"jp": "「HP」が450{0x0132}{0x0133}", "pt": "HP 450 ou mais"}
+{"jp": "「せいしん」が{BR}220{0x0132}{0x0133}{BR}セイEXPが{BR}8000{0x0132}{0x0133}", "pt": "Espírito{BR}220 ou mais{BR}EXP de sagrado{BR}8000ou mais"}
+{"jp": "「LV」が30{0x0132}{0x0133}", "pt": "Nível 30 ou mais"}
+{"jp": "ミズEXPが{BR}6000{0x0132}{0x0133}", "pt": "EXP de Água{BR}6000ou mais"}
+{"jp": "ケモノEXPが{BR}6000{0x0132}{0x0133}", "pt": "EXP de Fera{BR}6000ou mais"}
+{"jp": "キカイEXPが{BR}6000{0x0132}{0x0133}", "pt": "EXP de Máquina{BR}6000ou mais"}
+{"jp": "「こうげき」が{BR}290{0x0132}{0x0133}{BR}アンコクEXPが{BR}10000{0x0132}{0x0133}", "pt": "Ataque{BR}290 ou mais{BR}EXP de Sombra{BR}10000ou mais"}
+{"jp": "アンコクEXPが{BR}300{0x0132}{0x0133}", "pt": "EXP de Sombra{BR}300ou mais"}
+{"jp": "「せいしん」が{BR}270{0x0132}{0x0133}{BR}ごうけいEXPが{BR}8000{0x0132}{0x0133}", "pt": "Espírito{BR}270 ou mais{BR}EXP total{BR}8000ou mais"}
+{"jp": "「LV」が15{0x0132}{0x0133}{BR}アンコクEXPが{BR}1200{0x0132}{0x0133}", "pt": "Nível 15 ou mais{BR}EXP de Sombra{BR}1200ou mais"}
+{"jp": "「せいしん」が{BR}250{0x0132}{0x0133}{BR}アンコクEXPが{BR}8000{0x0132}{0x0133}", "pt": "Espírito{BR}250 ou mais{BR}EXP de Sombra{BR}8000ou mais"}
+{"jp": "「MP」が{BR}500{0x0132}{0x0133}", "pt": "MP{BR}500 ou mais"}
+{"jp": "「LV」が15{0x0132}{0x0133}", "pt": "Nível 15 ou mais"}
+{"jp": "「LV」が25{0x0132}{0x0133}{BR}セイEXPが{BR}7000{0x0132}{0x0133}", "pt": "Nível 25 ou mais{BR}EXP de sagrado{BR}7000ou mais"}
+{"jp": "ごうけいEXPが{BR}9000{0x0132}{0x0133}", "pt": "EXP total{BR}9000ou mais"}
+{"jp": "「こうげき」が{BR}200{0x0132}{0x0133}", "pt": "Ataque{BR}200 ou mais"}
+{"jp": "ケモノEXPが{BR}1500{0x0132}{0x0133}{BR}アンコクEXPが{BR}1500{0x0132}{0x0133}", "pt": "EXP de Fera{BR}1500ou mais{BR}EXP de Sombra{BR}1500ou mais"}
+{"jp": "リュウEXPが{BR}8000{0x0132}{0x0133}", "pt": "EXP de Dragão{BR}8000ou mais"}
+{"jp": "「LV」が40{0x0132}{0x0133}", "pt": "Nível 40 ou mais"}
