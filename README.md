@@ -228,8 +228,15 @@ TradutorDGames/
     validators/            # godot, renpy, rpgmaker, tyrano
   tests/                   # 32 arquivos, 650 testes (+ 8 pulados sem a ROM real)
   tools/unity/             # ferramental da tradução Unity real (não é pacote)
+  tools/censorship/        # probe read-only de sinais de censura (probe_censorship.py)
   tools/_archive/etapa3a/  # refatoração interrompida, preservada
   docs/
+    PLAYBOOK_TRADUCAO_UNITY.md CONTINUIDADE_E_ARMADILHAS.md CONVENTIONS.md cuidados_agentes.md
+    glossary.txt           # UTF-16 LE com BOM (armadilha #14 do CONTINUIDADE)
+    censorship/            # provas da sonda de censura
+    exemplo-unity/         # relatório final da tradução-exemplo + reversões
+    investigacoes/         # investigações por engine (RPG Maker VX Ace, Wolf RPG)
+    referencia/            # notas de referência (principais bibliotecas C#/Unity)
   reports/                 # saídas de varredura/tradução (dados, não código)
 ```
 

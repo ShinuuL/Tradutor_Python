@@ -16,9 +16,9 @@ Regras de seguranca (nao negociaveis):
   * arquivo maior que --max-bytes (256 MB) entra so' por nome e tamanho.
 
 Uso:
-    py -3.14 tools/probe_censorship.py --root "D:\\Segredo" --only "Nome da pasta"
-    py -3.14 tools/probe_censorship.py --root "D:\\Game" --single
-    py -3.14 tools/probe_censorship.py --root "D:\\Segredo" --dry-run
+    py -3.14 tools/censorship/probe_censorship.py --root "D:\\Segredo" --only "Nome da pasta"
+    py -3.14 tools/censorship/probe_censorship.py --root "D:\\Game" --single
+    py -3.14 tools/censorship/probe_censorship.py --root "D:\\Segredo" --dry-run
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from pathlib import Path
 
 # ---------------------------------------------------------------- constantes
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 OUT_DIR = REPO_ROOT / "reports" / "censorship_probe"
 
 # tokens por forca (casefold + NFC)
