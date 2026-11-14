@@ -295,7 +295,7 @@ docs\glossary.txt
 | `ROADMAP.md:20` | Diz "542 passed, 1 skipped"; hoje a suíte faz **498 passed, 1 xfailed** (o xfail é o bug real do `//`, §6.3 #21). Também afirma "O Tkinter permanece como fallback e `run_scanner_app.bat` não foi removido" — **os dois foram removidos** (`4ce75ca`); não existe `translation_reference/` nem `.bat` na raiz. README e ROADMAP se contradizem: **aqui o ROADMAP está factualmente errado** |
 | `src/tradutordgames/mcp_server/README.md:234` | cita `extract_non_english_text.iter_files`, módulo inexistente (é `tradutordgames.scanner`) |
 | `docs/CONVENTIONS.md` | normativo, mas escrito para **um** jogo ("Sukidara"), com tabela de nomes daquele jogo |
-| `docs/Principais Bibliotecas.md` | notas soltas de C#/Unity, fora do escopo Python |
+| `docs/referencia/principais_bibliotecas.md` | notas soltas de C#/Unity, fora do escopo Python |
 | `reports/**` | artefatos de execução (gitignored), não documentação |
 
 ---
