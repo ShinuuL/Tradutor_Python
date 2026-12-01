@@ -53,3 +53,6 @@ Thumbs.db
 
 # === Config de agentes (local) ===
 .codex/
+
+# === Checklist local (tem caminhos absolutos da maquina) ===
+PENDENCIAS.md
